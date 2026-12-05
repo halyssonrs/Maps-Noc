@@ -1,0 +1,362 @@
+import {
+  Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
+  Minus, Network, Plus, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import type { FeatureCollection } from 'geojson';
+import { assets, categories, connections, type Coordinate, type NetworkKind, type SearchResult } from './data';
+import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
+import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
+import type { ImportLayer, Path } from './mapLayers';
+import { SearchBox } from './SearchBox';
+import { InventoryPanel } from './InventoryPanel';
+import type { MapPick } from './InventoryForm';
+import { networkFrom, requestInventory, searchInventory, traceGeometry, type Inventory, type Trace } from './inventory';
+
+const icons = {
+  pop: Server, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
+  pole: UtilityPole, cto: SquareTerminal, splice: GitFork, customer: UserRound,
+};
+const demoKinds: NetworkKind[] = ['pop', 'splitter', 'ont', 'fiber', 'backbone'];
+const baseLabels: Record<BaseStatus, string> = {
+  loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: 'Base esquemática local', unavailable: 'Mapa indisponível',
+};
+const emptySelection: Selection | null = null;
+
+export function App() {
+  const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
+    pop: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: true,
+  });
+  const [clustering, setClustering] = useState(true);
+  const [drawer, setDrawer] = useState(false);
+  const [imports, setImports] = useState<ImportLayer[]>([]);
+  const [paths, setPaths] = useState<Path[]>([]);
+  const [draft, setDraft] = useState<Path | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(emptySelection);
+  const [searchPoint, setSearchPoint] = useState<Coordinate | null>(null);
+  const [baseStatus, setBaseStatus] = useState<BaseStatus>('loading');
+  const [zoom, setZoom] = useState(13.55);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventory, setInventory] = useState<Inventory | null>(null);
+  const [inventoryLoading, setInventoryLoading] = useState(false);
+  const [inventoryError, setInventoryError] = useState('');
+  const [trace, setTrace] = useState<Trace | null>(null);
+  const [picker, setPicker] = useState<MapPick | null>(null);
+  const map = useRef<MapActions>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const id = useRef(0);
+  const loadingInventory = useRef<Promise<void> | null>(null);
+
+  const reloadInventory = useCallback(() => {
+    if (loadingInventory.current) return loadingInventory.current;
+    setInventoryLoading(true);
+    setInventoryError('');
+    const load = requestInventory<Inventory>('', { signal: AbortSignal.timeout(7500) })
+      .then((data) => setInventory({
+        ...data, equipment_templates: data.equipment_templates ?? [], cable_templates: data.cable_templates ?? [],
+      }))
+      .catch(() => setInventoryError('API do inventário indisponível. Inicie o perfil inventory do Docker Compose e tente novamente.'))
+      .finally(() => { loadingInventory.current = null; setInventoryLoading(false); });
+    loadingInventory.current = load;
+    return load;
+  }, []);
+
+  useEffect(() => { void reloadInventory(); }, [reloadInventory]);
+
+  const network = useMemo(() => inventory ? networkFrom(inventory) : undefined, [inventory]);
+  const inventoryResults = useMemo(() => inventory ? searchInventory(inventory) : undefined, [inventory]);
+  const tracedFeatures = useMemo(() => trace ? traceGeometry(trace) : null, [trace]);
+  const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
+  const layerCounts = useMemo(() => {
+    const counts = new Map<NetworkKind, number>();
+    for (const { properties } of [...(network?.nodes ?? assets), ...(network?.lines ?? connections)]) {
+      counts.set(properties.kind, (counts.get(properties.kind) ?? 0) + 1);
+    }
+    return counts;
+  }, [network]);
+
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = window.setTimeout(() => setNotice(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setDraft(null);
+        setDrawer(false);
+        setPicker(null);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  function locate(result: SearchResult) {
+    setSearchPoint(result.coordinate);
+    setSelection({ name: result.label, detail: result.detail });
+    setDrawer(false);
+    map.current?.locate(result.coordinate);
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || importing) return;
+    setImporting(true);
+    setNotice(null);
+    try {
+      const data = await readGeodata(file);
+      const currentCount = imports.reduce((sum, layer) => sum + layer.data.features.length, 0);
+      if (currentCount + data.features.length > maxImportFeatures) {
+        throw new Error('O mapa comporta até 10.000 feições importadas. Remova uma camada para liberar espaço.');
+      }
+      const layer = { id: `import-${id.current++}`, name: file.name, data, visible: true };
+      setImports((current) => [...current, layer]);
+      setDrawer(false);
+      setNotice({ text: `${file.name} · ${data.features.length} ${data.features.length === 1 ? 'feição importada' : 'feições importadas'}` });
+      map.current?.fit(data);
+    } catch (error) {
+      setNotice({ text: error instanceof Error ? error.message : 'Não foi possível importar o arquivo.', error: true });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function start(kind: Path['kind']) {
+    setSelection(null);
+    setDraft((current) => current?.kind === kind ? null : { id: 'draft', kind, points: [] });
+  }
+
+  function finish() {
+    if (!draft || draft.points.length < 2) return;
+    const saved = { ...draft, id: `path-${id.current++}` };
+    setPaths((current) => [...current.filter((path) => saved.kind !== 'measure' || path.kind !== 'measure'), saved]);
+    setDraft(null);
+  }
+
+  function vertex(point: Coordinate) {
+    setDraft((current) => {
+      const last = current?.points.at(-1);
+      if (!current || (last?.[0] === point[0] && last[1] === point[1])) return current;
+      return { ...current, points: [...current.points, point] };
+    });
+  }
+
+  function toggle(kind: NetworkKind) {
+    if (selection?.kind === kind) setSelection(null);
+    setVisible((current) => ({ ...current, [kind]: !current[kind] }));
+  }
+
+  const pickLocation = useCallback((point: Coordinate) => {
+    if (picker?.kind === 'point') {
+      picker.receive(point);
+      setPicker(null);
+    } else {
+      setPicker((current) => {
+        if (current?.kind !== 'line') return current;
+        const previous = current.points.at(-1);
+        if (previous?.[0] === point[0] && previous[1] === point[1]) return current;
+        return { ...current, points: [...current.points, point] };
+      });
+    }
+  }, [picker]);
+
+  function showGeometry(collection: FeatureCollection) {
+    const wide = window.matchMedia('(min-width: 1120px)').matches;
+    if (!wide) setInventoryOpen(false);
+    map.current?.fit(collection, wide ? 446 : 56);
+  }
+
+  function displayTrace(answer: Trace | null) {
+    setTrace(answer);
+    if (answer?.steps.length && window.matchMedia('(min-width: 1120px)').matches) {
+      map.current?.fit(traceGeometry(answer), 446);
+    }
+  }
+
+  const activeLayers = layerCategories.filter(({ id }) => visible[id]).length;
+  const inspectedPath = draft ?? paths.at(-1);
+  const distance = inspectedPath ? formatDistance(routeLength(inspectedPath.points)) : '';
+  const selectionColor = categories.find(({ id }) => id === selection?.kind)?.color ?? '#70b1ff';
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand" aria-label="SOUL Maps NOC">
+          <div className="brand-mark"><Network size={22} strokeWidth={2.25} /></div>
+          <span className="brand-word">SOUL <span>Maps</span></span>
+          <span className="brand-tag">NOC</span>
+        </div>
+        <SearchBox onSelect={locate} inventoryResults={inventoryResults} />
+        <div className="header-actions">
+          <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
+            if (!inventoryOpen && !inventory) void reloadInventory();
+            setDrawer(false); setPicker(null); setInventoryOpen(!inventoryOpen);
+          }}><ClipboardList size={16} /> Inventário</button>
+          <div className="environment"><span />Dados fictícios</div>
+        </div>
+      </header>
+
+      <div className={`workspace ${inventoryOpen && !picker ? 'inventory-open' : ''}`}>
+        {drawer && <button type="button" className="drawer-shade" aria-label="Fechar painel de camadas" onClick={() => setDrawer(false)} />}
+        <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
+          <div className="sidebar-title">
+            <div className="sidebar-title-icon"><Layers3 size={18} /></div>
+            <div><h2>Camadas da rede</h2><p>{activeLayers} de {layerCategories.length} visíveis</p></div>
+            <button className="plain-button sidebar-close" type="button" aria-label="Fechar camadas" onClick={() => setDrawer(false)}><X size={19} /></button>
+          </div>
+          <div className="layer-list">
+            {layerCategories.map(({ id, name, color }) => {
+              const Icon = icons[id];
+              return (
+                <label className="layer-row" key={id}>
+                  <span className="layer-icon" style={{ '--layer-color': color } as CSSProperties}><Icon size={16} strokeWidth={1.9} /></span>
+                  <span className="layer-name">{name}</span>
+                  <span className="layer-count" aria-hidden="true">{layerCounts.get(id) ?? 0}</span>
+                  <input className="switch" type="checkbox" role="switch" checked={visible[id]} onChange={() => toggle(id)} />
+                </label>
+              );
+            })}
+          </div>
+          <label className="group-row">
+            <CircleDot size={17} className="shrink-0" />
+            <span>Agrupar marcadores</span>
+            <input className="switch" type="checkbox" role="switch" checked={clustering} onChange={(event) => setClustering(event.target.checked)} />
+          </label>
+          <section className="imports-panel" aria-labelledby="imports-title">
+            <h2 id="imports-title">Camadas importadas</h2>
+            {!imports.length && <p>Adicione feições ao mapa em GeoJSON ou KML.</p>}
+            {imports.map(({ id, name, visible, data }) => (
+              <div className="import-item" key={id}>
+                <label>
+                  <input type="checkbox" checked={visible} onChange={(event) => setImports((current) =>
+                    current.map((layer) => layer.id === id ? { ...layer, visible: event.target.checked } : layer))} />
+                  <span><strong title={name}>{name}</strong><small>{data.features.length} {data.features.length === 1 ? 'feição' : 'feições'}</small></span>
+                </label>
+                <button className="plain-button" type="button" aria-label={`Remover ${name}`}
+                  onClick={() => { setImports((current) => current.filter((layer) => layer.id !== id)); setSelection(null); }}>
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+            <button className="import-button" type="button" disabled={importing} onClick={() => input.current?.click()}>
+              <Upload size={17} /> {importing ? 'Importando…' : 'Importar arquivo'}
+            </button>
+            <input ref={input} type="file" accept=".geojson,.json,.kml" aria-label="GeoJSON ou KML" className="sr-only" tabIndex={-1} onChange={importFile} />
+          </section>
+          <div className="sidebar-footer"><MapPin size={15} /><span>São Paulo, Brasil</span><span className="sidebar-footer-code">FTTH</span></div>
+        </aside>
+
+        <main className="map-panel" aria-label="Mapa da rede">
+          <MapCanvas ref={map} visible={visible} clustering={clustering} imports={imports} paths={paths}
+            draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
+            network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
+            searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={setSelection}
+            onVertex={vertex} onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })} />
+
+          <div className="map-heading">
+            <div className="breadcrumbs">Operações <ChevronRight size={13} /> <span>Mapa</span></div>
+            <h1>Mapa da rede</h1>
+            <p>São Paulo, SP <span>·</span> FTTH / GPON</p>
+          </div>
+          <div className="map-tools" aria-label="Ferramentas do mapa">
+            <div className="tool-group mobile-tools">
+              <button type="button" title="Camadas" aria-label="Mostrar camadas" aria-controls="layers-panel" aria-expanded={drawer}
+                onClick={() => setDrawer(!drawer)}><Layers3 size={19} /></button>
+            </div>
+            <div className="tool-group">
+              <button type="button" title="Aproximar" aria-label="Aproximar" onClick={() => map.current?.zoom(1)}><Plus size={19} /></button>
+              <button type="button" title="Afastar" aria-label="Afastar" onClick={() => map.current?.zoom(-1)}><Minus size={19} /></button>
+              <button type="button" title="Voltar à área da rede" aria-label="Voltar à área da rede" onClick={() => {
+                map.current?.home(); setSearchPoint(null); setSelection(null);
+              }}><Crosshair size={18} /></button>
+            </div>
+            <div className="tool-group draw-tools">
+              <button type="button" title="Desenhar rota" aria-label="Desenhar rota" aria-pressed={draft?.kind === 'route'}
+                onClick={() => start('route')}><Route size={18} /></button>
+              <button type="button" title="Medir distância" aria-label="Medir distância" aria-pressed={draft?.kind === 'measure'}
+                onClick={() => start('measure')}><Ruler size={18} /></button>
+            </div>
+          </div>
+
+          {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
+            {!notice.error && <Check size={16} />}<span>{notice.text}</span>
+            <button type="button" className="plain-button" aria-label="Fechar mensagem" onClick={() => setNotice(null)}><X size={16} /></button>
+          </div>}
+          {picker?.kind === 'point' && <div className="pick-message" role="status">
+            <Crosshair size={17} /> Selecione a posição no mapa
+            <button type="button" className="plain-button" onClick={() => setPicker(null)} aria-label="Cancelar seleção no mapa"><X size={16} /></button>
+          </div>}
+          {picker?.kind === 'line' && <section className="draft-view cable-draft" aria-label="Traçado do cabo">
+            <div className="draft-head"><div><h2>Traçado do cabo</h2><p>{picker.points.length} {picker.points.length === 1 ? 'vértice' : 'vértices'} · clique no mapa</p></div>
+              <output aria-label="Comprimento do cabo">{formatDistance(routeLength(picker.points))}</output></div>
+            <div className="draft-actions">
+              <button type="button" onClick={() => setPicker(null)}>Cancelar</button>
+              <button type="button" aria-label="Desfazer vértice" title="Desfazer vértice" disabled={!picker.points.length}
+                onClick={() => setPicker({ ...picker, points: picker.points.slice(0, -1) })}><Undo2 size={16} /></button>
+              <button type="button" className="accent-button" disabled={picker.points.length < 2} onClick={() => {
+                picker.receive(picker.points); setPicker(null);
+              }}><Check size={16} /> Aplicar traçado</button>
+            </div>
+          </section>}
+          {tracedFeatures?.features.length ? <div className="trace-map-badge">
+            <span><i /> Caminho óptico</span>
+            <button type="button" className="plain-button" onClick={() => setTrace(null)} aria-label="Limpar caminho óptico"><X size={14} /></button>
+          </div> : null}
+
+          {draft && <section className="draft-view" aria-label={draft.kind === 'route' ? 'Desenho de rota' : 'Medição de distância'}>
+            <div className="draft-head"><div>
+              <h2>{draft.kind === 'route' ? 'Desenhar rota' : 'Medir distância'}</h2>
+              <p>Selecione pontos no mapa.</p>
+            </div><output aria-label="Distância acumulada">{distance}</output></div>
+            <div className="draft-actions">
+              <button type="button" onClick={() => setDraft(null)}>Cancelar</button>
+              <button type="button" aria-label="Desfazer último ponto" title="Desfazer último ponto" disabled={!draft.points.length}
+                onClick={() => setDraft({ ...draft, points: draft.points.slice(0, -1) })}><Undo2 size={16} /></button>
+              <button className="accent-button" type="button" disabled={draft.points.length < 2} onClick={finish}><Check size={16} /> Concluir</button>
+            </div>
+          </section>}
+
+          {!draft && selection && (
+            <section className="selection-view" aria-label="Detalhes do elemento">
+              <span className="selection-icon" style={{ color: selectionColor }}><MapPin size={18} /></span>
+              <div><h2>{selection.name}</h2><p>{selection.detail}</p></div>
+              <button className="plain-button" type="button" aria-label="Fechar detalhes" onClick={() => setSelection(null)}><X size={17} /></button>
+            </section>
+          )}
+          {!draft && !selection && inspectedPath && (
+            <section className="selection-view path-summary" aria-label="Último traçado">
+              <span className="selection-icon">{inspectedPath.kind === 'measure' ? <Ruler size={18} /> : <Route size={18} />}</span>
+              <div><h2>{inspectedPath.kind === 'measure' ? 'Distância medida' : 'Rota desenhada'}</h2><p>{distance}</p></div>
+              <button className="plain-button" type="button" aria-label="Apagar último traçado" title="Apagar último traçado"
+                onClick={() => setPaths((current) => current.filter(({ id }) => id !== inspectedPath.id))}><Trash2 size={16} /></button>
+            </section>
+          )}
+          <div className="map-key" aria-label="Legenda de enlaces">
+            <span><i />Cabo óptico</span><span><i className="key-backbone" />Backbone</span>
+          </div>
+          <footer className="map-footer">
+            <span className="base-indicator"><i data-online={baseStatus === 'online'} />{baseLabels[baseStatus]}</span>
+            <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
+          </footer>
+        </main>
+        {inventoryOpen && <InventoryPanel data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null}
+          trace={trace} onTrace={displayTrace} onCenter={showGeometry} onReload={reloadInventory}
+          onPick={(request) => {
+            setDraft(null);
+            setPicker(request);
+            if (request.kind === 'line' && request.points.length >= 2) map.current?.fit({
+              type: 'FeatureCollection', features: [{
+                type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: request.points },
+              }],
+            });
+          }}
+          onClose={() => { setInventoryOpen(false); setPicker(null); }} />}
+      </div>
+    </div>
+  );
+}

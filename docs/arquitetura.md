@@ -1,0 +1,99 @@
+# Arquitetura inicial do SOUL Maps NOC
+
+## Componentes e fluxo de dados
+
+| Componente | Responsabilidade |
+| --- | --- |
+| React, TypeScript, Tailwind CSS e MapLibre GL JS | Interface NOC, seleção de área, camadas de rede e detalhe de ativos, incidentes e serviços. |
+| FastAPI | API REST em `/api/v1` para inventário, mapa e instantâneos operacionais. WebSocket para notificações de atualização. |
+| Inventário e topologia | Cadastro geográfico, conectividade óptica e, em etapa posterior, dependências de transporte. |
+| Adaptador Zabbix | Ler ativos e eventos de infraestrutura aprovados. Normalizar identificadores externos, timestamps e estados operacionais. |
+| Adaptador RADIUS | Ler registros de accounting de uma origem autorizada. Correlacionar sessões PPPoE com serviços do inventário. |
+| PostgreSQL e PostGIS | Fonte persistente de inventário, geometria, mapeamentos, eventos e futuras projeções operacionais. |
+| Redis | Cache descartável com TTL e distribuição de notificações entre instâncias da API. |
+| Docker Compose | Ambiente local reproduzível. Na etapa 1 provisiona PostgreSQL/PostGIS e Redis em rede interna. |
+
+Os adaptadores rodarão em processo separado da API e compartilharão os contratos de normalização. A ingestão gravará o evento deduplicado e suas projeções em PostgreSQL. Depois do commit, uma notificação sinalizará quais dados atualizar. Ao reconectar, a interface fará uma leitura do estado pela API. A entrega de notificações pode sofrer interrupções e o estado persistido permite a recuperação.
+
+## Estrutura de diretórios
+
+`apps/` indica a estrutura planejada para etapas posteriores. O restante corresponde aos arquivos da etapa 1.
+
+```text
+.
+├── AGENTS.md
+├── README.md
+├── ROADMAP.md
+├── compose.yaml
+├── docs/
+│   └── arquitetura.md
+├── infra/
+│   └── db/
+│       ├── bootstrap.sql
+│       ├── fixtures/demo.sql
+│       └── migrations/001_initial.sql
+├── scripts/
+│   ├── init-dev.ps1
+│   └── test-stage1.ps1
+├── tests/
+│   └── stage1/database.sql
+└── apps/
+    ├── web/                     # React, TypeScript, Tailwind CSS, MapLibre
+    └── api/
+        └── app/
+            ├── api/              # Rotas REST e WebSocket
+            ├── inventory/        # Cadastro e consultas GIS
+            ├── topology/         # Conectividade e impacto
+            ├── monitoring/       # Normalização e correlação
+            └── integrations/
+                ├── zabbix/
+                └── radius/
+```
+
+## Modelo de dados inicial
+
+| Entidade | Dados e relações |
+| --- | --- |
+| `site`, `asset`, `port` | POP, equipamento e portas. Um ativo pode pertencer a um POP. Cada porta pertence a um ativo e possui rótulo único dentro dele. |
+| `cable`, `fiber` | Traçado e fibras numeradas por cabo. Uma mesma rota pode conter várias fibras com destinos diferentes. |
+| `optical_edge` | Ligação orientada entre portas por fibra, passagem interna ou divisão em splitter. Cada fibra representa um segmento físico entre terminações. |
+| `backbone_link` | Par de portas, capacidade em bit/s e geometria opcional. O cenário inclui um enlace de 100 Gbps. |
+| `access_service` | Identificador técnico, login PPPoE e vínculo com a porta óptica da ONT. |
+| `integration_source`, `external_reference` | Instância de origem e referência externa para um alvo local. |
+| `operational_event` | Evento normalizado com origem, chave de deduplicação, horário de ocorrência, recebimento e referência local opcional. |
+| `schema_migration` | Registro de versão da migração e horário de aplicação. |
+
+## Decisões técnicas
+
+1. **Monólito modular com processo de ingestão separado.** Inventário, topologia e operação compartilham armazenamento. A separação entre API e ingestão permite que lentidão e retentativas numa fonte externa sejam tratadas fora do atendimento às consultas do mapa.
+2. **Conectividade por portas.** Uma entrada de splitter pode alimentar múltiplas saídas. Emendas, passagens e fibras compõem o caminho seguindo as ligações cadastradas. Uma CTE recursiva percorre as portas alcançáveis. Cortes de cabo iniciam o rastreamento nas terminações a jusante das fibras desse cabo. O SQL garante unicidade de segmento e de entrada a jusante. Regras de tipos de porta, conexões internas e prevenção de ciclos exigirão validação transacional na API de inventário.
+3. **Topologia de transporte separada.** A interpretação de impacto de backbone precisa de rotas e dependências de serviço, incluindo redundância. A etapa 1 cadastra os enlaces e a capacidade. O impacto óptico estimado será apresentado separadamente do estado observado por Zabbix e RADIUS, com tratamento explícito de telemetria ausente ou atrasada.
+4. **Geometria WGS 84.** Ativos e POPs usam pontos, cabos e rotas de backbone usam linhas, com índices GiST e SRID 4326. A interface consultará feições por área visível. Começar com GeoJSON limitado por área e quantidade. Avaliar simplificação, agregação ou tiles vetoriais com medições sobre mais de 10.000 serviços. Calcular distâncias em metros com geografia ou projeção adequada.
+5. **Contrato de integração por fonte.** Credenciais e formatos externos ficam nos adaptadores. Zabbix informa o estado observado da infraestrutura. RADIUS informa registros de sessão PPPoE. Uma sessão encerrada é evidência operacional e precisa ser correlacionada antes de atribuir a causa. A chave de deduplicação sai do adaptador e inclui a instância da origem.
+6. **Segredos e acesso.** A etapa local usa segredo gerado, usuário de bootstrap e rede interna. Antes de conectar a API, criar um papel de execução de menor privilégio. Antes de utilizar dados reais, definir autorização, retenção e exposição de identificadores de assinantes. Os adaptadores usarão credenciais externas com acesso somente leitura.
+7. **Implantação e migrações.** O Compose usa PostgreSQL 17 com PostGIS 3.5 e Redis 7.4. O volume persiste o banco, enquanto o Redis opera como cache sem persistência. No primeiro provisionamento, o bootstrap aplica migração e fixture fictícia em uma transação. Volumes existentes serão atualizados por novas migrações versionadas. [Imagem PostGIS](https://hub.docker.com/r/postgis/postgis) · [Verificação de saúde do Docker Compose](https://docs.docker.com/compose/gettingstarted/)
+
+## Cenário fictício
+
+Quatro OLTs representam Huawei, ZTE, Parks e Intelbras. Uma PON atende três serviços PPPoE. Dois passam por splitters em cascata e o terceiro sai do primeiro splitter por outro ramal. Uma falha simulada na PON alcança os três. Um corte no cabo entre os splitters alcança dois. A carga inclui um evento Zabbix fictício e um encerramento de sessão PPPoE fictício.
+
+## Decisões do módulo de mapas
+
+1. **Base cartográfica.** MapLibre GL JS usa o estilo Dark e os tiles vetoriais do OpenFreeMap. A atribuição original fica no mapa, com dados OpenStreetMap licenciados sob ODbL. Uma base esquemática gerada localmente mantém a demonstração disponível se o serviço falhar. [OpenFreeMap](https://openfreemap.org/quick_start/) · [OpenStreetMap](https://www.openstreetmap.org/copyright)
+2. **Inventário demonstrativo.** O frontend mantém um catálogo sintético em `apps/web/src/data.ts`, com IDs do cenário SQL e ramais adicionais para demonstrar a interface. Os marcadores são ícones do próprio módulo, com agrupamento GeoJSON pelo MapLibre. O catálogo local permite testar a interface antes da ligação com a API de inventário. [Agrupamento no MapLibre](https://maplibre.org/maplibre-gl-js/docs/examples/create-and-style-clusters/)
+3. **Pesquisa de endereços.** A busca padrão compara endereços fictícios e nomes de ativos localmente, com normalização de acentos. Um adaptador Photon opcional envia apenas a busca solicitada para o endpoint configurado. A leitura dos tiles segue o provedor cartográfico indicado na interface. [Photon](https://github.com/komoot/photon)
+4. **Geometrias da sessão.** O browser lê e valida GeoJSON WGS 84 e converte KML com `@tmcw/togeojson`. Cada arquivo vira uma camada removível. Os pontos de traçado e medição ficam na sessão. A distância usa a fórmula de haversine com raio médio terrestre e soma os segmentos. Uma rota desenhada é uma geometria de edição manual.
+
+## Decisões do inventário georreferenciado
+
+1. **Evolução do esquema.** A migração 002 preserva os identificadores usados pelas tabelas anteriores e acrescenta clientes, documentação, direção de portas, postes e suportes físicos. O cliente se vincula à ONU pelo serviço PPPoE. Uma OLT se vincula ao POP e o cadastro do cabo guarda a sequência de postes e suas fibras numeradas.
+2. **Topologia de portas.** A ligação por fibra conecta a saída de um equipamento à entrada do seguinte. As ligações internas representam a divisão de um splitter ou a passagem por uma caixa, DIO ou CTO. A API valida a direção das portas e usa uma trava transacional durante alterações da topologia para detectar ciclos antes de gravá-los. As restrições de unicidade do banco preservam a ocupação de terminações e de fibras.
+3. **Rastreamento.** A consulta recursiva percorre a ligação de entrada a partir da ONU e devolve o resultado ordenado desde a PON. A resposta inclui os casos parcial e sem serviço. O mapa destaca as geometrias cadastradas de cada cabo. O vínculo PPPoE aparece como etapa lógica após a ONU.
+4. **Ocupação e coordenadas.** Uma CTO pode ter mais capacidade declarada do que saídas cadastradas. Uma saída fica ocupada ao receber um trecho externo. A edição de um ponto altera a localização do elemento. O traçado de um cabo é uma geometria independente, com edição própria para preservar vértices levantados em campo.
+5. **Acesso e consistência.** A API lê um retrato consistente do inventário em PostgreSQL. O papel `soul_api` tem permissões para as tabelas do cadastro. As credenciais do papel ficam em um segredo separado e o perfil de demonstração publica a API somente em loopback. A interface pagina a exibição dos registros. O GET do inventário ainda consulta um retrato completo, sujeito a validação de carga antes de uso operacional.
+
+## Decisões de catálogo e lançamento
+
+1. **Referência funcional.** O cadastro por modelo de equipamento, o lançamento de cabos e as fichas de fibra e porta usam como referência as funcionalidades descritas no manual público e no histórico de versões do GeoGrid. A interface integra esses fluxos aos formulários, ao mapa e ao esquema do SOUL Maps NOC. [Manual do GeoGrid](https://testeblog.geogridmaps.com.br/5267e0c2daec49d9a9b1149abe9615bf) · [Histórico do GeoGrid](https://apps.apple.com/br/app/geogrid/id1565407613)
+2. **Modelos reutilizáveis.** A migração 003 acrescenta catálogos de equipamento e cabo. O ativo referencia seu modelo de origem e recebe suas próprias portas na mesma transação. Um splitter com uma entrada e saídas definidas recebe as ligações internas. Cadastros manuais e históricos podem seguir sem modelo.
+3. **Fibras e metragem.** O cabo recebe fibras numeradas conforme a contagem do modelo ou do cadastro manual. A ficha deriva o tubo da ordem da fibra e da quantidade de fibras por tubo. A reserva técnica é gravada em metros e somada ao comprimento geodésico calculado sobre o traçado. A metragem em campo pode ser documentada nas observações.

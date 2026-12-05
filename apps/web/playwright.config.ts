@@ -1,0 +1,29 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const port = 4173;
+
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: true,
+  workers: 2,
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    headless: true,
+    launchOptions: {
+      executablePath: process.env.SOUL_BROWSER_EXECUTABLE,
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    },
+    screenshot: 'only-on-failure',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: {
+    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+    url: `http://127.0.0.1:${port}`,
+    env: {
+      VITE_BASEMAP_STYLE: process.env.SOUL_TEST_ONLINE ? 'https://tiles.openfreemap.org/styles/dark' : 'offline',
+      VITE_PHOTON_URL: '/geocoder/api/',
+      SOUL_API_PROXY: process.env.SOUL_TEST_INVENTORY ? process.env.SOUL_API_PROXY || 'http://127.0.0.1:8000' : 'http://127.0.0.1:19979',
+    },
+    timeout: 30_000,
+  },
+});

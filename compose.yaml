@@ -1,0 +1,92 @@
+name: soul-maps-noc
+
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_DB: soul_maps_noc
+      POSTGRES_USER: soul_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/db/bootstrap.sql:/docker-entrypoint-initdb.d/20-soul-bootstrap.sql:ro
+      - ./infra/db/migrations:/opt/soul/migrations:ro
+      - ./infra/db/fixtures:/opt/soul/fixtures:ro
+    networks:
+      - data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$(cat "$$POSTGRES_PASSWORD_FILE")"
+          psql -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+          -XAtc 'SELECT version FROM noc.schema_migration WHERE version = 1' | grep -qx 1
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  inventory-migrate:
+    profiles: [inventory]
+    image: postgis/postgis:17-3.5
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SOUL_INVENTORY_DEMO: "${SOUL_INVENTORY_DEMO:-true}"
+    secrets: [postgres_password, inventory_db_password]
+    volumes:
+      - ./infra/db/inventory-upgrade.sql:/opt/soul/inventory-upgrade.sql:ro
+      - ./infra/db/migrations:/opt/soul/migrations:ro
+      - ./infra/db/fixtures:/opt/soul/fixtures:ro
+    networks: [data]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        PGPASSWORD="$$(cat /run/secrets/postgres_password)"
+        psql -h postgres -U soul_admin -d soul_maps_noc -X
+        -v load_demo="$$SOUL_INVENTORY_DEMO" -f /opt/soul/inventory-upgrade.sql
+
+  api:
+    profiles: [inventory]
+    build: ./apps/api
+    depends_on:
+      inventory-migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: postgres
+      PGDATABASE: soul_maps_noc
+      PGUSER: soul_api
+      SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+    secrets: [inventory_db_password]
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [data, api_ingress]
+
+networks:
+  data:
+    internal: true
+  api_ingress:
+
+volumes:
+  postgres_data:
+
+secrets:
+  postgres_password:
+    file: ./.secrets/postgres_password
+  inventory_db_password:
+    file: ./.secrets/inventory_db_password

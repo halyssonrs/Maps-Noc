@@ -1,0 +1,35 @@
+import json
+import os
+from pathlib import Path
+
+import psycopg
+from fastapi import HTTPException
+from psycopg.rows import dict_row
+
+
+def database():
+    password_file = os.getenv("SOUL_DB_PASSWORD_FILE")
+    try:
+        config = {"password": Path(password_file).read_text().strip()} if password_file else {}
+        with psycopg.connect(os.getenv("SOUL_DATABASE_URL", ""), row_factory=dict_row, connect_timeout=4, **config) as connection:
+            yield connection
+    except (psycopg.errors.UniqueViolation, psycopg.errors.ExclusionViolation) as error:
+        raise HTTPException(409, "O código, porta, login ou fibra já está em uso.") from error
+    except psycopg.errors.ForeignKeyViolation as error:
+        raise HTTPException(409, "Um dos registros vinculados não existe mais.") from error
+    except psycopg.errors.CheckViolation as error:
+        raise HTTPException(422, "Os dados não atendem às regras do inventário.") from error
+    except (psycopg.errors.InvalidSchemaName, psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn) as error:
+        raise HTTPException(503, "O esquema do inventário ainda não foi atualizado.") from error
+    except (psycopg.OperationalError, FileNotFoundError) as error:
+        raise HTTPException(503, "Banco de dados do inventário indisponível.") from error
+
+
+def point_json(point):
+    return json.dumps({"type": "Point", "coordinates": point})
+
+
+def line_json(line):
+    if len(set(line)) < 2:
+        raise HTTPException(422, "O traçado do cabo precisa de pelo menos dois pontos distintos.")
+    return json.dumps({"type": "LineString", "coordinates": line})

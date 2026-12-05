@@ -1,0 +1,107 @@
+# SOUL Maps NOC
+
+Plataforma GIS para inventário de rede FTTH/GPON, monitoramento operacional e análise de impacto. A etapa 1 entrega a arquitetura, a migração inicial e o ambiente local de dados com um cenário fictício.
+
+- [Arquitetura e decisões técnicas](docs/arquitetura.md)
+- [Roadmap e critérios de conclusão](ROADMAP.md)
+- [Regras do projeto](AGENTS.md)
+
+## Ambiente local
+
+Pré-requisitos: Docker Engine em modo de contêineres Linux, Docker Compose com suporte a `up --wait` e PowerShell.
+
+```powershell
+./scripts/init-dev.ps1
+docker compose up -d --wait
+docker compose ps
+```
+
+O script gera um segredo aleatório em `.secrets/postgres_password` e reutiliza o arquivo nas próximas execuções. O PostgreSQL usa um volume nomeado. PostgreSQL e Redis são acessíveis na rede interna do Compose. Para consultar o inventário local, execute:
+
+```powershell
+docker compose exec postgres psql -U soul_admin -d soul_maps_noc -c "SELECT code, kind, vendor FROM noc.asset ORDER BY code;"
+```
+
+A migração e os dados fictícios são carregados no primeiro provisionamento do volume. Preserve o segredo enquanto reutilizar o volume. Se precisar de uma instância limpa para testes, use outro nome de projeto com `docker compose -p soul-maps-noc-test`, que provisiona seu próprio volume. Para suspender os serviços locais preservando o volume, execute `docker compose stop`.
+
+## Testes automatizados
+
+```powershell
+./scripts/test-stage1.ps1
+```
+
+O script valida o Compose, aguarda os serviços saudáveis e verifica geometria, cadastro de OLTs, capacidade do backbone, rastreamento por PON, impacto por cabo, correlação PPPoE, deduplicação e leitura/escrita no Redis. As alterações de teste no banco são revertidas e a chave de Redis usada pelo teste expira automaticamente.
+
+## Módulo de mapas
+
+O módulo em `apps/web` funciona com um inventário fictício local. Use Node.js 20.19+ ou 22.12+ e abra a URL local indicada pelo Vite.
+
+```powershell
+cd apps/web
+npm ci
+npm run dev
+```
+
+Experimente buscar `Avenida da Fibra, 100`, `Rua das Conexões, 28` ou `POP-DEMO`. A pesquisa padrão é local. Para habilitar a consulta explícita de endereços reais, copie `.env.example` para `.env.local` e configure `VITE_PHOTON_URL` com um endpoint Photon autorizado, HTTPS ou de mesma origem. O endpoint deve aceitar acesso do navegador por CORS quando estiver em outra origem.
+
+Use os controles à direita para ampliar, afastar, voltar à área de demonstração, desenhar uma rota ou medir distâncias. Selecione dois ou mais pontos e conclua o traçado. As camadas importadas, rotas e medições existem durante a sessão atual. A rota segue os vértices escolhidos e a distância é a soma geodésica dos segmentos.
+
+O botão de importação aceita GeoJSON WGS 84 e KML de até 5 MB por arquivo e 10.000 feições ativas no conjunto de camadas importadas. A leitura é feita no navegador. Links de rede do KML ficam inativos.
+
+A cartografia padrão é o estilo Dark do OpenFreeMap, com os créditos no mapa. Se o estilo ou os primeiros tiles estiverem indisponíveis, a aplicação mantém uma base esquemática sintética identificada na barra inferior. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Licença dos dados do OpenStreetMap](https://www.openstreetmap.org/copyright)
+
+### Testes do mapa
+
+```powershell
+npx playwright install chromium
+npm run build
+npm test
+```
+
+A suíte usa a base esquemática para testar os fluxos de forma independente da rede. Defina `SOUL_TEST_ONLINE=1` para incluir o teste com cartografia pública e atribuição, ou `SOUL_BROWSER_EXECUTABLE` para usar um Chromium instalado localmente.
+
+## Cadastro georreferenciado
+
+O perfil `inventory` provisiona a API FastAPI e aplica as migrações no volume PostgreSQL existente. Execute a partir da raiz do projeto.
+
+```powershell
+./scripts/init-dev.ps1
+docker compose --profile inventory up -d --build
+docker compose --profile inventory ps
+```
+
+Execute o frontend conforme [Módulo de mapas](#módulo-de-mapas). O Vite encaminha `/api/v1` para a API local na porta 8000. O contrato OpenAPI está disponível em `http://127.0.0.1:8000/docs`. O perfil oferece um ambiente de desenvolvimento com dados fictícios. Para aplicar a migração de inventário sem sua carga de demonstração, defina `SOUL_INVENTORY_DEMO=false` antes da primeira execução do perfil. O bootstrap da etapa 1 mantém sua própria carga fictícia.
+
+1. Abra **Inventário → Cadastro**. Crie POPs, OLTs, postes, caixas de emenda, CTOs, splitters, ONUs, cabos ou clientes. Digite as coordenadas ou selecione a posição no mapa. Para cabos, adicione os vértices em sequência e indique as fibras e os postes do traçado.
+2. Cadastre as **portas PON** em OLTs e as **portas ópticas** de entrada e saída dos demais elementos aplicáveis.
+3. Em **Conexões**, relacione as portas de montante e jusante. Selecione uma fibra para um trecho de cabo, divisão para a passagem interna de um splitter ou emenda/jumper para continuidade óptica.
+4. No cadastro do cliente, vincule um código de serviço e um login PPPoE à entrada da ONU. Em **Caminho óptico**, escolha o cliente e o serviço e veja o percurso no mapa e em ordem de portas.
+5. Consulte a ocupação na categoria **CTO**. O indicador considera saídas com uma ligação externa. A capacidade é editável e fica limitada pelo número de saídas já cadastradas.
+
+A ação **Exportar documentação** gera um JSON com coordenadas, notas, relações e ocupação. Para experimentar o cenário completo, selecione **Cliente Aurora · CLI-DEMO-01**. O caminho passa pela porta PON `0/1/0`, dois splitters, a caixa de emenda `CEO-DEMO-01` e a `CTO-DEMO-01`.
+
+### Modelos de equipamento e lançamento de cabos
+
+- Em **Inventário → Catálogo**, crie modelos reutilizáveis com fabricante, referência e configuração de portas. Ao cadastrar um equipamento pelo modelo, as portas são geradas junto com o registro. Um splitter de entrada única já recebe suas ligações internas de divisão. A ficha mostra as portas livres, conectadas, em passagem interna ou vinculadas a um serviço ativo.
+- Para cabos, defina construção, fabricante, modelo, quantidade de fibras e fibras por tubo. No cadastro, escolha o modelo ou informe a contagem manualmente. Use **Traçar cabo no mapa** para marcar vértices, desfazer o último e aplicar a rota ao formulário.
+- A ficha do cabo mostra metragem do traçado, reserva técnica, total e ocupação por fibra. Quando o modelo define tubos, a ficha agrupa as fibras pela ordem de lançamento. Cadastros antigos continuam com sua numeração original.
+
+O perfil `inventory` aplica a migração 003 no banco existente. As fichas, seus modelos e o número de série fazem parte da exportação do inventário.
+
+### Testes do inventário
+
+Com um banco descartável que contenha as migrações e a demonstração, configure `SOUL_DATABASE_URL` localmente e execute:
+
+```powershell
+cd apps/api
+python -m pip install -r requirements-test.txt
+$env:SOUL_INVENTORY_TEST_DB = '1'
+python -m pytest -q
+```
+
+Com a API disponível, execute a suíte de interface no diretório `apps/web`:
+
+```powershell
+$env:SOUL_TEST_INVENTORY = '1'
+npm test -- inventory.spec.ts
+```

@@ -1,0 +1,38 @@
+\set ON_ERROR_STOP on
+\set api_password `cat /run/secrets/inventory_db_password`
+BEGIN;
+SELECT pg_advisory_xact_lock(821001);
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 2) AS upgraded \gset
+\if :upgraded
+\else
+    \ir /opt/soul/migrations/002_inventory.sql
+    \if :load_demo
+        \ir /opt/soul/fixtures/inventory_demo.sql
+    \endif
+\endif
+
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 3) AS catalog_upgraded \gset
+\if :catalog_upgraded
+\else
+    \ir /opt/soul/migrations/003_catalog.sql
+    \if :load_demo
+        \ir /opt/soul/fixtures/catalog_demo.sql
+    \endif
+\endif
+
+SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
+\if :api_exists
+    ALTER ROLE soul_api PASSWORD :'api_password';
+\else
+    CREATE ROLE soul_api LOGIN PASSWORD :'api_password';
+\endif
+GRANT USAGE ON SCHEMA noc TO soul_api;
+GRANT SELECT ON noc.backbone_link TO soul_api;
+GRANT SELECT, INSERT, UPDATE ON noc.site, noc.asset, noc.port, noc.cable,
+    noc.customer, noc.access_service TO soul_api;
+GRANT SELECT, INSERT ON noc.fiber TO soul_api;
+GRANT SELECT, INSERT ON noc.equipment_template, noc.cable_template TO soul_api;
+GRANT SELECT, INSERT, DELETE ON noc.cable_pole TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.optical_edge TO soul_api;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
+COMMIT;

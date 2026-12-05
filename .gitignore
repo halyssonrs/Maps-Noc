@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.secrets/
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/

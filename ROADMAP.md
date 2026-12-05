@@ -1,0 +1,35 @@
+# Roadmap do SOUL Maps NOC
+
+Cada etapa começa com autorização explícita. Ao concluí-la, registrar decisões, executar os testes, apresentar resultados e pendências e aguardar autorização para avançar.
+
+| Etapa | Escopo | Critério de conclusão |
+| --- | --- | --- |
+| 1. Arquitetura e dados | Arquitetura, diretórios, PostgreSQL/PostGIS, Redis, migração inicial, dados fictícios e regras do projeto. | Compose validado, testes de banco e cache executados e resultados apresentados. |
+| 2. Inventário e mapa | API FastAPI versionada e interface React, TypeScript, Tailwind CSS e MapLibre GL JS. Consultas por área, camadas de rede e detalhes de ativos e ligações. | Navegar e consultar o inventário fictício no mapa. Testar contratos da API e o fluxo de visualização. |
+| 3. Telemetria | Adaptadores independentes de Zabbix e RADIUS, normalização, deduplicação e distribuição por WebSocket. Começar com simuladores. | Validar ingestão, atraso, reenvio, reconexão e comportamento quando uma fonte fica indisponível. |
+| 4. Impacto e diagnóstico | Rastreamento óptico, dependências de backbone, correlação de incidentes e painel NOC. | Demonstrar estimativa de impacto por PON, cabo e infraestrutura redundante em cenários sintéticos. |
+| 5. Preparação operacional | Autenticação, autorização, auditoria, observabilidade, backup, restauração e testes de carga com mais de 10.000 serviços simulados. | Validar recuperação e metas de desempenho acordadas. Qualquer piloto com fontes reais terá autorização própria e acesso somente leitura. |
+
+## Entrega do módulo de mapas
+
+O módulo inclui navegação, pesquisa, camadas, marcadores, agrupamento, desenho, medição e importação. A interface usa o inventário PostgreSQL/PostGIS quando a API está disponível e oferece um cenário local de navegação para demonstração.
+
+O build de produção e os oito testes da suíte passaram no Chromium com cartografia externa habilitada. A suíte verificou a atribuição do OpenStreetMap e a troca para o esquema local quando a base pública falhou. O contrato de busca Photon foi exercitado com resposta simulada.
+
+## Entrega do inventário georreferenciado
+
+O perfil `inventory` integra FastAPI, PostgreSQL/PostGIS e o mapa. A migração 002 acrescenta cadastro, documentação, relacionamentos, ocupação de CTO e rastreamento óptico de inventário. A correlação de alarmes e a estimativa operacional de impacto continuam em etapas posteriores.
+
+Passaram o build do frontend, os quatro testes da API, os nove testes no navegador e a regressão SQL da etapa 1 sobre o esquema atualizado. A validação integrada usou PostgreSQL/PostGIS via PGlite. A configuração do Compose foi validada e a execução dos contêineres segue pendente por indisponibilidade do Docker Engine local.
+
+### Melhoria no cadastro técnico
+
+A migração 003 adiciona catálogos reutilizáveis, configuração de portas, lançamento de cabo no mapa, agrupamento por tubo, reserva técnica e fichas com ocupação. O cadastro manual segue disponível para itens sem modelo.
+
+Passaram os cinco testes da API, os dez testes no navegador, a regressão SQL e a validação do Compose. A API foi exercitada com PostgreSQL/PostGIS via PGlite, incluindo a preservação de cabos anteriores à migração.
+
+## Validação da etapa 1
+
+- Configuração do Compose validada, incluindo rede interna, montagens e arquivo de segredo local.
+- Migração, dados fictícios e suíte SQL passaram com PostgreSQL 19 e PostGIS 3.7 em memória via PGlite.
+- O teste integrado com PostgreSQL 17, PostGIS 3.5 e Redis permanece pendente. O Docker Engine local estava indisponível.

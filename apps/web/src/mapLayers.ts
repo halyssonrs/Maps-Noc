@@ -1,0 +1,224 @@
+import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
+import type { GeoJSONSource, Map } from 'maplibre-gl';
+import {
+  assets, categories, connections, featureCollection, type Coordinate, type NetworkKind, type PointKind,
+} from './data';
+import type { networkFrom } from './inventory';
+
+export interface ImportLayer {
+  id: string;
+  name: string;
+  data: FeatureCollection;
+  visible: boolean;
+}
+
+export interface Path {
+  id: string;
+  kind: 'route' | 'measure';
+  points: Coordinate[];
+}
+
+export interface MapLayers {
+  visible: Record<NetworkKind, boolean>;
+  clustering: boolean;
+  imports: ImportLayer[];
+  paths: Path[];
+  draft: Path | null;
+  searchPoint: Coordinate | null;
+  network?: ReturnType<typeof networkFrom>;
+  trace: FeatureCollection | null;
+}
+
+const nodes = 'noc-nodes';
+const markerLayer = 'noc-marker';
+const groupLayer = 'noc-group';
+export const selectableLayers = [markerLayer, 'noc-connection', 'noc-import-point', 'noc-import-line', 'noc-import-fill'];
+export const clusterLayer = groupLayer;
+export const clusterSource = nodes;
+
+function canvasIcon(map: Map, id: string, paint: (ctx: CanvasRenderingContext2D) => void): void {
+  if (map.hasImage(id)) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.scale(2, 2);
+  paint(ctx);
+  map.addImage(id, ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: 2 });
+}
+
+function paintAsset(ctx: CanvasRenderingContext2D, kind: PointKind, color: string): void {
+  ctx.translate(20, 20);
+  ctx.fillStyle = color + '25';
+  ctx.beginPath();
+  ctx.arc(0, 0, 19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(-13, -13, 26, 26, kind === 'ont' ? 13 : 7);
+  ctx.fillStyle = '#0c1b26';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (kind === 'pop') {
+    ctx.roundRect(-6, -6, 12, 5, 1);
+    ctx.roundRect(-6, 1, 12, 5, 1);
+    ctx.moveTo(-3, -3.5); ctx.lineTo(-2.5, -3.5);
+    ctx.moveTo(-3, 3.5); ctx.lineTo(-2.5, 3.5);
+  } else if (kind === 'splitter') {
+    ctx.moveTo(0, -6); ctx.lineTo(0, -1); ctx.lineTo(-5, 4);
+    ctx.moveTo(0, -1); ctx.lineTo(5, 4);
+    ctx.moveTo(0, -1); ctx.lineTo(0, 6);
+  } else if (kind === 'ont') {
+    ctx.roundRect(-6, -4, 12, 8, 2);
+    ctx.moveTo(-3, 0); ctx.lineTo(-2, 0);
+    ctx.moveTo(1, 0); ctx.lineTo(3, 0);
+  } else if (kind === 'pole') {
+    ctx.moveTo(0, -7); ctx.lineTo(0, 7);
+    ctx.moveTo(-6, -5); ctx.lineTo(6, -5);
+    ctx.moveTo(-3, -5); ctx.lineTo(-3, -2);
+    ctx.moveTo(3, -5); ctx.lineTo(3, -2);
+  } else if (kind === 'cto') {
+    ctx.roundRect(-7, -5, 14, 10, 2);
+    ctx.moveTo(-4, 0); ctx.lineTo(4, 0);
+    ctx.moveTo(-3, 3); ctx.lineTo(-3, 6);
+    ctx.moveTo(3, 3); ctx.lineTo(3, 6);
+  } else if (kind === 'splice') {
+    ctx.moveTo(-7, 0); ctx.lineTo(7, 0);
+    ctx.moveTo(-3, -4); ctx.lineTo(3, 4);
+    ctx.moveTo(-3, 4); ctx.lineTo(3, -4);
+  } else {
+    ctx.arc(0, -4, 2.8, 0, Math.PI * 2);
+    ctx.moveTo(-6, 6);
+    ctx.quadraticCurveTo(-5, 0, 0, 0);
+    ctx.quadraticCurveTo(5, 0, 6, 6);
+  }
+  ctx.stroke();
+}
+
+function registerIcons(map: Map): void {
+  for (const { id, color } of categories) {
+    if (id !== 'fiber' && id !== 'backbone') {
+      canvasIcon(map, id, (ctx) => paintAsset(ctx, id, color));
+    }
+  }
+  const counts = Array.from({ length: 98 }, (_, index) => String(index + 2));
+  for (const count of [...counts, '99+']) {
+    canvasIcon(map, `cluster-${count}`, (ctx) => {
+      ctx.font = count === '99+' ? 'bold 11px system-ui' : 'bold 13px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#aff6ff';
+      ctx.fillText(count, 20, 20);
+    });
+  }
+}
+
+export function installLayers(map: Map, clustering: boolean): void {
+  registerIcons(map);
+  map.addSource('noc-links', { type: 'geojson', data: featureCollection([]) });
+  map.addSource(nodes, {
+    type: 'geojson', data: featureCollection([]), cluster: clustering, clusterMaxZoom: 16, clusterRadius: 38,
+  });
+  for (const id of ['noc-imports', 'noc-paths', 'noc-search', 'noc-trace']) {
+    map.addSource(id, { type: 'geojson', data: featureCollection([]) });
+  }
+  map.addLayer({
+    id: 'noc-link-aura', type: 'line', source: 'noc-links',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['match', ['get', 'kind'], 'backbone', '#a98aff', '#36dcef'], 'line-width': 10, 'line-opacity': 0.14, 'line-blur': 4 },
+  });
+  map.addLayer({
+    id: 'noc-backbone-dash', type: 'line', source: 'noc-links', filter: ['==', ['get', 'kind'], 'backbone'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-width': 3, 'line-color': '#b69aff', 'line-dasharray': [2.2, 1.5] },
+  });
+  map.addLayer({
+    id: 'noc-connection', type: 'line', source: 'noc-links',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-width': ['match', ['get', 'kind'], 'backbone', 9, 2.6],
+      'line-color': ['match', ['get', 'kind'], 'backbone', 'rgba(0,0,0,0)', '#46d6e7'],
+    },
+  });
+  map.addLayer({ id: 'noc-import-fill', type: 'fill', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Polygon'],
+    paint: { 'fill-color': '#55a6ff', 'fill-opacity': 0.21 } });
+  map.addLayer({ id: 'noc-import-line', type: 'line', source: 'noc-imports', filter: ['!=', ['geometry-type'], 'Point'],
+    paint: { 'line-color': '#70adff', 'line-width': 3 } });
+  map.addLayer({ id: 'noc-import-point', type: 'circle', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-color': '#70adff', 'circle-radius': 7, 'circle-stroke-width': 2, 'circle-stroke-color': '#102338' } });
+  map.addLayer({
+    id: groupLayer, type: 'circle', source: nodes, filter: ['has', 'point_count'],
+    paint: { 'circle-color': '#164153', 'circle-radius': ['step', ['get', 'point_count'], 15, 5, 19],
+      'circle-stroke-width': 2, 'circle-stroke-color': '#50c6de' },
+  });
+  map.addLayer({
+    id: 'noc-group-count', type: 'symbol', source: nodes, filter: ['has', 'point_count'],
+    layout: {
+      'icon-image': ['case', ['>', ['get', 'point_count'], 99], 'cluster-99+', ['concat', 'cluster-', ['to-string', ['get', 'point_count']]]],
+      'icon-allow-overlap': true, 'icon-ignore-placement': true,
+    },
+  });
+  map.addLayer({
+    id: markerLayer, type: 'symbol', source: nodes, filter: ['!', ['has', 'point_count']],
+    layout: { 'icon-image': ['get', 'kind'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+  });
+  map.addLayer({ id: 'noc-path-line', type: 'line', source: 'noc-paths', filter: ['==', ['geometry-type'], 'LineString'],
+    paint: { 'line-color': ['match', ['get', 'kind'], 'measure', '#f9cc74', '#6aa9ff'], 'line-width': 3, 'line-dasharray': [2, 1] } });
+  map.addLayer({ id: 'noc-path-point', type: 'circle', source: 'noc-paths', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-color': ['match', ['get', 'kind'], 'measure', '#f9cc74', '#6aa9ff'], 'circle-radius': 4,
+      'circle-stroke-color': '#0c1722', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'noc-search-point', type: 'circle', source: 'noc-search',
+    paint: { 'circle-color': '#68b3ff', 'circle-radius': 6, 'circle-stroke-width': 3, 'circle-stroke-color': '#eef7ff',
+      'circle-translate': [0, -26] } });
+  map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffe791', 'line-width': 4, 'line-opacity': 0.96 } });
+  map.addLayer({ id: 'noc-trace-node', type: 'circle', source: 'noc-trace', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-radius': 10, 'circle-color': '#152230', 'circle-opacity': 0.25, 'circle-stroke-width': 2,
+      'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'customer'], '#f5a0bf', '#ffe791'] } });
+}
+
+function updateSource(map: Map, id: string, data: FeatureCollection): void {
+  map.getSource<GeoJSONSource>(id)?.setData(data);
+}
+
+export function syncNetwork(map: Map, visible: MapLayers['visible'], network?: MapLayers['network']): void {
+  updateSource(map, 'noc-links', featureCollection((network?.lines ?? connections).filter(({ properties }) => visible[properties.kind])));
+  updateSource(map, nodes, featureCollection((network?.nodes ?? assets).filter(({ properties }) => visible[properties.kind])));
+}
+
+export function syncImports(map: Map, imports: ImportLayer[]): void {
+  const features = imports.filter(({ visible }) => visible).flatMap(({ data, name }) =>
+    data.features.map(({ geometry, properties }): Feature => ({
+      type: 'Feature', geometry,
+      properties: { name: typeof properties?.name === 'string' ? properties.name : name, detail: name },
+    })));
+  updateSource(map, 'noc-imports', { type: 'FeatureCollection', features });
+}
+
+export function syncPaths(map: Map, paths: Path[], draft: Path | null): void {
+  const features = (draft ? [...paths, draft] : paths).flatMap(({ points, kind }) => {
+    const features: Feature<Geometry>[] = points.map((coordinates) => ({
+      type: 'Feature', properties: { kind }, geometry: { type: 'Point', coordinates },
+    }));
+    if (points.length > 1) {
+      features.unshift({ type: 'Feature', properties: { kind }, geometry: { type: 'LineString', coordinates: points } });
+    }
+    return features;
+  });
+  updateSource(map, 'noc-paths', { type: 'FeatureCollection', features });
+}
+
+export function syncSearch(map: Map, coordinate: Coordinate | null): void {
+  const features: Feature<Point>[] = coordinate
+    ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinate } }]
+    : [];
+  updateSource(map, 'noc-search', featureCollection(features));
+}
+
+export function syncTrace(map: Map, trace: FeatureCollection | null): void {
+  updateSource(map, 'noc-trace', trace ?? featureCollection([]));
+}

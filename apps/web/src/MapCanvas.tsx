@@ -1,0 +1,255 @@
+import type { FeatureCollection } from 'geojson';
+import {
+  AttributionControl, Map as LibreMap, ScaleControl, type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
+} from 'maplibre-gl';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { defaultStyle, schematicStyle } from './basemap';
+import { center, type Coordinate, type NetworkInfo } from './data';
+import { geographicBounds } from './geography';
+import {
+  clusterLayer, clusterSource, installLayers, selectableLayers, syncImports, syncNetwork, syncPaths, syncSearch, syncTrace, type MapLayers,
+} from './mapLayers';
+
+export type BaseStatus = 'loading' | 'online' | 'offline' | 'unavailable';
+export interface Selection {
+  name: string;
+  detail: string;
+  kind?: NetworkInfo['kind'];
+}
+
+export interface MapActions {
+  zoom: (direction: 1 | -1) => void;
+  home: () => void;
+  locate: (location: Coordinate) => void;
+  fit: (collection: FeatureCollection, rightPadding?: number) => void;
+}
+
+interface MapCanvasProps extends MapLayers {
+  ref: Ref<MapActions>;
+  onBaseStatus: (status: BaseStatus) => void;
+  onZoom: (zoom: number) => void;
+  onSelect: (selection: Selection | null) => void;
+  onVertex: (point: Coordinate) => void;
+  onPick: ((point: Coordinate) => void) | null;
+  onCluster: () => void;
+}
+
+function initialZoom(): number {
+  return window.matchMedia('(max-width: 700px)').matches ? 12.75 : 13.55;
+}
+
+export function MapCanvas({ ref, ...props }: MapCanvasProps) {
+  const target = useRef<HTMLDivElement>(null);
+  const instance = useRef<LibreMap | null>(null);
+  const zoomTarget = useRef<number | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const [unavailable, setUnavailable] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useImperativeHandle(ref, () => ({
+    zoom: (direction) => {
+      const map = instance.current;
+      if (!map) return;
+      const requested = (zoomTarget.current ?? map.getZoom()) + direction;
+      const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), requested));
+      if (zoom === (zoomTarget.current ?? map.getZoom())) return;
+      map.easeTo({ zoom, duration: 230 });
+      zoomTarget.current = zoom;
+    },
+    home: () => instance.current?.easeTo({ center, zoom: initialZoom(), bearing: 0, pitch: 0, duration: 400 }),
+    locate: (location) => instance.current?.easeTo({ center: location, zoom: 16.8, duration: 420 }),
+    fit: (collection, rightPadding = 56) => instance.current?.fitBounds(geographicBounds(collection), {
+      padding: { top: 56, right: rightPadding, bottom: 56, left: 56 }, maxZoom: 16, duration: 420,
+    }),
+  }), []);
+
+  useEffect(() => {
+    if (!target.current) return;
+    let map: LibreMap;
+    try {
+      map = new LibreMap({
+        container: target.current,
+        style: schematicStyle(),
+        center,
+        zoom: initialZoom(),
+        maxZoom: 21,
+        minZoom: 2,
+        attributionControl: false,
+        renderWorldCopies: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+      });
+    } catch {
+      setUnavailable(true);
+      latest.current.onBaseStatus('unavailable');
+      return;
+    }
+
+    instance.current = map;
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
+    map.addControl(new ScaleControl({ unit: 'metric', maxWidth: 95 }), 'bottom-left');
+    map.getCanvas().setAttribute('aria-label', 'Mapa interativo da rede FTTH');
+    latest.current.onZoom(map.getZoom());
+
+    const styleUrl = import.meta.env.VITE_BASEMAP_STYLE?.trim() || defaultStyle;
+    const abort = new AbortController();
+    let external = false;
+    let externalTiles = false;
+    let stopped = false;
+    let tileDeadline: number | undefined;
+
+    function showSchematic() {
+      external = false;
+      window.clearTimeout(tileDeadline);
+      map.setStyle(schematicStyle(), { diff: false });
+      latest.current.onBaseStatus('offline');
+    }
+
+    map.on('style.load', () => {
+      const state = latest.current;
+      installLayers(map, state.clustering);
+      syncNetwork(map, state.visible, state.network);
+      syncImports(map, state.imports);
+      syncPaths(map, state.paths, state.draft);
+      syncSearch(map, state.searchPoint);
+      syncTrace(map, state.trace);
+      setReady(true);
+    });
+
+    map.on('sourcedata', (event) => {
+      if (external && event.source?.type === 'vector' && event.tile && !externalTiles) {
+        externalTiles = true;
+        window.clearTimeout(tileDeadline);
+        latest.current.onBaseStatus('online');
+      }
+    });
+
+    map.on('error', (event) => {
+      if (external && !externalTiles) {
+        showSchematic();
+      } else if (map.getSource(clusterSource) && event.error) {
+        console.warn('MapLibre:', event.error.message);
+      }
+    });
+
+    map.on('zoomend', () => {
+      zoomTarget.current = null;
+      latest.current.onZoom(map.getZoom());
+    });
+    map.on('mousemove', (event) => {
+      const layers = [clusterLayer, ...selectableLayers].filter((id) => map.getLayer(id));
+      const hit = layers.length > 0 && map.queryRenderedFeatures(event.point, { layers }).length > 0;
+      map.getCanvas().style.cursor = latest.current.draft || latest.current.onPick ? 'crosshair' : hit ? 'pointer' : '';
+    });
+
+    async function onMapClick(event: MapMouseEvent) {
+      const state = latest.current;
+      if (state.draft || state.onPick) {
+        const { lng, lat } = event.lngLat.wrap();
+        (state.onPick ?? state.onVertex)([lng, lat]);
+        return;
+      }
+      const layers = [clusterLayer, ...selectableLayers].filter((id) => map.getLayer(id));
+      if (layers.length === 0) return;
+      const [hit] = map.queryRenderedFeatures(event.point, { layers });
+      if (!hit) {
+        state.onSelect(null);
+      } else if (hit.layer.id === clusterLayer && hit.geometry.type === 'Point') {
+        const source = map.getSource<GeoJSONSource>(clusterSource);
+        try {
+          const zoom = await source?.getClusterExpansionZoom(hit.properties.cluster_id);
+          if (!stopped && zoom !== undefined && source === map.getSource(clusterSource)) {
+            map.easeTo({ center: hit.geometry.coordinates as Coordinate, zoom: zoom + 0.1 });
+            state.onCluster();
+          }
+        } catch {
+          // The cluster can disappear after a layer toggle while the worker resolves it.
+        }
+      } else {
+        state.onSelect({
+          name: String(hit.properties.name ?? 'Feição importada'),
+          detail: String(hit.properties.detail ?? ''),
+          kind: hit.properties.kind as Selection['kind'],
+        });
+      }
+    }
+
+    map.on('click', onMapClick);
+    if (styleUrl === 'offline') {
+      latest.current.onBaseStatus('offline');
+    } else {
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(6500)]);
+      void (async () => {
+        try {
+          const response = await fetch(styleUrl, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+          if (!response.ok) throw new Error('Estilo indisponível');
+          const style: StyleSpecification = await response.json();
+          if (style.version !== 8 || !style.sources || !Array.isArray(style.layers)) throw new Error('Estilo inválido');
+          if (stopped) return;
+          external = true;
+          map.setStyle(style, { diff: false });
+          if (external && !externalTiles) tileDeadline = window.setTimeout(showSchematic, 9000);
+        } catch {
+          if (!stopped) latest.current.onBaseStatus('offline');
+        }
+      })();
+    }
+
+    return () => {
+      stopped = true;
+      window.clearTimeout(tileDeadline);
+      abort.abort();
+      map.remove();
+      instance.current = null;
+      zoomTarget.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = instance.current;
+    if (map) syncNetwork(map, props.visible, props.network);
+  }, [props.visible, props.network]);
+
+  useEffect(() => {
+    instance.current?.getSource<GeoJSONSource>(clusterSource)?.setClusterOptions({
+      cluster: props.clustering, clusterMaxZoom: 16, clusterRadius: 38,
+    });
+  }, [props.clustering]);
+
+  useEffect(() => {
+    const map = instance.current;
+    if (map) syncImports(map, props.imports);
+  }, [props.imports]);
+
+  useEffect(() => {
+    const map = instance.current;
+    if (!map) return;
+    if (props.draft || props.onPick) {
+      map.doubleClickZoom.disable();
+      map.getCanvas().style.cursor = 'crosshair';
+    } else {
+      map.doubleClickZoom.enable();
+      map.getCanvas().style.cursor = '';
+    }
+    syncPaths(map, props.paths, props.draft);
+  }, [props.paths, props.draft, props.onPick]);
+
+  useEffect(() => {
+    const map = instance.current;
+    if (map) syncSearch(map, props.searchPoint);
+  }, [props.searchPoint]);
+
+  useEffect(() => {
+    const map = instance.current;
+    if (map) syncTrace(map, props.trace);
+  }, [props.trace]);
+
+  return (
+    <>
+      <div className="map-canvas" data-testid="map-canvas" aria-busy={!ready && !unavailable} ref={target} />
+      {unavailable && <p className="webgl-error" role="alert">O navegador precisa de WebGL para exibir o mapa.</p>}
+    </>
+  );
+}

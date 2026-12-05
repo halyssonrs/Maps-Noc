@@ -1,0 +1,108 @@
+from fastapi import HTTPException
+
+
+def lock_topology(db):
+    # The lock is acquired before reads so waiting writers validate the latest graph.
+    db.execute("SELECT pg_advisory_xact_lock(821002)")
+
+
+def read_port(db, port_id: int):
+    port = db.execute(
+        """SELECT p.id, p.asset_id, p.kind, p.direction, a.kind AS asset_kind, a.cto_capacity
+           FROM noc.port p JOIN noc.asset a ON a.id = p.asset_id WHERE p.id = %s""",
+        (port_id,),
+    ).fetchone()
+    if not port:
+        raise HTTPException(404, "Porta não encontrada.")
+    return port
+
+
+def output_count(db, asset_id: int):
+    return db.execute(
+        "SELECT count(*) AS count FROM noc.port WHERE asset_id = %s AND direction = 'out'",
+        (asset_id,),
+    ).fetchone()["count"]
+
+
+def validate_link(db, data):
+    up = read_port(db, data.upstream_port_id)
+    down = read_port(db, data.downstream_port_id)
+    internal = up["asset_id"] == down["asset_id"]
+    direction = (up["direction"], down["direction"])
+    if data.kind == "split":
+        valid = internal and up["asset_kind"] == "splitter" and direction == ("in", "out")
+    elif internal:
+        valid = data.kind == "patch" and up["asset_kind"] in ("cto", "splice", "odf") and direction == ("in", "out")
+    else:
+        valid = direction == ("out", "in") and down["asset_kind"] != "olt" and up["asset_kind"] != "ont"
+    if not valid:
+        raise HTTPException(422, "As direções e os tipos das portas são incompatíveis com essa ligação.")
+
+    cycle = db.execute(
+        """WITH RECURSIVE descendants(port_id) AS (
+               VALUES (%s::bigint)
+               UNION
+               SELECT e.downstream_port_id FROM noc.optical_edge e
+               JOIN descendants d ON d.port_id = e.upstream_port_id
+           )
+           SELECT EXISTS (SELECT FROM descendants WHERE port_id = %s) AS found""",
+        (down["id"], up["id"]),
+    ).fetchone()["found"]
+    if cycle:
+        raise HTTPException(409, "A ligação criaria um ciclo no caminho óptico.")
+
+
+CTO_OCCUPANCY = """
+SELECT a.id, a.cto_capacity AS capacity, count(p.id) AS registered,
+       count(p.id) FILTER (WHERE peer.id IS NOT NULL) AS occupied,
+       a.cto_capacity - count(p.id) FILTER (WHERE peer.id IS NOT NULL) AS available
+FROM noc.asset a
+LEFT JOIN noc.port p ON p.asset_id = a.id AND p.direction = 'out'
+LEFT JOIN noc.optical_edge e ON e.upstream_port_id = p.id AND e.kind IN ('fiber', 'patch')
+LEFT JOIN noc.port peer ON peer.id = e.downstream_port_id AND peer.asset_id <> a.id
+WHERE a.kind = 'cto'
+GROUP BY a.id
+ORDER BY a.id
+"""
+
+
+def trace_customer(db, customer_id: int, service_id: int | None):
+    customer = db.execute(
+        "SELECT id, code, name, notes, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.customer WHERE id = %s",
+        (customer_id,),
+    ).fetchone()
+    if not customer:
+        raise HTTPException(404, "Cliente não encontrado.")
+    service = db.execute(
+        """SELECT id, code, ont_port_id FROM noc.access_service
+           WHERE customer_id = %(customer)s AND active AND (%(service)s::bigint IS NULL OR id = %(service)s)
+           ORDER BY id LIMIT 1""",
+        {"customer": customer_id, "service": service_id},
+    ).fetchone()
+    if not service:
+        return {"complete": False, "customer": customer, "service": None, "steps": []}
+
+    steps = db.execute(
+        """WITH RECURSIVE path(port_id, edge_id, depth, visited) AS (
+               SELECT %s::bigint, NULL::bigint, 0, ARRAY[%s::bigint]
+               UNION ALL
+               SELECT e.upstream_port_id, e.id, path.depth + 1, path.visited || e.upstream_port_id
+               FROM path JOIN noc.optical_edge e ON e.downstream_port_id = path.port_id
+               WHERE NOT e.upstream_port_id = ANY(path.visited)
+           )
+           SELECT p.id AS port_id, p.label AS port_label, p.kind AS port_kind,
+                  a.id AS asset_id, a.kind AS asset_kind, a.code AS asset_code,
+                  COALESCE(a.name, a.code) AS asset_name, ST_AsGeoJSON(a.geom, 9)::jsonb AS geometry,
+                  e.kind AS next_kind, c.code AS cable_code, f.strand,
+                  ST_AsGeoJSON(c.geom, 9)::jsonb AS cable_geometry
+           FROM path
+           JOIN noc.port p ON p.id = path.port_id
+           JOIN noc.asset a ON a.id = p.asset_id
+           LEFT JOIN noc.optical_edge e ON e.id = path.edge_id
+           LEFT JOIN noc.fiber f ON f.id = e.fiber_id
+           LEFT JOIN noc.cable c ON c.id = f.cable_id
+           ORDER BY path.depth DESC""",
+        (service["ont_port_id"], service["ont_port_id"]),
+    ).fetchall()
+    complete = bool(steps) and steps[0]["port_kind"] == "pon" and steps[0]["asset_kind"] == "olt"
+    return {"complete": complete, "customer": customer, "service": service["code"], "steps": steps}

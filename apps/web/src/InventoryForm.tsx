@@ -1,0 +1,230 @@
+import { Crosshair, Route, Save, X } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import type { Coordinate } from './data';
+import { formatDistance, routeLength } from './geography';
+import {
+  inventoryTable, inventoryTitles, portLabel, requestInventory, type Asset, type CableRecord,
+  type Inventory, type InventoryKind, type LocationRecord, type Port,
+} from './inventory';
+
+export type EditableRecord = LocationRecord | Asset | CableRecord | Port;
+export type MapPick =
+  | { kind: 'point'; receive: (point: Coordinate) => void }
+  | { kind: 'line'; points: Coordinate[]; receive: (points: Coordinate[]) => void };
+export type PickLocation = (request: MapPick) => void;
+
+function coordinates(line: Coordinate[]) {
+  return line.map(([lng, lat]) => `${lng}, ${lat}`).join('\n');
+}
+
+function parseLine(value: string): Coordinate[] {
+  return value.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
+    const fields = line.split(',').map((part) => part.trim());
+    if (fields.length !== 2 || fields.some((part) => !part || !Number.isFinite(Number(part)))) {
+      throw new Error('Use uma linha por vértice, no formato longitude, latitude, com ponto decimal.');
+    }
+    return [Number(fields[0]), Number(fields[1])];
+  });
+}
+
+interface Props {
+  data: Inventory;
+  kind: InventoryKind;
+  record?: EditableRecord;
+  onPick: PickLocation;
+  onCancel: () => void;
+  onSaved: () => Promise<void>;
+}
+
+export function InventoryForm({ data, kind, record, onPick, onCancel, onSaved }: Props) {
+  const geometry = record && 'geometry' in record ? record.geometry : undefined;
+  const initialPoint = geometry?.type === 'Point' ? geometry.coordinates : undefined;
+  const isPort = kind === 'pon' || kind === 'optical';
+  const isCable = kind === 'cable';
+  const isAsset = inventoryTable(kind) === 'assets';
+  const [longitude, setLongitude] = useState(initialPoint?.[0].toString() ?? '');
+  const [latitude, setLatitude] = useState(initialPoint?.[1].toString() ?? '');
+  const [line, setLine] = useState(geometry?.type === 'LineString' ? coordinates(geometry.coordinates) : '');
+  const [poles, setPoles] = useState<number[]>([]);
+  const [ontPort, setOntPort] = useState('');
+  const [templateId, setTemplateId] = useState('');
+  const [reserve, setReserve] = useState(record && 'reserve_m' in record ? String(record.reserve_m) : '0');
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
+  const table = inventoryTable(kind);
+  const equipmentTemplates = isAsset ? data.equipment_templates.filter((template) => template.kind === kind) : [];
+  const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
+  const cableTemplate = isCable ? data.cable_templates.find((template) => template.id === Number(templateId)) : undefined;
+  const showSpecs = isAsset && kind !== 'pole';
+  let drawnLength: number | null = null;
+  if (isCable) {
+    try { drawnLength = routeLength(parseLine(line)); } catch { /* Incomplete coordinate text is allowed during editing. */ }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setFailure('');
+    setPending(true);
+    const values = new FormData(event.currentTarget);
+    const get = (key: string) => String(values.get(key) ?? '').trim();
+    const id = (key: string) => get(key) ? Number(get(key)) : null;
+    const payload: Record<string, unknown> = { notes: get('notes') };
+    try {
+      if (isCable) Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve) });
+      else if (!isPort) {
+        const point = [Number(longitude.replace(',', '.')), Number(latitude.replace(',', '.'))];
+        if (!longitude.trim() || !latitude.trim() || !point.every(Number.isFinite) ||
+            Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90) {
+          throw new Error('Informe longitude entre −180 e 180 e latitude entre −90 e 90.');
+        }
+        payload.point = point;
+      }
+      if (kind === 'cto' && !equipmentTemplate) payload.cto_capacity = Number(get('capacity'));
+      if (showSpecs) Object.assign(payload, {
+        vendor: get('vendor') || equipmentTemplate?.vendor || null,
+        model: get('model') || equipmentTemplate?.model || null, serial_number: get('serial') || null,
+      });
+      if (!record) {
+        if (isPort) Object.assign(payload, {
+          asset_id: Number(get('asset')), label: get('code'), kind: kind === 'pon' ? 'pon' : 'optical',
+          direction: kind === 'pon' ? 'out' : get('direction'),
+        });
+        else Object.assign(payload, { code: get('code'), name: get('name') });
+        if (isAsset) Object.assign(payload, {
+          kind, site_id: id('site'), mount_id: id('mount'), template_id: equipmentTemplate?.id ?? null,
+        });
+        if (isCable) Object.assign(payload, {
+          strand_count: cableTemplate ? null : Number(get('strands')), template_id: cableTemplate?.id ?? null, pole_ids: poles,
+        });
+        if (kind === 'customer' && ontPort) Object.assign(payload, { service: {
+          code: get('service'), pppoe_login: get('login'), ont_port_id: Number(ontPort),
+        } });
+      }
+      await requestInventory(`/${table}${record ? `/${record.id}` : ''}`, {
+        method: record ? 'PATCH' : 'POST', body: JSON.stringify(payload),
+      });
+      await onSaved();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível salvar.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="inv-form" onSubmit={submit}>
+      <div className="inv-section-title">
+        <h3>{record ? 'Editar' : 'Cadastrar'} {inventoryTitles[kind]}</h3>
+        <button className="plain-button" type="button" onClick={onCancel} aria-label="Cancelar edição"><X size={17} /></button>
+      </div>
+      {record ? <p className="inv-muted">{'code' in record ? record.code : record.label}</p> : (
+        <div className={isPort ? '' : 'inv-grid'}>
+          <label>{isPort ? 'Rótulo da porta' : 'Código'}<input name="code" required maxLength={80} placeholder={isPort ? '0/1/0 ou IN-1' : 'Identificador'} /></label>
+          {!isPort && <label>Nome<input name="name" required maxLength={180} /></label>}
+        </div>
+      )}
+      {isPort && !record && (
+        <div className="inv-grid">
+          <label>Equipamento<select name="asset" required defaultValue="">
+            <option value="" disabled>Selecione</option>
+            {data.assets.filter(({ kind: assetKind }) => kind === 'pon' ? assetKind === 'olt' :
+              ['cto', 'splitter', 'splice', 'ont', 'odf'].includes(assetKind)).map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
+          </select></label>
+          {kind === 'optical' && <label>Direção<select name="direction"><option value="in">Entrada</option><option value="out">Saída</option></select></label>}
+        </div>
+      )}
+      {!record && (equipmentTemplates.length > 0 || isCable) && <label>Modelo do catálogo
+        <select value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
+          <option value="">Cadastro manual</option>
+          {equipmentTemplates.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          {isCable && data.cable_templates.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>}
+      {equipmentTemplate && <p className="inv-muted">{equipmentTemplate.ports.length} {equipmentTemplate.ports.length === 1 ? 'porta será criada' : 'portas serão criadas'} junto com o equipamento.</p>}
+      {cableTemplate && <p className="inv-muted">{cableTemplate.strand_count} FO{cableTemplate.fibers_per_tube ? ` · ${cableTemplate.fibers_per_tube} FO por tubo` : ''}</p>}
+      {!isPort && (isCable ? (
+        <>
+          <button className="inv-secondary" type="button" onClick={() => {
+            try {
+              onPick({ kind: 'line', points: parseLine(line), receive: (points) => setLine(coordinates(points)) });
+            } catch (error) {
+              setFailure(error instanceof Error ? error.message : 'Verifique as coordenadas do cabo.');
+            }
+          }}><Route size={16} /> {line.trim() ? 'Editar traçado no mapa' : 'Traçar cabo no mapa'}</button>
+          <label>Vértices do cabo
+            <textarea name="line" rows={4} required value={line} onChange={(event) => setLine(event.target.value)}
+              placeholder={`-46.6100, -23.5500\n-46.6050, -23.5500`} />
+          </label>
+          <div className="inv-grid">
+            <label>Reserva técnica (m)<input type="number" min={0} max={1_000_000} step="0.01" required value={reserve} onChange={(event) => setReserve(event.target.value)} /></label>
+            {drawnLength !== null && <div className="cable-length"><span>Traçado {formatDistance(drawnLength)}</span>
+              <strong>Total {formatDistance(drawnLength + Number(reserve || 0))}</strong></div>}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="inv-grid">
+            <label>Longitude<input name="longitude" inputMode="decimal" required value={longitude} onChange={(event) => setLongitude(event.target.value)} /></label>
+            <label>Latitude<input name="latitude" inputMode="decimal" required value={latitude} onChange={(event) => setLatitude(event.target.value)} /></label>
+          </div>
+          <button className="inv-secondary" type="button" onClick={() => onPick({ kind: 'point', receive: ([lng, lat]) => {
+            setLongitude(lng.toFixed(7)); setLatitude(lat.toFixed(7));
+          } })}><Crosshair size={15} /> Selecionar coordenadas no mapa</button>
+        </>
+      ))}
+      {isAsset && !record && <>
+        <div className="inv-grid">
+          <label>POP<select name="site"><option value="">Sem vínculo</option>
+            {data.sites.map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
+          </select></label>
+          {kind !== 'pole' && <label>Suporte físico<select name="mount"><option value="">Sem vínculo</option>
+            {data.assets.filter((asset) => asset.kind === 'pole' || (kind === 'splitter' && asset.kind === 'cto'))
+              .map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
+          </select></label>}
+        </div>
+      </>}
+      {showSpecs && <>
+        <div className="inv-grid" key={templateId}>
+          <label>Fabricante<input name="vendor" maxLength={180} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : '')} /></label>
+          <label>Modelo<input name="model" maxLength={180} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : '')} /></label>
+        </div>
+        <label>Número de série<input name="serial" maxLength={80} defaultValue={record && 'serial_number' in record ? record.serial_number ?? '' : ''} /></label>
+      </>}
+      {kind === 'cto' && <label>Capacidade de saídas
+        {equipmentTemplate
+          ? <input value={equipmentTemplate.cto_capacity ?? ''} readOnly />
+          : <input name="capacity" type="number" min={1} max={256} required defaultValue={record && 'cto_capacity' in record ? record.cto_capacity ?? 8 : 8} />}
+      </label>}
+      {isCable && !record && <>
+        {!cableTemplate && <label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} required defaultValue={12} /></label>}
+        <label>Postes do traçado<select value="" onChange={(event) => {
+          if (event.target.value) setPoles([...poles, Number(event.target.value)]);
+        }}>
+          <option value="">Adicionar poste em ordem de passagem</option>
+          {data.assets.filter(({ kind, id }) => kind === 'pole' && !poles.includes(id))
+            .map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
+        </select></label>
+        {poles.length > 0 && <ol className="inv-chips">{poles.map((id, index) => <li key={id}>
+          <button type="button" onClick={() => setPoles(poles.filter((pole) => pole !== id))}
+            title="Remover poste">{index + 1}. {data.assets.find((asset) => asset.id === id)?.code} <X size={12} /></button>
+        </li>)}</ol>}
+      </>}
+      {kind === 'customer' && !record && <>
+        <label>Porta da ONU<select value={ontPort} onChange={(event) => setOntPort(event.target.value)}>
+          <option value="">Vincular serviço depois</option>
+          {data.ports.filter((port) => port.direction === 'in' && data.assets.some(({ id, kind }) => id === port.asset_id && kind === 'ont'))
+            .map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)}
+        </select></label>
+        {ontPort && <div className="inv-grid">
+          <label>Código do serviço<input name="service" maxLength={80} required /></label>
+          <label>Login PPPoE<input name="login" maxLength={180} required /></label>
+        </div>}
+      </>}
+      <label>Documentação<textarea name="notes" rows={3} maxLength={8000} defaultValue={record?.notes ?? ''} placeholder="Identificação em campo, referência técnica ou observações" /></label>
+      {failure && <p className="inv-error" role="alert">{failure}</p>}
+      <div className="inv-actions"><button type="button" className="inv-secondary" onClick={onCancel}>Cancelar</button>
+        <button className="inv-primary" type="submit" disabled={pending}><Save size={16} /> {pending ? 'Salvando…' : 'Salvar cadastro'}</button></div>
+    </form>
+  );
+}

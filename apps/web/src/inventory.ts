@@ -1,0 +1,209 @@
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
+import type { Coordinate, NetworkInfo, PointKind, SearchResult } from './data';
+
+interface PointGeometry extends Point { coordinates: Coordinate }
+interface LineGeometry extends LineString { coordinates: Coordinate[] }
+
+export interface LocationRecord {
+  id: number;
+  code: string;
+  name: string;
+  notes: string;
+  geometry: PointGeometry;
+}
+
+export type AssetKind = 'olt' | 'pole' | 'splice' | 'cto' | 'splitter' | 'ont' | 'odf' | 'router' | 'switch';
+export type LinkKind = 'fiber' | 'split' | 'patch';
+export type InventoryKind = 'pop' | AssetKind | 'pon' | 'optical' | 'cable' | 'customer';
+export type InventoryTable = 'sites' | 'assets' | 'ports' | 'cables' | 'customers';
+
+export interface Asset extends LocationRecord {
+  kind: AssetKind;
+  site_id: number | null;
+  mount_id: number | null;
+  vendor: string | null;
+  model: string | null;
+  template_id: number | null;
+  serial_number: string | null;
+  cto_capacity: number | null;
+}
+
+export interface Port {
+  id: number;
+  asset_id: number;
+  label: string;
+  kind: 'pon' | 'optical' | 'ethernet';
+  direction: 'in' | 'out' | null;
+  notes: string;
+}
+
+export interface CableRecord extends Omit<LocationRecord, 'geometry'> {
+  geometry: LineGeometry;
+  pole_ids: number[];
+  template_id: number | null;
+  reserve_m: number;
+  route_m: number;
+}
+
+export interface EquipmentTemplate {
+  id: number;
+  name: string;
+  kind: AssetKind;
+  vendor: string | null;
+  model: string | null;
+  cto_capacity: number | null;
+  ports: Pick<Port, 'kind' | 'label' | 'direction'>[];
+}
+
+export interface CableTemplate {
+  id: number;
+  name: string;
+  construction: 'asu' | 'as' | 'duct' | 'drop' | 'other';
+  vendor: string | null;
+  model: string | null;
+  strand_count: number;
+  fibers_per_tube: number | null;
+}
+
+export const constructionNames: Record<CableTemplate['construction'], string> = {
+  asu: 'ASU', as: 'Autossustentado', duct: 'Duto', drop: 'Drop', other: 'Outro',
+};
+
+export interface Fiber { id: number; cable_id: number; strand: number }
+export interface AccessService { id: number; code: string; customer_id: number; ont_port_id: number; active: boolean }
+export interface InventoryLink {
+  id: number;
+  upstream_port_id: number;
+  downstream_port_id: number;
+  kind: LinkKind;
+  fiber_id: number | null;
+  notes: string;
+}
+
+export interface CTOOccupancy { id: number; capacity: number | null; registered: number; occupied: number; available: number | null }
+
+export interface Inventory {
+  sites: LocationRecord[];
+  assets: Asset[];
+  ports: Port[];
+  cables: CableRecord[];
+  fibers: Fiber[];
+  customers: LocationRecord[];
+  services: AccessService[];
+  links: InventoryLink[];
+  ctos: CTOOccupancy[];
+  equipment_templates: EquipmentTemplate[];
+  cable_templates: CableTemplate[];
+  backbone: { id: number; code: string; capacity_bps: number; geometry: LineGeometry }[];
+}
+
+export interface TraceStep {
+  port_id: number;
+  port_label: string;
+  asset_id: number;
+  asset_kind: AssetKind;
+  asset_code: string;
+  asset_name: string;
+  geometry: PointGeometry;
+  next_kind: LinkKind | null;
+  cable_code: string | null;
+  strand: number | null;
+  cable_geometry: LineGeometry | null;
+}
+
+export interface Trace { complete: boolean; customer: LocationRecord; service: string | null; steps: TraceStep[] }
+
+export const inventoryTitles: Record<InventoryKind, string> = {
+  pop: 'POP', olt: 'OLT', pon: 'Porta PON', pole: 'Poste', cable: 'Cabo óptico',
+  splice: 'Caixa de emenda', cto: 'CTO', splitter: 'Splitter', ont: 'ONU',
+  customer: 'Cliente', optical: 'Porta óptica', odf: 'DIO', router: 'Roteador', switch: 'Switch',
+};
+
+export const types = ['pop', 'olt', 'pon', 'pole', 'cable', 'splice', 'cto', 'splitter', 'ont', 'customer', 'optical'] as const;
+
+export const linkTitles: Record<LinkKind, string> = { fiber: 'Fibra de cabo', split: 'Divisão em splitter', patch: 'Emenda ou jumper' };
+
+export function inventoryTable(kind: InventoryKind): InventoryTable {
+  if (kind === 'pop') return 'sites';
+  if (kind === 'customer') return 'customers';
+  if (kind === 'cable') return 'cables';
+  if (kind === 'pon' || kind === 'optical') return 'ports';
+  return 'assets';
+}
+
+export async function requestInventory<T>(path = '', options: RequestInit = {}): Promise<T> {
+  const response = await fetch('/api/v1/inventory' + path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+  });
+  const contentType = response.headers.get('content-type') ?? '';
+  if (response.ok && response.status === 204) return undefined as T;
+  if (!contentType.includes('application/json')) throw new Error('API do inventário indisponível.');
+  const body = await response.json();
+  if (!response.ok) {
+    const detail = body.detail;
+    if (typeof detail === 'string') throw new Error(detail);
+    if (Array.isArray(detail) && detail.length) {
+      const field = detail[0].loc?.slice(1).join('.');
+      throw new Error(`Verifique ${field || 'os campos do formulário'} e tente novamente.`);
+    }
+    throw new Error('Não foi possível concluir a operação.');
+  }
+  return body as T;
+}
+
+export function portLabel(port: Port, data: Inventory): string {
+  return `${data.assets.find(({ id }) => id === port.asset_id)?.code ?? 'Equipamento'} · ${port.label}`;
+}
+
+export function networkFrom(data: Inventory) {
+  const styleKind: Partial<Record<AssetKind, PointKind>> = {
+    olt: 'pop', router: 'pop', switch: 'pop', pole: 'pole', cto: 'cto', splice: 'splice',
+    splitter: 'splitter', ont: 'ont', odf: 'splice',
+  };
+  const nodes: Feature<Point, NetworkInfo>[] = [
+    ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop })),
+    ...data.assets.map((record) => ({ record, kind: styleKind[record.kind] ?? 'pop',
+      description: [inventoryTitles[record.kind], record.vendor, record.model].filter(Boolean).join(' · ') })),
+    ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer })),
+  ].map(({ record, kind, description }) => ({
+    type: 'Feature', geometry: record.geometry,
+    properties: { kind, name: record.code, detail: [description, record.name === record.code ? '' : record.name].filter(Boolean).join(' · ') },
+  }));
+  const lines: Feature<LineString, NetworkInfo>[] = [
+    ...data.cables.map(({ code, name, geometry }): Feature<LineString, NetworkInfo> => ({
+      type: 'Feature', geometry, properties: { kind: 'fiber', name: code, detail: name },
+    })),
+    ...data.backbone.map(({ code, capacity_bps, geometry }): Feature<LineString, NetworkInfo> => ({
+      type: 'Feature', geometry, properties: { kind: 'backbone', name: code, detail: `${capacity_bps / 1e9} Gbps` },
+    })),
+  ];
+  return { nodes, lines };
+}
+
+export function searchInventory(data: Inventory): SearchResult[] {
+  return [...data.sites, ...data.assets, ...data.customers].map(({ code, name, geometry }) => ({
+    label: code, detail: name, coordinate: geometry.coordinates,
+  }));
+}
+
+export function traceGeometry(trace: Trace): FeatureCollection {
+  const features: Feature[] = [];
+  for (const [index, step] of trace.steps.entries()) {
+    features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: step.geometry });
+    if (step.cable_geometry) {
+      features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: step.cable_geometry });
+    } else if (step.next_kind) {
+      const next = trace.steps[index + 1];
+      if (next && next.asset_id !== step.asset_id) {
+        features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: {
+          type: 'LineString', coordinates: [step.geometry.coordinates, next.geometry.coordinates],
+        } });
+      }
+    }
+  }
+  if (trace.steps.length) {
+    features.push({ type: 'Feature', properties: { kind: 'customer' }, geometry: trace.customer.geometry });
+  }
+  return { type: 'FeatureCollection', features };
+}
