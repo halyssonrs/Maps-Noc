@@ -38,6 +38,15 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 6) AS operations
     \ir /opt/soul/migrations/006_operations.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 7) AS noc_upgraded \gset
+\if :noc_upgraded
+\else
+    \ir /opt/soul/migrations/007_noc_dashboard.sql
+    \if :load_demo
+        \ir /opt/soul/fixtures/noc_demo.sql
+    \endif
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -46,6 +55,7 @@ SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \g
 \endif
 GRANT USAGE ON SCHEMA noc TO soul_api;
 GRANT SELECT ON noc.backbone_link TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.backbone_monitor TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.site, noc.asset, noc.port, noc.cable,
     noc.customer, noc.access_service TO soul_api;
 GRANT SELECT, INSERT ON noc.fiber TO soul_api;

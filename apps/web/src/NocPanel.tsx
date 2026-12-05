@@ -1,0 +1,160 @@
+import { Activity, Settings2, X } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { sampleTime, rate } from './monitoring';
+import { noFilters, sliceNoc, type Backbone, type Filters, type MapState, type Snapshot } from './noc';
+
+const labels: Record<MapState, string> = {
+  online: 'Online', offline: 'Offline', affected: 'Impacto óptico estimado',
+  stale: 'Desatualizado', unavailable: 'Sem leitura', high: 'Utilização elevada',
+};
+
+const first = 40;
+
+function BackboneSettings({ link }: { link: Backbone }) {
+  const [note, setNote] = useState('');
+  const [pending, setPending] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    await update('PUT', { ...Object.fromEntries(form), max_age_seconds: Number(form.get('max_age_seconds')) });
+  }
+  async function update(method: string, body?: object) {
+    setPending(true);
+    setNote('');
+    try {
+      const response = await fetch(`/api/v1/noc/backbone/${link.id}`, {
+        method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(typeof result.detail === 'string' ? result.detail : 'Confira os campos do mapeamento.');
+      }
+      setNote('Configuração atualizada. A telemetria muda na próxima leitura.');
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : 'Falha ao salvar.');
+    } finally {
+      setPending(false);
+    }
+  }
+  return <details>
+    <summary><Settings2 size={14} /> Mapear itens do Zabbix</summary>
+    <form className="inv-form" onSubmit={event => void save(event)}>
+      <label>ID do host em uma das pontas<input required name="host_id" maxLength={100} defaultValue={link.mapping?.host_id} /></label>
+      <label>Chave do item RX<input required name="rx_key" maxLength={512} defaultValue={link.mapping?.rx_key} /></label>
+      <label>Chave do item TX<input required name="tx_key" maxLength={512} defaultValue={link.mapping?.tx_key} /></label>
+      <div className="inv-grid">
+        <label>Unidade<select name="unit" defaultValue={link.mapping?.unit ?? 'bps'}>
+          {['bps', 'Bps', 'Kbps', 'Mbps', 'Gbps'].map(unit => <option key={unit}>{unit}</option>)}
+        </select></label>
+        <label>Validade (s)<input required name="max_age_seconds" type="number" min={30} max={86400} defaultValue={link.mapping?.max_age_seconds ?? 300} /></label>
+      </div>
+      <button className="inv-secondary" disabled={pending}>Salvar mapeamento</button>
+      {link.mapping && <button type="button" className="inv-secondary" disabled={pending} onClick={() => void update('DELETE')}>
+        Remover mapeamento
+      </button>}
+      {note && <p role="status">{note}</p>}
+    </form>
+  </details>;
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return <div className="inv-record noc-stat"><span>{label}</span><strong>{value.toLocaleString('pt-BR')}</strong></div>;
+}
+
+export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onClose }: {
+  data: Snapshot | null; view: ReturnType<typeof sliceNoc> | null; filters: Filters;
+  live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean;
+  onFilters: (filters: Filters) => void; onClose: () => void;
+}) {
+  const [alarmLimit, setAlarmLimit] = useState(first);
+  const cities = [...new Map(data?.sites.flatMap(site => site.city ? [[site.city.trim().toLocaleLowerCase('pt-BR'), site.city.trim()] as const] : [])).values()]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const sites = data?.sites.filter(site => !filters.city ||
+    site.city?.trim().toLocaleLowerCase('pt-BR') === filters.city.toLocaleLowerCase('pt-BR')) ?? [];
+  const siteIds = new Set(sites.map(site => site.id));
+  const olts = data?.olts.filter(olt => (!filters.site || String(olt.site_id) === filters.site) &&
+    (!filters.city || (olt.site_id !== null && siteIds.has(olt.site_id)))) ?? [];
+  const oltIds = new Set(olts.map(olt => olt.id));
+  const ports = data?.ports.filter(port => oltIds.has(port.olt_id) && (!filters.olt || String(port.olt_id) === filters.olt)) ?? [];
+  const oltNames = new Map(olts.map(olt => [olt.id, olt.code]));
+  const oltProblems = view?.olts.filter(row => row.state !== 'online') ?? [];
+  const ponProblems = view?.ports.filter(row => row.state === 'offline' || row.state === 'affected') ?? [];
+  const collective = view?.ctos.filter(row => row.down) ?? [];
+  const radiusState = data?.radius === 'ok' ? 'Accounting disponível' :
+    data?.radius === 'disabled' ? 'Accounting desativado' : 'Accounting indisponível';
+  return <aside className="inventory-panel" aria-label="Painel NOC">
+    <div className="inventory-head">
+      <div className="inventory-heading-icon"><Activity size={20} /></div>
+      <div><h2>Painel NOC</h2><p>{live === 'live' ? 'Ao vivo' : live === 'connecting' ? 'Conectando…' : 'Reconectando…'}</p></div>
+      <button type="button" className="plain-button" aria-label="Fechar painel NOC" onClick={onClose}><X size={20} /></button>
+    </div>
+    <div className="inventory-body inv-stack">
+      {live === 'unavailable' && <p role="status" className="inv-error">
+        {data ? 'Fluxo indisponível. Exibindo a última leitura recebida.' : 'Aguardando conexão com o fluxo NOC.'}
+      </p>}
+      {data && view && <>
+        <form className="inv-form" aria-label="Filtros do painel NOC" onSubmit={event => event.preventDefault()}>
+          <div className="inv-grid">
+            <label>Cidade<select value={filters.city} onChange={event => onFilters({ ...noFilters, city: event.target.value })}>
+              <option value="">Todas</option>{cities.map(city => <option key={city}>{city}</option>)}
+            </select></label>
+            <label>POP<select value={filters.site} onChange={event => onFilters({ ...filters, site: event.target.value, olt: '', pon: '' })}>
+              <option value="">Todos</option>{sites.map(site => <option key={site.id} value={site.id}>{site.code}</option>)}
+            </select></label>
+            <label>OLT<select value={filters.olt} onChange={event => onFilters({ ...filters, olt: event.target.value, pon: '' })}>
+              <option value="">Todas</option>{olts.map(olt => <option key={olt.id} value={olt.id}>{olt.code}</option>)}
+            </select></label>
+            <label>Porta PON<select value={filters.pon} onChange={event => onFilters({ ...filters, pon: event.target.value })}>
+              <option value="">Todas</option>{ports.map(port => <option key={port.id} value={port.id}>{oltNames.get(port.olt_id)} · {port.label}</option>)}
+            </select></label>
+          </div>
+          {view.scoped && <button type="button" className="inv-secondary" onClick={() => onFilters(noFilters)}>Limpar filtros</button>}
+        </form>
+        <p className="inv-muted">Leitura {sampleTime(data.generated_at)} · {radiusState}</p>
+        <section className="inv-stack" aria-label="Clientes e sessões PPPoE">
+          <h3>Clientes e sessões PPPoE</h3>
+          <div className="inv-grid">
+            <Stat label="Clientes online" value={view.clientCounts.online} />
+            <Stat label="Clientes offline" value={view.clientCounts.offline} />
+            <Stat label="Clientes desatualizados" value={view.clientCounts.stale} />
+            <Stat label="Clientes sem evidência" value={view.clientCounts.unavailable} />
+          </div>
+          <p className="inv-muted">Sessões por serviço · {view.sessionCounts.online} ativas · {view.sessionCounts.offline} encerradas · {view.sessionCounts.stale} desatualizadas · {view.sessionCounts.unavailable} sem evidência</p>
+        </section>
+        <section className="inv-stack" aria-label="Impacto na rede óptica">
+          <h3>Impacto na rede óptica</h3>
+          <div className="inv-grid">
+            <Stat label="OLTs offline" value={oltProblems.filter(row => row.state === 'offline').length} />
+            <Stat label="PONs com problemas" value={ponProblems.length} />
+            <Stat label="ONUs afetadas" value={view.onus.filter(row => row.affected).length} />
+            <Stat label="CTOs com impacto coletivo" value={collective.length} />
+          </div>
+          {oltProblems.map(olt => <p className="inv-record" key={olt.id}>{olt.code} · {labels[olt.state]}</p>)}
+          {ponProblems.map(port => <p className="inv-record" key={port.id}>{oltNames.get(port.olt_id)} · PON {port.label} · {labels[port.state]}</p>)}
+          {collective.map(cto => <p className="inv-record" key={cto.id}>{cto.code} · {cto.affected}/{cto.onus.length} ONUs afetadas</p>)}
+          <p className="inv-muted">O impacto usa o caminho óptico cadastrado e as leituras do Zabbix.</p>
+        </section>
+        <section className="inv-stack" aria-label="Alarmes ativos do Zabbix">
+          <h3>Alarmes ativos do Zabbix · {view.alarms.length}</h3>
+          {data.zabbix.state !== 'fresh' && <p className="inv-muted">Coleta {data.zabbix.state === 'stale' ? 'desatualizada' : 'indisponível'} · {sampleTime(data.zabbix.last_success)}</p>}
+          {view.alarms.length === 0 && <p className="inv-muted">Nenhum alarme na leitura disponível para este recorte.</p>}
+          {view.alarms.slice(0, alarmLimit).map(alarm => <article className="inv-record" key={alarm.id}>
+            <strong>{alarm.name}</strong><p>{alarm.host_name} · Severidade {alarm.severity} · {sampleTime(alarm.opened_at)}</p>
+          </article>)}
+          {view.alarms.length > alarmLimit && <button type="button" className="inv-secondary" onClick={() => setAlarmLimit(alarmLimit + first)}>Mais alarmes</button>}
+        </section>
+        <section className="inv-stack" aria-label="Utilização do backbone">
+          <h3>Utilização do backbone</h3>
+          {view.backbone.length === 0 && <p className="inv-muted">Nenhum enlace associado aos POPs deste recorte.</p>}
+          {view.backbone.map(link => <article className="inv-record" key={link.id}>
+            <div className="inv-record-title"><strong>{link.code}</strong><span>{rate(link.capacity_bps)}</span></div>
+            <p>{labels[link.state]}</p>
+            <p>{[(['RX', link.rx_bps] as const), (['TX', link.tx_bps] as const)].map(([name, value]) =>
+              value === null ? `${name} sem leitura` : `${name} ${rate(value)} (${(100 * value / link.capacity_bps).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)`).join(' · ')}</p>
+            {canConfigure && <BackboneSettings key={JSON.stringify(link.mapping)} link={link} />}
+          </article>)}
+        </section>
+      </>}
+    </div>
+  </aside>;
+}

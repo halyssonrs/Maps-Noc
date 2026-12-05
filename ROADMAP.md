@@ -57,3 +57,9 @@ Passaram 18 testes de backend, 11 testes no Chromium, o build, a regressão SQL 
 A entrega inclui migração 006, contas e perfis, HTTPS, auditoria, proteção de dados, monitoramento e scripts de backup cifrado e recuperação. [Manual de implantação](docs/implantacao-linux.md)
 
 Passaram 20 testes de backend com PostgreSQL/PostGIS via PGlite, a regressão SQL, os testes de permissões da função de banco, o teste Chromium de autenticação e o build de produção. A configuração do Compose, as regras Prometheus e os scripts Linux passaram nas validações estáticas. A execução local com Caddy confirmou TLS com CA privada, redirecionamento, rotas protegidas, login e auditoria. Permanecem pendentes o ensaio completo no Docker Engine Linux, a restauração a partir de um dump de contêiner, a homologação com as fontes reais e os testes de carga.
+
+## Painel NOC por WebSocket
+
+A migração 007 acrescenta cidade aos POPs e mapeamento de tráfego por enlace. O painel atualiza indicadores PPPoE e ópticos, alarmes Zabbix, utilização do backbone e cores do mapa. Cidade, POP, OLT e PON recortam a visualização. O WebSocket revalida origem e sessão em produção e recupera a leitura após reconexão.
+
+Foram validados 23 testes de backend, integração do painel e reconexão no Chromium, regressões do mapa e dos módulos integrados, build de produção, SQL e configuração do Compose e Caddy. A validação usou PostgreSQL/PostGIS via PGlite e dados fictícios. Permanecem pendentes a execução do perfil em um Docker Engine Linux, a homologação com fontes reais e a medição de carga.

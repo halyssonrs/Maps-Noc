@@ -1,5 +1,5 @@
 import {
-  Activity, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
+  Activity, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
   Minus, Network, Radio, Plus, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
@@ -11,6 +11,8 @@ import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
 import { CorrelationPanel } from './CorrelationPanel';
 import { RadiusPanel } from './RadiusPanel';
+import { NocPanel } from './NocPanel';
+import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
 import { InventoryPanel } from './InventoryPanel';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
@@ -42,6 +44,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [zoom, setZoom] = useState(13.55);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
+  const [nocOpen, setNocOpen] = useState(false);
+  const [nocFilters, setNocFilters] = useState(noFilters);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
@@ -91,6 +95,9 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
     }).finally(() => { monitoringRequest.current = false; });
   }, []);
 
+  const noc = useNocStream(Boolean(inventory) || nocOpen);
+  const nocData = noc.snapshot;
+  const nocView = useMemo(() => nocData ? sliceNoc(nocData, nocFilters) : null, [nocData, nocFilters]);
   const monitorActive = Boolean(inventory) || monitoringOpen;
   useEffect(() => {
     if (!monitorActive) return;
@@ -100,8 +107,29 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   }, [monitorActive, reloadMonitoring]);
 
   const operational = useMemo(() => new Map(monitoring?.assets.map((item) => [item.asset_id, item])), [monitoring]);
-  const network = useMemo(() => inventory ? networkFrom(inventory,
-    new Map([...operational].map(([id, item]) => [id, item.status]))) : role ? { nodes: [], lines: [] } : undefined, [inventory, operational, role]);
+  const network = useMemo(() => {
+    if (!inventory) return role ? { nodes: [], lines: [] } : undefined;
+    const status = new Map<number, MapState>([...operational].map(([id, item]) => [id, item.status]));
+    if (!nocData || !nocView) return networkFrom(inventory, status);
+    function visibleState(state: MapState): MapState {
+      return noc.state === 'live' || state === 'unavailable' ? state : 'stale';
+    }
+    for (const [id, state] of Object.entries(nocData.asset_states)) status.set(Number(id), visibleState(state));
+    for (const cto of nocView.ctos) {
+      if (cto.down) status.set(cto.id, visibleState('affected'));
+    }
+    const customerStates = new Map([...nocView.customers].map(([id, state]) => [id, visibleState(state)]));
+    const linkStates = new Map(nocView.backbone.map(link => [link.id, visibleState(link.state)]));
+    const visibleInventory = nocView.scoped ? {
+      ...inventory,
+      sites: inventory.sites.filter(row => nocView.sites.has(row.id)),
+      assets: inventory.assets.filter(row => nocView.assets.has(row.id)),
+      customers: inventory.customers.filter(row => customerStates.has(row.id)),
+      cables: inventory.cables.filter(row => nocView.cables.has(row.id)),
+      backbone: inventory.backbone.filter(row => linkStates.has(row.id)),
+    } : inventory;
+    return networkFrom(visibleInventory, status, customerStates, linkStates);
+  }, [inventory, operational, role, nocData, nocView, noc.state]);
   const inventoryResults = useMemo(() => inventory ? searchInventory(inventory) : role ? [] : undefined, [inventory, role]);
   const tracedFeatures = useMemo(() => trace ? traceGeometry(trace) : null, [trace]);
   const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
@@ -188,7 +216,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   }
 
   function openMonitoring(host: string | null) {
-    setCorrelationOpen(false); setRadiusOpen(false); setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
+    setNocOpen(false); setNocFilters(noFilters); setCorrelationOpen(false); setRadiusOpen(false); setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
     reloadMonitoring();
   }
 
@@ -238,21 +266,26 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
             if (!inventoryOpen && !inventory) void reloadInventory();
-            setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
+            setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
           }}><ClipboardList size={16} /> Inventário</button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
             onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="RADIUS" aria-expanded={radiusOpen} onClick={() => {
-            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setCorrelationOpen(false); setRadiusOpen(!radiusOpen);
+            setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setCorrelationOpen(false); setRadiusOpen(!radiusOpen);
           }}><Radio size={16} /><span>RADIUS</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Correlação" title="Correlação" aria-expanded={correlationOpen} onClick={() => {
-            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(!correlationOpen);
+            setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(!correlationOpen);
           }}><GitFork size={16} /><span>Correlação</span></button>
+          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Painel NOC" title="Painel NOC" aria-expanded={nocOpen} onClick={() => {
+            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false);
+            if (nocOpen) setNocFilters(noFilters);
+            setNocOpen(!nocOpen);
+          }}><Gauge size={16} /><span>Painel NOC</span></button>
           {!role && <div className="environment"><span />Dados fictícios</div>}
         </div>
       </header>
 
-      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen || correlationOpen ? 'inventory-open' : ''}`}>
+      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen || correlationOpen || nocOpen ? 'inventory-open' : ''}`}>
         {drawer && <button type="button" className="drawer-shade" aria-label="Fechar painel de camadas" onClick={() => setDrawer(false)} />}
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
@@ -278,10 +311,12 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
             <span>Agrupar marcadores</span>
             <input className="switch" type="checkbox" role="switch" checked={clustering} onChange={(event) => setClustering(event.target.checked)} />
           </label>
-          {monitoring && <section className="noc-map-states" aria-label="Estados do monitoramento">
-            <h2>Estado no Zabbix</h2>
+          {(monitoring || nocData) && <section className="noc-map-states" aria-label="Estados do monitoramento">
+            <h2>Estado no mapa</h2>
             <div><StateBadge state="online" /><StateBadge state="offline" />
-              <StateBadge state="stale" /><StateBadge state="unavailable" /></div>
+              <StateBadge state="stale" /><StateBadge state="unavailable" />
+              {nocData && <><span className="noc-state" data-state="affected"><i />Impacto óptico</span>
+                <span className="noc-state" data-state="high"><i />Backbone ≥ 80%</span></>}</div>
           </section>}
           <section className="imports-panel" aria-labelledby="imports-title">
             <h2 id="imports-title">Camadas importadas</h2>
@@ -420,6 +455,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
           setCorrelationOpen(false);
           map.current?.locate(point);
         }} />}
+        {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
+          canConfigure={role !== 'operator'} onFilters={setNocFilters} onClose={() => { setNocOpen(false); setNocFilters(noFilters); }} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}

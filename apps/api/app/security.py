@@ -140,7 +140,7 @@ def audit_log(db: Database, before: Annotated[int, Query(gt=0)] = 2**63 - 1):
 
 
 def category(path):
-    for name in ("inventory", "monitoring", "radius", "correlation", "auth"):
+    for name in ("inventory", "monitoring", "radius", "correlation", "noc", "auth"):
         root = "/api/v1/" + name
         if path == root or path.startswith(root + "/"):
             return name
@@ -161,13 +161,17 @@ def can_access(role, method, path):
     return section == "monitoring" and method == "GET" and path != "/api/v1/monitoring/config"
 
 
-def authorize(token, method, path, request_id):
-    with connect_database() as db:
-        account = db.execute(
+def session_account(db, token):
+    return db.execute(
             """SELECT a.id, a.username, a.role
                FROM noc.operator_session s JOIN noc.operator_account a ON a.id = s.account_id
                WHERE s.token_hash = %s AND s.expires_at > now() AND a.active""", (digest(token),),
         ).fetchone()
+
+
+def authorize(token, method, path, request_id):
+    with connect_database() as db:
+        account = session_account(db, token)
         if not account:
             return None, 401
         allowed = can_access(account["role"], method, path)

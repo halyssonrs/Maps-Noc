@@ -61,3 +61,34 @@ def sessions(query: SessionQuery, response: Response):
         raise HTTPException(503, "Dados de Accounting indisponíveis. Verifique a fonte configurada.") from None
     return {"source": mode, "observed_at": observed, "sessions": records[:query.limit],
             "has_more": len(records) > query.limit}
+
+
+def subscriber_states(usernames):
+    from .radius_sources import SUMMARIES
+
+    mode = os.getenv("SOUL_RADIUS_SOURCE", "demo")
+    if mode == "disabled":
+        return {}, "disabled"
+    if not usernames:
+        return {}, "ok"
+    try:
+        now = datetime.now(UTC)
+        cutoff = now - timedelta(seconds=int(os.getenv("SOUL_RADIUS_MAX_AGE_SECONDS", "900")))
+        closed_cutoff = now - timedelta(seconds=int(os.getenv("SOUL_NOC_OFFLINE_MAX_AGE_SECONDS", "86400")))
+        rows = SUMMARIES[mode](usernames)
+        observed = datetime.now(UTC)
+        output = {}
+        for row in rows:
+            try:
+                record = normalize(row, cutoff, observed)
+            except (TypeError, ValueError, KeyError):
+                continue
+            state = {
+                "active": "online",
+                "stale": "stale",
+                "closed": "offline" if record["last_seen"] >= closed_cutoff else "stale",
+            }[record["state"]]
+            output[record["username"]] = state
+        return output, "ok"
+    except Exception:
+        return {}, "unavailable"

@@ -30,7 +30,7 @@ services:
 
   api:
     ports: !reset []
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers", "--limit-concurrency", "40"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers", "--limit-concurrency", "40", "--ws-max-size", "4096", "--ws-max-queue", "4"]
     restart: unless-stopped
     init: true
     read_only: true

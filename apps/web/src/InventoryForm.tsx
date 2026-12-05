@@ -71,6 +71,7 @@ export function InventoryForm({ data, kind, record, onPick, onCancel, onSaved }:
     const id = (key: string) => get(key) ? Number(get(key)) : null;
     const payload: Record<string, unknown> = { notes: get('notes') };
     try {
+      if (kind === 'pop') payload.city = get('city') || null;
       if (isCable) Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve) });
       else if (!isPort) {
         const point = [Number(longitude.replace(',', '.')), Number(latitude.replace(',', '.'))];
@@ -124,6 +125,7 @@ export function InventoryForm({ data, kind, record, onPick, onCancel, onSaved }:
           {!isPort && <label>Nome<input name="name" required maxLength={180} /></label>}
         </div>
       )}
+      {kind === 'pop' && <label>Cidade<input name="city" maxLength={120} defaultValue={record && 'city' in record ? record.city ?? '' : ''} /></label>}
       {isPort && !record && (
         <div className="inv-grid">
           <label>Equipamento<select name="asset" required defaultValue="">

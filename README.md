@@ -194,3 +194,17 @@ A API oferece `GET /api/v1/correlation` para listagem paginada, `POST /api/v1/co
 ## Implantação em Linux
 
 Use o perfil de produção com Caddy, autenticação, perfis de acesso, auditoria, Prometheus e backup cifrado. O manual inclui preparação da VM, contas, TLS, atualização de esquema, backup e recuperação. [Manual de implantação e recuperação](docs/implantacao-linux.md)
+
+## Painel NOC em tempo real
+
+Abra **Painel NOC** no mapa. Use os filtros de cidade, POP, OLT e porta PON para recortar os indicadores e o mapa. Cadastre a cidade ao criar ou editar um POP. Um POP sem cidade continua disponível na visão geral. A seleção de OLT ou PON mostra enlaces de backbone associados ao POP correspondente.
+
+O painel informa clientes online, offline, desatualizados ou sem evidência recente, além da distribuição das observações PPPoE por serviço. O total é de clientes com serviço ativo no recorte selecionado. Uma sessão aberta recente evidencia presença online. O cliente aparece como offline quando seus serviços no recorte têm somente encerramentos recentes. Um registro aberto desatualizado ou sem correspondência deixa a situação indeterminada. O limite de idade do encerramento pode ser alterado por `SOUL_NOC_OFFLINE_MAX_AGE_SECONDS`, com padrão de 86400 segundos. Nenhum estado PPPoE, por si só, gera indisponibilidade óptica.
+
+OLTs offline e leituras PON explícitas alimentam a estimativa de ONUs afetadas pela topologia. Uma CTO aparece em indisponibilidade coletiva quando todas as ONUs associadas pelo caminho óptico estão afetadas e pelo menos duas estão cadastradas. Os alarmes ativos vêm da última coleta Zabbix. No recorte por PON, alarmes de host são apresentados no contexto da respectiva OLT, sem atribuição automática à porta.
+
+Para medir backbone em produção, vincule no Zabbix o host a um equipamento de uma das pontas do enlace. No painel, como administrador, informe as chaves exatas dos itens RX/TX, unidade e validade. Use itens que retornem taxa de tráfego. A carga usa a maior direção em relação à capacidade do enlace, com destaque a partir de 80%. O enlace fictício de 100 Gbps tem leituras simuladas.
+
+As fontes PostgreSQL e MySQL/MariaDB do RADIUS calculam uma linha por username, priorizando sessões abertas. Para o adaptador REST, configure também `summary_url` em `.secrets/radius/rest.json`. Esse endpoint HTTPS deve fornecer uma linha por username, com os mesmos campos do adaptador REST existente, em paginação estável com `limit` e `offset`. Priorize a sessão aberta com atualização mais recente, inclusive quando antiga. Quando não houver sessão aberta, retorne o encerramento mais recente. A API identifica uma fonte resumida indisponível e mantém os clientes como sem evidência. A consulta individual do módulo RADIUS segue disponível pelo endpoint original.
+
+O fluxo `/api/v1/noc/stream` usa WebSocket da própria origem. O navegador reconecta automaticamente. A leitura recebe estados agregáveis sem expor usernames PPPoE nem o histórico bruto de sessões. Em produção, operador e administrador têm acesso ao fluxo, com revalidação da sessão e da origem.

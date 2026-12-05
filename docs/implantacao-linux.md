@@ -103,6 +103,8 @@ bash scripts/production.sh --profile zabbix up -d --build --wait
 
 O RADIUS parte desabilitado. Selecione a origem e crie seu arquivo em `.secrets/radius/`. Recrie a API depois da alteração. Restrinja as conexões de saída da VM aos serviços permitidos. Valide a consulta com uma conta operacional antes de liberar o acesso da equipe.
 
+O painel NOC usa WebSocket na mesma origem em `/api/v1/noc/stream`. Ao acrescentar outro proxy antes do Caddy, encaminhe o upgrade da conexão pelo host HTTPS canônico. Em caso de reconexões repetidas, verifique o proxy e se o navegador está no domínio configurado. Os itens RX/TX do backbone são configurados no painel por um administrador.
+
 ## 6. Monitorar e diagnosticar
 
 O Prometheus permanece na porta 9090 de loopback da VM. Abra uma sessão SSH com encaminhamento local e acesse o painel em `http://127.0.0.1:9090` a partir da estação administrativa.
@@ -162,7 +164,7 @@ bash scripts/production.sh up -d --build --wait
 bash scripts/test-production.sh https://noc.example.test
 ```
 
-`inventory-migrate` registra versões em `noc.schema_migration`, usa bloqueio transacional e aplica somente versões ausentes. A instalação atual executa 001 no bootstrap e 002 a 006 no serviço de migração. Se a migração falhar, verifique os logs antes de repetir. Se a atualização mudar o esquema e a versão anterior não puder operá-lo, restaure o backup anterior em um banco separado e volte o código ao commit correspondente. Não remova volumes como parte da atualização.
+`inventory-migrate` registra versões em `noc.schema_migration`, usa bloqueio transacional e aplica somente versões ausentes. A instalação atual executa 001 no bootstrap e 002 a 007 no serviço de migração. Se a migração falhar, verifique os logs antes de repetir. Se a atualização mudar o esquema e a versão anterior não puder operá-lo, restaure o backup anterior em um banco separado e volte o código ao commit correspondente. Não remova volumes como parte da atualização.
 
 ## 9. Restaurar e recuperar
 

@@ -6,6 +6,6 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'SOUL_');
   return {
     plugins: [react(), tailwindcss()],
-    server: { proxy: { '/api/v1': env.SOUL_API_PROXY || 'http://127.0.0.1:8000' } },
+    server: { proxy: { '/api/v1': { target: env.SOUL_API_PROXY || 'http://127.0.0.1:8000', ws: true } } },
   };
 });

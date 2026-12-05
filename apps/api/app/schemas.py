@@ -28,6 +28,10 @@ class SiteCreate(InventoryModel):
     notes: Notes = ""
 
 
+class PopCreate(SiteCreate):
+    city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
+
+
 class AssetCreate(InventoryModel):
     code: Code
     kind: AssetKind
@@ -142,6 +146,7 @@ class LinkCreate(InventoryModel):
 
 
 class RecordEdit(InventoryModel):
+    city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
     notes: Notes | None = None
     point: Point | None = None
     line: Line | None = None

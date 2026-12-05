@@ -11,11 +11,12 @@ from .correlation import router as correlation_router
 from .db import database, line_json, point_json
 from .radius import router as radius_router
 from .monitoring import router as monitoring_router
+from .noc_dashboard import router as noc_router
 from .operations import observe, router as operations_router
 from .security import enabled, router as auth_router
 from .schemas import (
     AssetCreate, CableCreate, CableTemplateCreate, CustomerCreate, EquipmentTemplateCreate, Key, LinkCreate,
-    PortCreate, RecordEdit, ServiceCreate, SiteCreate,
+    PopCreate, PortCreate, RecordEdit, ServiceCreate,
 )
 from .topology import CTO_OCCUPANCY, lock_topology, output_count, read_port, trace_customer, validate_link
 
@@ -33,7 +34,7 @@ inventory = APIRouter(prefix="/api/v1/inventory", tags=["Inventário"])
 Database = Annotated[Connection, Depends(database, scope="function")]
 
 SNAPSHOT_QUERIES = {
-    "sites": "SELECT id, code, name, notes, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site ORDER BY code",
+    "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site ORDER BY code",
     "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number,
                         cto_capacity, notes, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset ORDER BY code""",
     "ports": "SELECT id, asset_id, label, kind, direction, notes FROM noc.port ORDER BY asset_id, label",
@@ -103,10 +104,10 @@ def create_cable_template(data: CableTemplateCreate, db: Database):
 
 
 @inventory.post("/sites", status_code=201)
-def create_site(data: SiteCreate, db: Database):
+def create_site(data: PopCreate, db: Database):
     return db.execute(
-        "INSERT INTO noc.site (code, name, geom, notes) VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s) RETURNING id",
-        (data.code, data.name, point_json(data.point), data.notes),
+        "INSERT INTO noc.site (code, name, geom, notes, city) VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s) RETURNING id",
+        (data.code, data.name, point_json(data.point), data.notes, data.city),
     ).fetchone()
 
 
@@ -267,7 +268,11 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
     ):
         lock_topology(db)
     changes = []
-    params = []
+    if "city" in data.model_fields_set:
+        if kind != "sites":
+            raise HTTPException(422, "Cidade é aplicável a POPs.")
+        changes.append(sql.SQL("city = %s"))
+    params = [data.city] if "city" in data.model_fields_set else []
     if data.notes is not None:
         changes.append(sql.SQL("notes = %s"))
         params.append(data.notes)
@@ -317,3 +322,4 @@ app.include_router(radius_router)
 app.include_router(correlation_router)
 app.include_router(operations_router)
 app.include_router(auth_router)
+app.include_router(noc_router)

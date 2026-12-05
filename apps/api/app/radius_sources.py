@@ -4,6 +4,7 @@ import os
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import monotonic
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -58,7 +59,10 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def rest(query, size, cutoff):
-    config = json.loads(secret("rest.json"))
+    return rest_page(json.loads(secret("rest.json")), query, size, cutoff)
+
+
+def rest_page(config, query, size, cutoff):
     endpoint = urlsplit(config["url"])
     if endpoint.scheme != "https" or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
         raise ValueError("Endpoint HTTPS inválido")
@@ -92,7 +96,7 @@ def demo(query, size, cutoff):
     rows = []
     for number, subscriber, begin, end, updated in [
         (1, 1, -180, None, None), (2, 2, -600, None, -240),
-        (3, 1, -1800, -600, -600), (4, 3, -2700, -1900, -1900),
+        (3, 1, -1800, -600, -600), (4, 3, -2700, -400, -400),
     ]:
         start = DEMO_START + timedelta(minutes=begin)
         stop = DEMO_START + timedelta(minutes=end) if end is not None else None
@@ -106,3 +110,81 @@ def demo(query, size, cutoff):
 
 
 SOURCES = {"demo": demo, "postgres": postgres, "mysql": mysql, "rest": rest}
+
+
+def summary_statement(usernames, *, mysql_dialect=False):
+    # Prioritize any open record. An old unclosed record is ambiguous and cannot confirm offline.
+    predicate = "username = ANY(%s)"
+    partition = "username"
+    params = (list(usernames),)
+    if mysql_dialect:
+        predicate = "BINARY username IN (" + ", ".join(["%s"] * len(usernames)) + ")"
+        partition = "BINARY username"
+        params = tuple(usernames)
+    query = f"""SELECT {COLUMNS} FROM (
+        SELECT {COLUMNS}, row_number() OVER (
+            PARTITION BY {partition}
+            ORDER BY (acctstoptime IS NULL) DESC,
+                     COALESCE(acctstoptime, acctupdatetime, acctstarttime) DESC, acctuniqueid DESC
+        ) AS position
+        FROM radacct WHERE acctstarttime IS NOT NULL AND {predicate}
+    ) AS ranked WHERE position = 1"""
+    return query, params
+
+
+def postgres_summary(usernames):
+    query, params = summary_statement(usernames)
+    with psycopg.connect(secret("postgres_dsn"), connect_timeout=5,
+                         options="-c default_transaction_read_only=on -c statement_timeout=6000 -c timezone=UTC") as db:
+        return [dict(zip(FIELDS, row, strict=True)) for row in db.execute(query, params).fetchall()]
+
+
+def mysql_summary(usernames):
+    import pymysql
+    options = json.loads(secret("mysql.json"))
+    users = list(usernames)
+    rows = []
+    with closing(pymysql.connect(**options, connect_timeout=5, read_timeout=7)) as db, db.cursor() as cursor:
+        cursor.execute("SET time_zone = '+00:00'")
+        cursor.execute("START TRANSACTION READ ONLY")
+        for offset in range(0, len(users), 2000):
+            cursor.execute(*summary_statement(users[offset:offset + 2000], mysql_dialect=True))
+            rows.extend(dict(zip(FIELDS, row, strict=True)) for row in cursor.fetchall())
+    return rows
+
+
+def rest_summary(usernames):
+    from types import SimpleNamespace
+    config = json.loads(secret("rest.json"))
+    # The optional endpoint supplies exactly one prioritized row per username.
+    summary = {**config, "url": config["summary_url"]}
+    results = {}
+    seen = set()
+    deadline = monotonic() + 12
+    for offset in range(0, 50_001, 1000):
+        if monotonic() > deadline:
+            raise TimeoutError("Consulta resumida excedeu o tempo limite")
+        rows = rest_page(summary, SimpleNamespace(offset=offset, username=None, active=False), 1000, None)
+        for row in rows:
+            if row["username"] in seen:
+                raise ValueError("Resposta resumida contém duplicidade")
+            seen.add(row["username"])
+            if row["username"] in usernames:
+                results[row["username"]] = row
+        if len(rows) < 1000 or len(results) == len(usernames):
+            return list(results.values())
+    raise ValueError("Resposta resumida excedeu o limite")
+
+
+def demo_summary(usernames):
+    from types import SimpleNamespace
+    query = SimpleNamespace(offset=0, username=None, active=False)
+    rows = demo(query, 100, None)
+    results = {}
+    for row in rows:
+        if row["username"] in usernames:
+            results.setdefault(row["username"], row)
+    return list(results.values())
+
+
+SUMMARIES = {"demo": demo_summary, "postgres": postgres_summary, "mysql": mysql_summary, "rest": rest_summary}

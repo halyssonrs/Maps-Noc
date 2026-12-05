@@ -122,7 +122,7 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addSource(nodes, {
     type: 'geojson', data: featureCollection([]), cluster: clustering, clusterMaxZoom: 16, clusterRadius: 38,
     clusterProperties: {
-      noc_state: ['max', ['match', ['get', 'operational_status'], 'offline', 4, 'stale', 3, 'unavailable', 2, 'online', 1, 0]],
+      noc_state: ['max', ['match', ['get', 'operational_status'], 'offline', 6, 'affected', 5, 'high', 4, 'stale', 3, 'unavailable', 2, 'online', 1, 0]],
     },
   });
   for (const id of ['noc-imports', 'noc-paths', 'noc-search', 'noc-trace']) {
@@ -136,7 +136,7 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({
     id: 'noc-backbone-dash', type: 'line', source: 'noc-links', filter: ['==', ['get', 'kind'], 'backbone'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-width': 3, 'line-color': '#b69aff', 'line-dasharray': [2.2, 1.5] },
+    paint: { 'line-width': 3, 'line-color': ['match', ['get', 'operational_status'], 'online', '#71e4ab', 'high', '#ff974e', 'stale', '#ffd075', 'unavailable', '#a7b5c8', '#b69aff'], 'line-dasharray': [2.2, 1.5] },
   });
   map.addLayer({
     id: 'noc-connection', type: 'line', source: 'noc-links',
@@ -155,7 +155,7 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({
     id: groupLayer, type: 'circle', source: nodes, filter: ['has', 'point_count'],
     paint: { 'circle-color': '#164153', 'circle-radius': ['step', ['get', 'point_count'], 15, 5, 19],
-      'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'noc_state'], 4, '#ff8393', 3, '#ffd075', 2, '#a7b5c8', 1, '#71e4ab', '#50c6de'] },
+      'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'noc_state'], 6, '#ff8393', 5, '#ffab6e', 4, '#ff974e', 3, '#ffd075', 2, '#a7b5c8', 1, '#71e4ab', '#50c6de'] },
   });
   map.addLayer({
     id: 'noc-group-count', type: 'symbol', source: nodes, filter: ['has', 'point_count'],
@@ -173,7 +173,7 @@ export function installLayers(map: Map, clustering: boolean): void {
     filter: ['all', ['!', ['has', 'point_count']], ['has', 'operational_status']],
     paint: {
       'circle-radius': 4, 'circle-translate': [11, -11], 'circle-stroke-width': 1.5, 'circle-stroke-color': '#0f1924',
-      'circle-color': ['match', ['get', 'operational_status'], 'online', '#71e4ab', 'offline', '#ff8393', 'stale', '#ffd075', '#a7b5c8'],
+      'circle-color': ['match', ['get', 'operational_status'], 'online', '#71e4ab', 'offline', '#ff8393', 'affected', '#ffab6e', 'stale', '#ffd075', '#a7b5c8'],
     },
   });
   map.addLayer({ id: 'noc-path-line', type: 'line', source: 'noc-paths', filter: ['==', ['geometry-type'], 'LineString'],
