@@ -51,3 +51,9 @@ Passaram os 15 testes de backend, incluindo seis casos de Accounting, a regress�
 A migração 005 e o painel de correlação vinculam cliente, serviço PPPoE, identificação da ONU, posição PON, CTO, coordenadas e host Zabbix. O operador pode revisar um vínculo por vez ou revisar um lote JSON antes de confirmá-lo. O Accounting é consultado pelo login para conferência.
 
 Passaram 18 testes de backend, 11 testes no Chromium, o build, a regressão SQL e a validação do Compose. A API e a migração foram testadas sobre inventário fictício no PostgreSQL/PostGIS via PGlite. Os testes de cartografia externa ficaram fora desta rodada. A execução com Docker Engine e a homologação com fontes reais permanecem pendentes.
+
+## Preparação para implantação Linux
+
+A entrega inclui migração 006, contas e perfis, HTTPS, auditoria, proteção de dados, monitoramento e scripts de backup cifrado e recuperação. [Manual de implantação](docs/implantacao-linux.md)
+
+Passaram 20 testes de backend com PostgreSQL/PostGIS via PGlite, a regressão SQL, os testes de permissões da função de banco, o teste Chromium de autenticação e o build de produção. A configuração do Compose, as regras Prometheus e os scripts Linux passaram nas validações estáticas. A execução local com Caddy confirmou TLS com CA privada, redirecionamento, rotas protegidas, login e auditoria. Permanecem pendentes o ensaio completo no Docker Engine Linux, a restauração a partir de um dump de contêiner, a homologação com as fontes reais e os testes de carga.

@@ -18,6 +18,7 @@ origin = "https://noc.example.test"
 def accounts(monkeypatch):
     monkeypatch.setenv("SOUL_AUTH_REQUIRED", "true")
     monkeypatch.setenv("SOUL_PUBLIC_ORIGIN", origin)
+    monkeypatch.setenv("SOUL_RADIUS_SOURCE", "demo")
     password = secrets.token_urlsafe(20)
     passwords = security.hasher.hash(password)
     accounts = {role: f"{role}-{secrets.token_hex(5)}" for role in ("viewer", "operator", "admin")}

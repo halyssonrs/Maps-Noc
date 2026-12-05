@@ -190,3 +190,7 @@ Em **Importar**, selecione um arquivo JSON de até 2,5 MB, cole o conteúdo ou c
 ```
 
 A API oferece `GET /api/v1/correlation` para listagem paginada, `POST /api/v1/correlation/preview` para validar `{"rows":[...]}` e `POST /api/v1/correlation/apply` para gravar com `confirmed: true`. A atualização do perfil `inventory` aplica a migração 005 aos volumes existentes.
+
+## Implantação em Linux
+
+Use o perfil de produção com Caddy, autenticação, perfis de acesso, auditoria, Prometheus e backup cifrado. O manual inclui preparação da VM, contas, TLS, atualização de esquema, backup e recuperação. [Manual de implantação e recuperação](docs/implantacao-linux.md)

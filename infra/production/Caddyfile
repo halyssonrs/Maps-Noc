@@ -1,46 +1,46 @@
 {
-    servers {
-        timeouts {
-            read_header 10s
-            read_body 30s
-            write 60s
-            idle 60s
-        }
-    }
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 60s
+		}
+	}
 }
 
 {$SOUL_DOMAIN} {
-    tls {
-        issuer {$SOUL_TLS_ISSUER}
-    }
-    encode gzip zstd
-    header {
-        Strict-Transport-Security "max-age=31536000"
-        X-Content-Type-Options "nosniff"
-        X-Frame-Options "DENY"
-        Referrer-Policy "no-referrer"
-        Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-        -Server
-    }
+	tls {
+		issuer {$SOUL_TLS_ISSUER}
+	}
+	encode gzip zstd
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
 
-    handle /api/v1/* {
-        request_body {
-            max_size 3MB
-        }
-        reverse_proxy api:8000 {
-            header_up X-Soul-Client {remote_host}
-        }
-    }
+	handle /api/v1/* {
+		request_body {
+			max_size 3MB
+		}
+		reverse_proxy api:8000 {
+			header_up X-Soul-Client {remote_host}
+		}
+	}
 
-    handle /internal/* {
-        respond 404
-    }
+	handle /internal/* {
+		respond 404
+	}
 
-    handle {
-        root * /srv
-        header Cache-Control "no-cache"
-        try_files {path} /index.html
-        file_server
-    }
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
 }

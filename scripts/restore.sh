@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# The inner shell expands the container's environment.
+# shellcheck disable=SC2016
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 if [[ $# != 3 || ! "$3" =~ ^soul_restore_[a-z0-9_]{1,45}$ ]]; then

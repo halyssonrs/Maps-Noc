@@ -2,7 +2,7 @@
 set -euo pipefail
 origin=${1:?Informe a URL HTTPS da instalação}
 [[ "$origin" == https://* ]]
-curl_args=(--silent --show-error --max-time 15 --proto =https)
+curl_args=(--silent --show-error --max-time 15 --proto "=https")
 status() {
     curl "${curl_args[@]}" -o /dev/null -w '%{http_code}' "$origin$1"
 }
