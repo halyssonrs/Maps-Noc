@@ -25,9 +25,10 @@ function SampleValue({ sample }: { sample: Sample }) {
   </span>;
 }
 
-export function ZabbixPanel({ status, available, inventory, initialHost, onClose, onRefresh }: {
+export function ZabbixPanel({ status, available, inventory, initialHost, onClose, onRefresh, canConfigure = true }: {
   status: Status | null;
   available: boolean;
+  canConfigure?: boolean;
   inventory: Inventory | null;
   initialHost: string | null;
   onClose: () => void;
@@ -53,11 +54,12 @@ export function ZabbixPanel({ status, available, inventory, initialHost, onClose
 
   useEffect(() => {
     const request = new AbortController();
+    if (!canConfigure) return;
     void zabbixRequest<ZabbixConfig>('/config', { signal: request.signal }).then(setConfig).catch((failure) => {
       if (!request.signal.aborted) setError(failure.message);
     });
     return () => request.abort();
-  }, [status?.sync.last_success, configVersion]);
+  }, [status?.sync.last_success, configVersion, canConfigure]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -127,7 +129,7 @@ export function ZabbixPanel({ status, available, inventory, initialHost, onClose
     </div>
     <nav className="inv-tabs" aria-label="Seções do Zabbix">
       <button type="button" aria-pressed={tab === 'hosts'} onClick={() => setTab('hosts')}><ListFilter size={15} /> Hosts e itens</button>
-      <button type="button" aria-pressed={tab === 'mappings'} onClick={() => setTab('mappings')}><Settings2 size={15} /> Mapeamentos</button>
+      {canConfigure && <button type="button" aria-pressed={tab === 'mappings'} onClick={() => setTab('mappings')}><Settings2 size={15} /> Mapeamentos</button>}
     </nav>
     <div className="inventory-body inv-stack zabbix-body">
       {!available && <p className="inv-error" role="alert">API de monitoramento indisponível.</p>}
@@ -136,16 +138,16 @@ export function ZabbixPanel({ status, available, inventory, initialHost, onClose
       {notice && <p className="inv-success" role="status">{notice}</p>}
       <div className="zabbix-sync">
         <div><strong>Última coleta</strong><small>{status?.sync.last_success ? sampleTime(status.sync.last_success) : 'Aguardando dados'}</small></div>
-        <button className="inv-secondary" type="button" disabled={busy} onClick={() => void refresh()}><RefreshCw size={14} /> Sincronizar</button>
+        {canConfigure && <button className="inv-secondary" type="button" disabled={busy} onClick={() => void refresh()}><RefreshCw size={14} /> Sincronizar</button>}
       </div>
       {tab === 'mappings' && config && <ZabbixMappings config={config}
         onChange={() => { setConfigVersion((value) => value + 1); onRefresh(); }} />}
       {tab === 'hosts' && <>
         <div className="inv-form">
-          <label>Grupo<select value={group} onChange={(event) => { setGroup(event.target.value); setHostPage(0); }}>
+          {canConfigure && <label>Grupo<select value={group} onChange={(event) => { setGroup(event.target.value); setHostPage(0); }}>
             <option value="">Todos os grupos</option>
             {config?.groups.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select></label>
+          </select></label>}
           <label>Filtrar hosts<input value={query} onChange={(event) => { setQuery(event.target.value); setHostPage(0); }} placeholder="Nome do host" /></label>
           <label>Host do Zabbix<select value={hostId} onChange={(event) => selectHost(event.target.value)}>
             <option value="">Selecione um host</option>
@@ -157,17 +159,18 @@ export function ZabbixPanel({ status, available, inventory, initialHost, onClose
         {details && <>
           <section className="inv-record" aria-label="Disponibilidade do host">
             <div className="inv-record-title"><strong>{details.host.name}</strong><StateBadge state={details.status} /></div>
+            <p>ID do host · {details.host.id}</p>
             <p>{details.host.templates.join(' · ') || 'Sem templates associados'}</p>
             <small>{sampleTime(details.observed_at)}{details.vendor ? ` · ${details.vendor}` : ''}</small>
           </section>
-          <form className="inv-form" onSubmit={(event) => { event.preventDefault(); void bind(); }}>
+          {canConfigure && <form className="inv-form" onSubmit={(event) => { event.preventDefault(); void bind(); }}>
             {assetOptions.length > 150 && <label>Filtrar inventário<input value={assetQuery} onChange={(event) => setAssetQuery(event.target.value)} /></label>}
             <label>Equipamento do inventário<select value={selection} onChange={(event) => setNextBinding(event.target.value)}>
               <option value="">Sem vínculo</option>
               {visibleAssets.map((asset) => <option key={asset.id} value={asset.id}>{selectOption(asset)}</option>)}
             </select></label>
             <button type="submit" className="inv-secondary" disabled={nextBinding === null || busy}>Salvar vínculo</button>
-          </form>
+          </form>}
           <section className="inv-stack" aria-label="Métricas operacionais">
             <h3 className="inv-section-title">Tráfego, PON e ONUs</h3>
             {!details.telemetry.length && <p className="inv-muted">Sem amostras mapeadas para este host.</p>}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup cifrado do SOUL Maps NOC
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/soul-maps-noc
+Environment=SOUL_BACKUP_DIR=/var/lib/soul-maps/backups
+UMask=0077
+ExecStart=/usr/bin/bash /opt/soul-maps-noc/scripts/backup.sh

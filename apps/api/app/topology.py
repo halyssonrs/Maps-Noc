@@ -82,7 +82,13 @@ def trace_customer(db, customer_id: int, service_id: int | None):
     if not service:
         return {"complete": False, "customer": customer, "service": None, "steps": []}
 
-    steps = db.execute(
+    steps = trace_steps(db, service["ont_port_id"])
+    complete = bool(steps) and steps[0]["port_kind"] == "pon" and steps[0]["asset_kind"] == "olt"
+    return {"complete": complete, "customer": customer, "service": service["code"], "steps": steps}
+
+
+def trace_steps(db, ont_port_id: int):
+    return db.execute(
         """WITH RECURSIVE path(port_id, edge_id, depth, visited) AS (
                SELECT %s::bigint, NULL::bigint, 0, ARRAY[%s::bigint]
                UNION ALL
@@ -102,7 +108,5 @@ def trace_customer(db, customer_id: int, service_id: int | None):
            LEFT JOIN noc.fiber f ON f.id = e.fiber_id
            LEFT JOIN noc.cable c ON c.id = f.cable_id
            ORDER BY path.depth DESC""",
-        (service["ont_port_id"], service["ont_port_id"]),
+        (ont_port_id, ont_port_id),
     ).fetchall()
-    complete = bool(steps) and steps[0]["port_kind"] == "pon" and steps[0]["asset_kind"] == "olt"
-    return {"complete": complete, "customer": customer, "service": service["code"], "steps": steps}

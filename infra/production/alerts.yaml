@@ -1,0 +1,27 @@
+groups:
+  - name: soul-maps
+    rules:
+      - alert: SoulApiDown
+        expr: up{job="soul-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+      - alert: SoulDatabaseUnavailable
+        expr: soul_database_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+      - alert: SoulZabbixCollectionDelayed
+        expr: soul_zabbix_age_seconds > 300 or soul_zabbix_failed == 1
+        for: 2m
+        labels:
+          severity: warning
+      - alert: SoulAuditWriteFailure
+        expr: increase(soul_audit_errors_total[5m]) > 0
+        labels:
+          severity: critical
+      - alert: SoulHttpErrors
+        expr: sum(rate(soul_http_requests_total{status=~"5.."}[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning

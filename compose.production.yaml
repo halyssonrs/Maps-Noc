@@ -1,0 +1,111 @@
+# Production overlay. Always use it together with compose.yaml.
+x-logs: &logs
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
+      SOUL_INVENTORY_DEMO: "false"
+    logging: *logs
+
+  inventory-migrate:
+    environment:
+      SOUL_INVENTORY_DEMO: "false"
+      SOUL_DATABASE_NAME: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
+    command:
+      - >-
+        PGPASSWORD="$$(cat /run/secrets/postgres_password)"
+        exec psql -h postgres -U soul_admin -d "$$SOUL_DATABASE_NAME" -X
+        -v load_demo=false -f /opt/soul/inventory-upgrade.sql
+    logging: *logs
+
+  redis:
+    profiles: [local-cache]
+    logging: *logs
+
+  api:
+    ports: !reset []
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers", "--limit-concurrency", "40"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      PGDATABASE: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
+      SOUL_AUTH_REQUIRED: "true"
+      SOUL_PUBLIC_ORIGIN: "https://${SOUL_DOMAIN:?defina SOUL_DOMAIN}"
+      SOUL_RADIUS_SOURCE: "${SOUL_RADIUS_SOURCE:-disabled}"
+      SOUL_EXPECT_ZABBIX: "${SOUL_EXPECT_ZABBIX:-false}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+    logging: *logs
+
+  zabbix-poller:
+    profiles: !override [zabbix]
+    environment:
+      PGDATABASE: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
+      SOUL_ZABBIX_MODE: "${SOUL_ZABBIX_MODE:-live}"
+    logging: *logs
+
+  web:
+    profiles: [inventory]
+    build:
+      context: .
+      dockerfile: infra/production/web.Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      SOUL_DOMAIN: "${SOUL_DOMAIN:?defina SOUL_DOMAIN}"
+      SOUL_TLS_ISSUER: "${SOUL_TLS_ISSUER:-acme}"
+    ports:
+      - "${SOUL_BIND:-0.0.0.0}:80:80"
+      - "${SOUL_BIND:-0.0.0.0}:443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [api_ingress]
+    logging: *logs
+
+  prometheus:
+    profiles: [inventory]
+    image: prom/prometheus:v3.13.3
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d", "--storage.tsdb.retention.size=2GB"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./infra/production/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/production/alerts.yaml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    networks: [data]
+    logging: *logs
+
+  account-admin:
+    profiles: [ops]
+    build: ./apps/api
+    entrypoint: ["python", "-m", "app.accounts"]
+    user: "0:0"
+    environment:
+      PGHOST: postgres
+      PGDATABASE: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
+      PGUSER: soul_admin
+      SOUL_DB_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    networks: [data]
+    logging: *logs
+
+volumes:
+  caddy_data:
+  caddy_config:
+  prometheus_data:

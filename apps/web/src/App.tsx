@@ -9,6 +9,7 @@ import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './g
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
 import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
+import { CorrelationPanel } from './CorrelationPanel';
 import { RadiusPanel } from './RadiusPanel';
 import { InventoryPanel } from './InventoryPanel';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
@@ -26,7 +27,7 @@ const baseLabels: Record<BaseStatus, string> = {
 };
 const emptySelection: Selection | null = null;
 
-export function App() {
+export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
     pop: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: true,
   });
@@ -42,6 +43,7 @@ export function App() {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
   const [initialHost, setInitialHost] = useState<string | null>(null);
@@ -99,8 +101,8 @@ export function App() {
 
   const operational = useMemo(() => new Map(monitoring?.assets.map((item) => [item.asset_id, item])), [monitoring]);
   const network = useMemo(() => inventory ? networkFrom(inventory,
-    new Map([...operational].map(([id, item]) => [id, item.status]))) : undefined, [inventory, operational]);
-  const inventoryResults = useMemo(() => inventory ? searchInventory(inventory) : undefined, [inventory]);
+    new Map([...operational].map(([id, item]) => [id, item.status]))) : role ? { nodes: [], lines: [] } : undefined, [inventory, operational, role]);
+  const inventoryResults = useMemo(() => inventory ? searchInventory(inventory) : role ? [] : undefined, [inventory, role]);
   const tracedFeatures = useMemo(() => trace ? traceGeometry(trace) : null, [trace]);
   const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
   const layerCounts = useMemo(() => {
@@ -186,7 +188,7 @@ export function App() {
   }
 
   function openMonitoring(host: string | null) {
-    setRadiusOpen(false); setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
+    setCorrelationOpen(false); setRadiusOpen(false); setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
     reloadMonitoring();
   }
 
@@ -236,18 +238,21 @@ export function App() {
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
             if (!inventoryOpen && !inventory) void reloadInventory();
-            setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setInventoryOpen(!inventoryOpen);
+            setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
           }}><ClipboardList size={16} /> Inventário</button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
             onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="RADIUS" aria-expanded={radiusOpen} onClick={() => {
-            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(!radiusOpen);
+            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setCorrelationOpen(false); setRadiusOpen(!radiusOpen);
           }}><Radio size={16} /><span>RADIUS</span></button>
-          <div className="environment"><span />Dados fictícios</div>
+          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Correlação" title="Correlação" aria-expanded={correlationOpen} onClick={() => {
+            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(!correlationOpen);
+          }}><GitFork size={16} /><span>Correlação</span></button>
+          {!role && <div className="environment"><span />Dados fictícios</div>}
         </div>
       </header>
 
-      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen ? 'inventory-open' : ''}`}>
+      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen || correlationOpen ? 'inventory-open' : ''}`}>
         {drawer && <button type="button" className="drawer-shade" aria-label="Fechar painel de camadas" onClick={() => setDrawer(false)} />}
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
@@ -411,9 +416,13 @@ export function App() {
             });
           }}
           onClose={() => { setInventoryOpen(false); setPicker(null); }} />}
+        {correlationOpen && <CorrelationPanel onClose={() => setCorrelationOpen(false)} onLocate={(point) => {
+          setCorrelationOpen(false);
+          map.current?.locate(point);
+        }} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
-          inventory={inventory} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
+          inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
       </div>
     </div>
   );

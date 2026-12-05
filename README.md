@@ -162,3 +162,31 @@ Cada registro tem `id` único, `username`, `nas`, `started`, `stopped`, `updated
 ```
 
 Para consultar pelo SOUL, use `POST /api/v1/radius/sessions` com JSON, por exemplo `{"username":"demo01@example.test","active":false,"limit":25,"offset":0}`. Essa operação apenas consulta. A resposta inclui a origem, a hora da consulta, as sessões e o indicador `has_more`. Uma origem indisponível resulta em HTTP 503. O histórico cobre os registros retidos na fonte.
+
+## Correlação FTTH
+
+Abra **Correlação** no mapa. Em **Vínculos**, filtre pelo código do cliente, login PPPoE ou serial da ONU. Selecione **Associar** para vincular um serviço cadastrado ou **Revisar** para atualizar uma associação. **Conferir RADIUS** consulta o registro de sessão mais recente para o login exato. **Localizar** centraliza o mapa nas coordenadas atuais do cliente.
+
+A associação exige um serviço ativo no inventário, ONU com caminho rastreável até a PON e a CTO, host Zabbix vinculado previamente à OLT no painel Zabbix e referência da evidência conferida pelo operador, como ficha técnica ou ordem de instalação. O ID do host é o identificador apresentado no detalhe do host no SOUL Maps NOC. A prévia mostra por linha campos inválidos, duplicidades, divergências e registros sem correspondência. Corrija as ocorrências e valide novamente antes de confirmar. Um lote com ocorrências é rejeitado por inteiro.
+
+Em **Importar**, selecione um arquivo JSON de até 2,5 MB, cole o conteúdo ou carregue o exemplo fictício do painel. Cada lote aceita de 1 a 250 objetos. As coordenadas seguem a ordem longitude, latitude.
+
+```json
+[
+  {
+    "customer_code": "CLI-DEMO-01",
+    "username": "demo01@example.test",
+    "onu_serial": "ONU-DEMO0001",
+    "olt_code": "OLT-HW-01",
+    "slot": 1,
+    "pon": "0/1/0",
+    "onu_id": 0,
+    "cto_code": "CTO-DEMO-01",
+    "point": [-46.598, -23.548],
+    "zabbix_host_id": "demo:1",
+    "evidence": "Ficha técnica de demonstração"
+  }
+]
+```
+
+A API oferece `GET /api/v1/correlation` para listagem paginada, `POST /api/v1/correlation/preview` para validar `{"rows":[...]}` e `POST /api/v1/correlation/apply` para gravar com `confirmed: true`. A atualização do perfil `inventory` aplica a migração 005 aos volumes existentes.

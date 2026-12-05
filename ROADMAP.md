@@ -45,3 +45,9 @@ Passaram a compilação, nove testes da API e do coletor, onze testes no navegad
 O painel RADIUS da etapa 3 consulta sessões PPPoE ativas e o histórico por assinante, com adaptadores PostgreSQL, MySQL/MariaDB e REST e demonstração fictícia. Atraso de Accounting e ausência de sessão têm representação própria. O transporte de telemetria por WebSocket permanece pendente.
 
 Passaram os 15 testes de backend, incluindo seis casos de Accounting, a regressão SQL e uma consulta pelo driver PostgreSQL a uma radacct sintética em PGlite. O build e a configuração do Compose passaram. O teste do painel no Chromium cobriu sessão ativa, encerramento, busca sem resultado e falha da fonte. MySQL/MariaDB e REST foram exercitados com contratos simulados. A homologação com os servidores e APIs do provedor segue pendente.
+
+## Correlação FTTH, Zabbix e RADIUS
+
+A migração 005 e o painel de correlação vinculam cliente, serviço PPPoE, identificação da ONU, posição PON, CTO, coordenadas e host Zabbix. O operador pode revisar um vínculo por vez ou revisar um lote JSON antes de confirmá-lo. O Accounting é consultado pelo login para conferência.
+
+Passaram 18 testes de backend, 11 testes no Chromium, o build, a regressão SQL e a validação do Compose. A API e a migração foram testadas sobre inventário fictício no PostgreSQL/PostGIS via PGlite. Os testes de cartografia externa ficaram fora desta rodada. A execução com Docker Engine e a homologação com fontes reais permanecem pendentes.

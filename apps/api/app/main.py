@@ -1,12 +1,18 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from psycopg import Connection, sql
 from psycopg.types.json import Jsonb
 
+from .correlation import router as correlation_router
 from .db import database, line_json, point_json
 from .radius import router as radius_router
 from .monitoring import router as monitoring_router
+from .operations import observe, router as operations_router
+from .security import enabled, router as auth_router
 from .schemas import (
     AssetCreate, CableCreate, CableTemplateCreate, CustomerCreate, EquipmentTemplateCreate, Key, LinkCreate,
     PortCreate, RecordEdit, ServiceCreate, SiteCreate,
@@ -14,7 +20,15 @@ from .schemas import (
 from .topology import CTO_OCCUPANCY, lock_topology, output_count, read_port, trace_customer, validate_link
 
 
-app = FastAPI(title="SOUL Maps NOC", version="0.3.0")
+app = FastAPI(title="SOUL Maps NOC", version="0.3.0", openapi_url=None if enabled() else "/openapi.json")
+app.middleware("http")(observe)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, error: RequestValidationError):
+    if enabled():
+        return JSONResponse({"detail": "Dados da solicitação inválidos."}, status_code=422)
+    return await request_validation_exception_handler(request, error)
 inventory = APIRouter(prefix="/api/v1/inventory", tags=["Inventário"])
 Database = Annotated[Connection, Depends(database, scope="function")]
 
@@ -98,6 +112,8 @@ def create_site(data: SiteCreate, db: Database):
 
 @inventory.post("/assets", status_code=201)
 def create_asset(data: AssetCreate, db: Database):
+    if data.serial_number is not None:
+        lock_topology(db)
     if data.mount_id is not None:
         mount_kind = find_asset(db, data.mount_id)["kind"]
         if not ((mount_kind == "pole" and data.kind != "pole") or (mount_kind == "cto" and data.kind == "splitter")):
@@ -246,6 +262,10 @@ TABLES = {"sites": "site", "assets": "asset", "ports": "port", "cables": "cable"
 
 @inventory.patch("/{kind}/{record_id}")
 def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
+    if (kind == "customers" and data.point is not None) or (
+        kind == "assets" and "serial_number" in data.model_fields_set
+    ):
+        lock_topology(db)
     changes = []
     params = []
     if data.notes is not None:
@@ -294,3 +314,6 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
 app.include_router(inventory)
 app.include_router(monitoring_router)
 app.include_router(radius_router)
+app.include_router(correlation_router)
+app.include_router(operations_router)
+app.include_router(auth_router)

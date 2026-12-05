@@ -1,0 +1,10 @@
+.git
+Maps-NOC
+**/node_modules
+**/dist
+**/test-results
+**/.env*
+**/__pycache__
+**/.venv
+**/.secrets
+backups
