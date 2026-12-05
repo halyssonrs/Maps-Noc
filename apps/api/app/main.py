@@ -5,6 +5,7 @@ from psycopg import Connection, sql
 from psycopg.types.json import Jsonb
 
 from .db import database, line_json, point_json
+from .radius import router as radius_router
 from .monitoring import router as monitoring_router
 from .schemas import (
     AssetCreate, CableCreate, CableTemplateCreate, CustomerCreate, EquipmentTemplateCreate, Key, LinkCreate,
@@ -292,3 +293,4 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
 
 app.include_router(inventory)
 app.include_router(monitoring_router)
+app.include_router(radius_router)

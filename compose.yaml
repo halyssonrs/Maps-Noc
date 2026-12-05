@@ -72,6 +72,10 @@ services:
       PGDATABASE: soul_maps_noc
       PGUSER: soul_api
       SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+      SOUL_RADIUS_SOURCE: "${SOUL_RADIUS_SOURCE:-demo}"
+      SOUL_RADIUS_MAX_AGE_SECONDS: "${SOUL_RADIUS_MAX_AGE_SECONDS:-900}"
+    volumes:
+      - ./.secrets/radius:/run/soul-radius:ro
     secrets: [inventory_db_password]
     ports:
       - "127.0.0.1:8000:8000"

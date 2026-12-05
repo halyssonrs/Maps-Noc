@@ -132,3 +132,33 @@ Escolha **Huawei, Parks, ZTE ou Intelbras** e informe o nome do template vincula
 O mapa consulta a API local a cada 15 s. O estado **Offline** indica que a última evidência válida do Zabbix registrou falha. **Desatualizado** indica que a evidência ultrapassou sua validade. **Indisponível** indica ausência de vínculo, item ou amostra válida. Sem regra de disponibilidade, o estado indicado pela interface expira após 180 s sem nova coleta.
 
 O coletor guarda dados numéricos de itens e seus horários de coleta. Itens textuais continuam listados por nome e chave. Problemas de trigger vêm de `problem.get` e são associados aos hosts pelo trigger. [API de itens](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/item/get) · [API de problemas](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/problem/get)
+
+## RADIUS Accounting
+
+No mapa, abra **RADIUS**. A aba **Sessões ativas** mostra sessões abertas com registro recente. **Histórico de disponibilidade** lista os intervalos de conexão, o último registro, a duração observada e o NAS. Use o username completo para consultar um assinante. No cenário fictício, `demo01@example.test` tem uma sessão ativa e uma encerrada, e `demo02@example.test` tem uma sessão com atualização atrasada.
+
+A API consulta uma fonte por instalação, sob demanda, pelo perfil Compose `inventory`. O padrão é `SOUL_RADIUS_SOURCE=demo`. Para configurar outro adaptador, execute `scripts/init-dev.ps1` e coloque o arquivo indicado em `.secrets/radius/`. A API recebe esse diretório com montagem somente leitura. Restrinja os arquivos ao administrador e ao usuário de execução da API.
+
+| SOUL_RADIUS_SOURCE | Arquivo | Contrato da fonte |
+| --- | --- | --- |
+| `postgres` | `postgres_dsn` | DSN libpq de uma conta com SELECT na relação `radacct`. Use TLS com verificação do servidor (`sslmode=verify-full`) e configure a CA no contêiner. |
+| `mysql` | `mysql.json` | Objeto com parâmetros do PyMySQL como `host`, `port`, `user`, `password`, `database`, `ssl_ca`, `ssl_verify_cert` e `ssl_verify_identity`. Use uma conta com SELECT e TLS verificado. O mesmo contrato se aplica ao MariaDB. |
+| `rest` | `rest.json` | Objeto com `url` HTTPS e, quando necessário, `token` Bearer somente leitura. Os campos opcionais `collection` e `fields` adaptam o formato do provedor. |
+
+Os adaptadores SQL leem as colunas `acctuniqueid`, `username`, `nasipaddress`, `acctstarttime`, `acctstoptime`, `acctupdatetime` e `acctsessiontime`. Use uma origem dedicada a PPPoE ou uma visão `radacct` previamente disponibilizada pelo responsável pela fonte, restrita aos assinantes PPPoE. Datas sem fuso devem representar UTC. Ajuste `SOUL_RADIUS_MAX_AGE_SECONDS` ao intervalo de Interim-Update do NAS e à tolerância de atraso. O padrão é 900 segundos. Recrie o serviço `api` após alterar as variáveis.
+
+### Contrato para APIs de Accounting
+
+O adaptador envia GET com `limit` e `offset`, além de `username` quando informado (correspondência exata). Para sessões ativas, envia `active=true` e `updated_since` em ISO 8601. A fonte deve aplicar os filtros antes da paginação e ordenar por início e identificador decrescentes. O limite solicitado inclui um registro extra para detectar a próxima página. Uma resposta pode ser uma lista JSON ou um objeto com a lista em `sessions`.
+
+Cada registro tem `id` único, `username`, `nas`, `started`, `stopped`, `updated` e `seconds`. Horários usam ISO 8601. Os campos NAS, encerramento, atualização e duração aceitam null. Por exemplo, uma API com a lista em `results` e o identificador em `sessionId` usa a configuração abaixo. O arquivo com token fica apenas no diretório de segredos.
+
+```json
+{
+  "url": "https://accounting.example.test/sessions",
+  "collection": "results",
+  "fields": { "id": "sessionId" }
+}
+```
+
+Para consultar pelo SOUL, use `POST /api/v1/radius/sessions` com JSON, por exemplo `{"username":"demo01@example.test","active":false,"limit":25,"offset":0}`. Essa operação apenas consulta. A resposta inclui a origem, a hora da consulta, as sessões e o indicador `has_more`. Uma origem indisponível resulta em HTTP 503. O histórico cobre os registros retidos na fonte.

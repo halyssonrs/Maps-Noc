@@ -39,3 +39,9 @@ Passaram a compilação, nove testes da API e do coletor, onze testes no navegad
 - Configuração do Compose validada, incluindo rede interna, montagens e arquivo de segredo local.
 - Migração, dados fictícios e suíte SQL passaram com PostgreSQL 19 e PostGIS 3.7 em memória via PGlite.
 - O teste integrado com PostgreSQL 17, PostGIS 3.5 e Redis permanece pendente. O Docker Engine local estava indisponível.
+
+## Integração RADIUS Accounting
+
+O painel RADIUS da etapa 3 consulta sessões PPPoE ativas e o histórico por assinante, com adaptadores PostgreSQL, MySQL/MariaDB e REST e demonstração fictícia. Atraso de Accounting e ausência de sessão têm representação própria. O transporte de telemetria por WebSocket permanece pendente.
+
+Passaram os 15 testes de backend, incluindo seis casos de Accounting, a regressão SQL e uma consulta pelo driver PostgreSQL a uma radacct sintética em PGlite. O build e a configuração do Compose passaram. O teste do painel no Chromium cobriu sessão ativa, encerramento, busca sem resultado e falha da fonte. MySQL/MariaDB e REST foram exercitados com contratos simulados. A homologação com os servidores e APIs do provedor segue pendente.

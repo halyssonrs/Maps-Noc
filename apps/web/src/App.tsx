@@ -1,6 +1,6 @@
 import {
   Activity, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
-  Minus, Network, Plus, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
+  Minus, Network, Radio, Plus, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import type { FeatureCollection } from 'geojson';
@@ -9,6 +9,7 @@ import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './g
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
 import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
+import { RadiusPanel } from './RadiusPanel';
 import { InventoryPanel } from './InventoryPanel';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
@@ -41,6 +42,7 @@ export function App() {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
   const [initialHost, setInitialHost] = useState<string | null>(null);
   const [monitoring, setMonitoring] = useState<Status | null>(null);
@@ -184,7 +186,7 @@ export function App() {
   }
 
   function openMonitoring(host: string | null) {
-    setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
+    setRadiusOpen(false); setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
     reloadMonitoring();
   }
 
@@ -234,15 +236,18 @@ export function App() {
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
             if (!inventoryOpen && !inventory) void reloadInventory();
-            setDrawer(false); setPicker(null); setMonitoringOpen(false); setInventoryOpen(!inventoryOpen);
+            setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setInventoryOpen(!inventoryOpen);
           }}><ClipboardList size={16} /> Inventário</button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
             onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
+          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="RADIUS" aria-expanded={radiusOpen} onClick={() => {
+            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(!radiusOpen);
+          }}><Radio size={16} /><span>RADIUS</span></button>
           <div className="environment"><span />Dados fictícios</div>
         </div>
       </header>
 
-      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen ? 'inventory-open' : ''}`}>
+      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen ? 'inventory-open' : ''}`}>
         {drawer && <button type="button" className="drawer-shade" aria-label="Fechar painel de camadas" onClick={() => setDrawer(false)} />}
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
@@ -406,6 +411,7 @@ export function App() {
             });
           }}
           onClose={() => { setInventoryOpen(false); setPicker(null); }} />}
+        {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
       </div>
