@@ -8,3 +8,4 @@
 6. Preserve os equipamentos de produção. São proibidos comandos de configuração, alterações em OLTs ou backbone e alterações de dados nos sistemas monitorados.
 7. Execute os testes aplicáveis ao concluir a etapa. Apresente o que passou, as pendências e qualquer limite de validação.
 8. Preserve a compatibilidade das APIs, esquemas e módulos entregues. Evolua bancos existentes por migrações versionadas e mantenha o histórico no Git.
+9. Ao concluir e validar cada implementação autorizada, registre as mudanças no Git, publique-as na branch `main` do [repositório SOUL Maps NOC](https://github.com/halyssonrs/Maps-Noc) e confira o commit remoto. Informe o link do commit e eventuais pendências de publicação.
