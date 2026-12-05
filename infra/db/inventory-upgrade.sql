@@ -20,6 +20,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 3) AS catalog_up
     \endif
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 4) AS zabbix_upgraded \gset
+\if :zabbix_upgraded
+\else
+    \ir /opt/soul/migrations/004_zabbix.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -34,5 +40,9 @@ GRANT SELECT, INSERT ON noc.fiber TO soul_api;
 GRANT SELECT, INSERT ON noc.equipment_template, noc.cable_template TO soul_api;
 GRANT SELECT, INSERT, DELETE ON noc.cable_pole TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.optical_edge TO soul_api;
+GRANT SELECT ON noc.integration_source TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.external_reference, noc.zabbix_mapping,
+    noc.zabbix_group, noc.zabbix_host, noc.zabbix_item, noc.zabbix_problem TO soul_api;
+GRANT SELECT, UPDATE ON noc.zabbix_sync TO soul_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
 COMMIT;

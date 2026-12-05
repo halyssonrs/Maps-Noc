@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
+import type { EquipmentState } from './monitoring';
 
 export type Coordinate = [number, number];
 export type PointKind = 'pop' | 'splitter' | 'ont' | 'pole' | 'cto' | 'splice' | 'customer';
@@ -8,6 +9,8 @@ export interface NetworkInfo {
   kind: NetworkKind;
   name: string;
   detail: string;
+  asset_id?: number;
+  operational_status?: EquipmentState;
 }
 
 export interface SearchResult {

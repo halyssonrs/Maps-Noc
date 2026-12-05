@@ -7,11 +7,15 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 
 
-def database():
+def connect_database():
     password_file = os.getenv("SOUL_DB_PASSWORD_FILE")
+    config = {"password": Path(password_file).read_text().strip()} if password_file else {}
+    return psycopg.connect(os.getenv("SOUL_DATABASE_URL", ""), row_factory=dict_row, connect_timeout=4, **config)
+
+
+def database():
     try:
-        config = {"password": Path(password_file).read_text().strip()} if password_file else {}
-        with psycopg.connect(os.getenv("SOUL_DATABASE_URL", ""), row_factory=dict_row, connect_timeout=4, **config) as connection:
+        with connect_database() as connection:
             yield connection
     except (psycopg.errors.UniqueViolation, psycopg.errors.ExclusionViolation) as error:
         raise HTTPException(409, "O código, porta, login ou fibra já está em uso.") from error

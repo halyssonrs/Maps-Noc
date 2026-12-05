@@ -77,6 +77,35 @@ services:
       - "127.0.0.1:8000:8000"
     networks: [data, api_ingress]
 
+  zabbix-poller:
+    profiles: [inventory]
+    build: ./apps/api
+    command: ["python", "-m", "app.zabbix_worker"]
+    depends_on:
+      inventory-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGDATABASE: soul_maps_noc
+      PGUSER: soul_api
+      SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+      SOUL_ZABBIX_MODE: "${SOUL_ZABBIX_MODE:-demo}"
+      ZABBIX_URL: "${ZABBIX_URL:-}"
+      ZABBIX_GROUP_IDS: "${ZABBIX_GROUP_IDS:-}"
+      ZABBIX_INTERVAL_SECONDS: "${ZABBIX_INTERVAL_SECONDS:-60}"
+      ZABBIX_TOKEN_FILE: /run/soul-zabbix/token
+      ZABBIX_CA_FILE: "${ZABBIX_CA_FILE:-}"
+    secrets: [inventory_db_password]
+    volumes:
+      - type: bind
+        source: ./.secrets/zabbix
+        target: /run/soul-zabbix
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [data, api_ingress]
+
 networks:
   data:
     internal: true

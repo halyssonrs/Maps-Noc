@@ -121,6 +121,9 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addSource('noc-links', { type: 'geojson', data: featureCollection([]) });
   map.addSource(nodes, {
     type: 'geojson', data: featureCollection([]), cluster: clustering, clusterMaxZoom: 16, clusterRadius: 38,
+    clusterProperties: {
+      noc_state: ['max', ['match', ['get', 'operational_status'], 'offline', 4, 'stale', 3, 'unavailable', 2, 'online', 1, 0]],
+    },
   });
   for (const id of ['noc-imports', 'noc-paths', 'noc-search', 'noc-trace']) {
     map.addSource(id, { type: 'geojson', data: featureCollection([]) });
@@ -152,7 +155,7 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({
     id: groupLayer, type: 'circle', source: nodes, filter: ['has', 'point_count'],
     paint: { 'circle-color': '#164153', 'circle-radius': ['step', ['get', 'point_count'], 15, 5, 19],
-      'circle-stroke-width': 2, 'circle-stroke-color': '#50c6de' },
+      'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'noc_state'], 4, '#ff8393', 3, '#ffd075', 2, '#a7b5c8', 1, '#71e4ab', '#50c6de'] },
   });
   map.addLayer({
     id: 'noc-group-count', type: 'symbol', source: nodes, filter: ['has', 'point_count'],
@@ -164,6 +167,14 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({
     id: markerLayer, type: 'symbol', source: nodes, filter: ['!', ['has', 'point_count']],
     layout: { 'icon-image': ['get', 'kind'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+  });
+  map.addLayer({
+    id: 'noc-operational-status', type: 'circle', source: nodes,
+    filter: ['all', ['!', ['has', 'point_count']], ['has', 'operational_status']],
+    paint: {
+      'circle-radius': 4, 'circle-translate': [11, -11], 'circle-stroke-width': 1.5, 'circle-stroke-color': '#0f1924',
+      'circle-color': ['match', ['get', 'operational_status'], 'online', '#71e4ab', 'offline', '#ff8393', 'stale', '#ffd075', '#a7b5c8'],
+    },
   });
   map.addLayer({ id: 'noc-path-line', type: 'line', source: 'noc-paths', filter: ['==', ['geometry-type'], 'LineString'],
     paint: { 'line-color': ['match', ['get', 'kind'], 'measure', '#f9cc74', '#6aa9ff'], 'line-width': 3, 'line-dasharray': [2, 1] } });

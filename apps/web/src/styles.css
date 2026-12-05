@@ -58,6 +58,24 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   border: 1px solid #34495a; border-radius: 7px; background: #14212e; color: #d0e2ef; font-size: 12px; font-weight: 650;
 }
 .inventory-toggle:hover, .inventory-toggle[aria-expanded="true"] { color: #9cecf7; background: #193748; border-color: #42788a; }
+.zabbix-body { align-content: start; }
+.zabbix-sync { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 3px 2px; }
+.zabbix-sync strong, .zabbix-sync small { display: block; font-size: 12px; }
+.zabbix-sync small { color: var(--muted); }
+.zabbix-panel code { color: #a7d6e8; font-size: 11px; overflow-wrap: anywhere; }
+.zabbix-panel .problem-name { color: #ffb0be; font-size: 13px; }
+.noc-state { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: #a7b5c8; font-weight: 650; font-size: 11px; }
+.noc-state i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.noc-state[data-state="online"] { color: #71e4ab; }
+.noc-state[data-state="offline"] { color: #ff8393; }
+.noc-state[data-state="stale"] { color: #ffd075; }
+.noc-map-states { padding: 0 5px 13px; }
+.noc-map-states h2 { color: #dee8f4; font-size: 12px; font-weight: 730; margin-bottom: 6px; }
+.noc-map-states > div { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.map-zabbix-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; }
+.map-zabbix-state .inv-secondary { min-height: 23px; padding: 2px 5px; font-size: 11px; }
+.sample-value { text-align: right; display: grid; justify-items: end; }
+.sample-value strong { color: #8ae5f0; }
 
 .search {
   position: relative; display: flex; align-items: center; gap: 10px; min-width: 0;
@@ -313,6 +331,7 @@ h3.inv-section-title { justify-content: flex-start; }
 @media (max-width: 850px) {
   .topbar { grid-template-columns: auto minmax(140px, 1fr) auto; gap: 14px; padding-inline: 15px; }
   .sidebar { width: 242px; flex-basis: 242px; padding-inline: 10px; }
+  .zabbix-toggle > span { display: none; }
 }
 
 @media (max-width: 700px) {

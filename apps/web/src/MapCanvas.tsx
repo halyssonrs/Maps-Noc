@@ -15,6 +15,7 @@ export interface Selection {
   name: string;
   detail: string;
   kind?: NetworkInfo['kind'];
+  assetId?: number;
 }
 
 export interface MapActions {
@@ -134,6 +135,8 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
       }
     });
 
+    map.on('movestart', () => setReady(false));
+    map.on('idle', () => setReady(true));
     map.on('zoomend', () => {
       zoomTarget.current = null;
       latest.current.onZoom(map.getZoom());
@@ -151,12 +154,14 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
         (state.onPick ?? state.onVertex)([lng, lat]);
         return;
       }
-      const layers = [clusterLayer, ...selectableLayers].filter((id) => map.getLayer(id));
-      if (layers.length === 0) return;
-      const [hit] = map.queryRenderedFeatures(event.point, { layers });
+      const layers = selectableLayers.filter((id) => map.getLayer(id));
+      const cluster = map.getLayer(clusterLayer)
+        ? map.queryRenderedFeatures(event.point, { layers: [clusterLayer] })[0]
+        : undefined;
+      const hit = cluster ?? (layers.length ? map.queryRenderedFeatures(event.point, { layers })[0] : undefined);
       if (!hit) {
         state.onSelect(null);
-      } else if (hit.layer.id === clusterLayer && hit.geometry.type === 'Point') {
+      } else if (cluster && hit.geometry.type === 'Point') {
         const source = map.getSource<GeoJSONSource>(clusterSource);
         try {
           const zoom = await source?.getClusterExpansionZoom(hit.properties.cluster_id);
@@ -172,6 +177,7 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
           name: String(hit.properties.name ?? 'Feição importada'),
           detail: String(hit.properties.detail ?? ''),
           kind: hit.properties.kind as Selection['kind'],
+          assetId: typeof hit.properties.asset_id === 'number' ? hit.properties.asset_id : undefined,
         });
       }
     }

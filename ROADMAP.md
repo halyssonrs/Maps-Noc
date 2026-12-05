@@ -28,6 +28,12 @@ A migração 003 adiciona catálogos reutilizáveis, configuração de portas, l
 
 Passaram os cinco testes da API, os dez testes no navegador, a regressão SQL e a validação do Compose. A API foi exercitada com PostgreSQL/PostGIS via PGlite, incluindo a preservação de cabos anteriores à migração.
 
+## Integração Zabbix
+
+A migração 004 e o coletor Zabbix acrescentam hosts, grupos, itens, problemas, mapeamento por fabricante e atualização de disponibilidade no mapa. O perfil local começa com dados fictícios. A distribuição por WebSocket e o adaptador RADIUS continuam no escopo posterior da etapa de telemetria.
+
+Passaram a compilação, nove testes da API e do coletor, onze testes no navegador e a regressão SQL. A validação usou a API Zabbix simulada e PostgreSQL/PostGIS via PGlite. A configuração do Compose foi validada. A execução em contêiner e a conexão a um Zabbix real seguem pendentes.
+
 ## Validação da etapa 1
 
 - Configuração do Compose validada, incluindo rede interna, montagens e arquivo de segredo local.

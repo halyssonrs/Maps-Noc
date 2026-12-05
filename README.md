@@ -105,3 +105,30 @@ Com a API disponível, execute a suíte de interface no diretório `apps/web`:
 $env:SOUL_TEST_INVENTORY = '1'
 npm test -- inventory.spec.ts
 ```
+
+## Integração Zabbix
+
+O perfil `inventory` inicia o coletor em **modo simulado** e aplica a migração 004. Na interface, abra **Zabbix** para consultar grupos, hosts, itens, problemas ativos e telemetria. Vincule um host a um equipamento do inventário para exibir a disponibilidade no mapa. **Sincronizar** solicita uma nova coleta ao processo em segundo plano.
+
+No simulador, Huawei aparece online, Parks offline, ZTE com amostras desatualizadas e Intelbras com informação indisponível. Os templates `SOUL Demo <fabricante>` são exemplos sintéticos.
+
+### Conexão de leitura
+
+1. No Zabbix, use um usuário dedicado com acesso de **leitura** aos grupos desejados e um API token associado a ele. Limite a função de API aos métodos `hostgroup.get`, `host.get`, `item.get`, `problem.get` e `trigger.get`. O conector consulta `apiinfo.version` antes de autenticar. [Permissões e tokens do Zabbix](https://www.zabbix.com/documentation/current/en/manual/web_interface/frontend_sections/users/api_tokens)
+2. Após executar `./scripts/init-dev.ps1`, guarde somente o token em `.secrets/zabbix/token`. Configure `SOUL_ZABBIX_MODE=live`, `ZABBIX_URL` com o frontend HTTPS do Zabbix e, opcionalmente, `ZABBIX_GROUP_IDS` com IDs numéricos separados por vírgula. O intervalo padrão é de 60 s, ajustável em `ZABBIX_INTERVAL_SECONDS`. Para uma CA interna, coloque o certificado PEM na pasta de segredos do Zabbix e configure `ZABBIX_CA_FILE=/run/soul-zabbix/<arquivo>.pem`.
+3. Execute `docker compose --profile inventory up -d --build`. Após a coleta, localize o host pelo grupo, vincule o equipamento e configure as regras em **Zabbix → Mapeamentos**.
+
+### Mapeamento por fabricante
+
+Escolha **Huawei, Parks, ZTE ou Intelbras** e informe o nome do template vinculado ao host. A regra aceita `*` e `?` no nome do template. Use a chave de item observada em **Itens monitorados**. Substitua a parte da chave referente à interface ou à porta por `{target}`. Para contagens de ONU no nível da OLT, use a chave exata para exibir o total. Uma contagem ausente fica indisponível.
+
+| Métrica | Exemplo do simulador | Configuração |
+| --- | --- | --- |
+| Disponibilidade | `icmpping` | Chave exata, valores online/offline e validade da amostra. Sem regra, usa a interface principal, com prioridade para SNMP. |
+| Tráfego RX ou TX | `net.if.in[{target}]`, `net.if.out[{target}]` | Use um item que já represente taxa e informe sua unidade original. O painel converte a taxa para bit/s. |
+| Estado PON | `pon.state[{target}]` | Informe os valores numéricos que o template usa para online e offline. |
+| ONUs online ou offline | `pon.onu.online[{target}]`, `pon.onu.offline[{target}]` | Aplique as chaves disponíveis no seu template. As duas contagens são independentes. |
+
+O mapa consulta a API local a cada 15 s. O estado **Offline** indica que a última evidência válida do Zabbix registrou falha. **Desatualizado** indica que a evidência ultrapassou sua validade. **Indisponível** indica ausência de vínculo, item ou amostra válida. Sem regra de disponibilidade, o estado indicado pela interface expira após 180 s sem nova coleta.
+
+O coletor guarda dados numéricos de itens e seus horários de coleta. Itens textuais continuam listados por nome e chave. Problemas de trigger vêm de `problem.get` e são associados aos hosts pelo trigger. [API de itens](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/item/get) · [API de problemas](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/problem/get)

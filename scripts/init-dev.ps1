@@ -2,6 +2,7 @@
 
 $secretDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) '.secrets'
 [void][IO.Directory]::CreateDirectory($secretDirectory)
+[void][IO.Directory]::CreateDirectory((Join-Path $secretDirectory 'zabbix'))
 $random = [Security.Cryptography.RandomNumberGenerator]::Create()
 try {
     foreach ($secretName in @('postgres_password', 'inventory_db_password')) {

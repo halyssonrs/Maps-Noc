@@ -1,5 +1,5 @@
 import {
-  Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
+  Activity, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
   Minus, Network, Plus, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
@@ -10,6 +10,8 @@ import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './M
 import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
 import { InventoryPanel } from './InventoryPanel';
+import { StateBadge, ZabbixPanel } from './ZabbixPanel';
+import { zabbixRequest, type Status } from './monitoring';
 import type { MapPick } from './InventoryForm';
 import { networkFrom, requestInventory, searchInventory, traceGeometry, type Inventory, type Trace } from './inventory';
 
@@ -39,6 +41,10 @@ export function App() {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [monitoringOpen, setMonitoringOpen] = useState(false);
+  const [initialHost, setInitialHost] = useState<string | null>(null);
+  const [monitoring, setMonitoring] = useState<Status | null>(null);
+  const [monitoringAvailable, setMonitoringAvailable] = useState(true);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [inventoryError, setInventoryError] = useState('');
@@ -48,6 +54,7 @@ export function App() {
   const input = useRef<HTMLInputElement>(null);
   const id = useRef(0);
   const loadingInventory = useRef<Promise<void> | null>(null);
+  const monitoringRequest = useRef(false);
 
   const reloadInventory = useCallback(() => {
     if (loadingInventory.current) return loadingInventory.current;
@@ -65,7 +72,32 @@ export function App() {
 
   useEffect(() => { void reloadInventory(); }, [reloadInventory]);
 
-  const network = useMemo(() => inventory ? networkFrom(inventory) : undefined, [inventory]);
+  const reloadMonitoring = useCallback(() => {
+    if (monitoringRequest.current) return;
+    monitoringRequest.current = true;
+    void zabbixRequest<Status>('/status', { signal: AbortSignal.timeout(6500) }).then((data) => {
+      setMonitoring(data); setMonitoringAvailable(true);
+    }).catch(() => {
+      setMonitoringAvailable(false);
+      const now = Date.now() / 1000;
+      setMonitoring((current) => current && {
+        ...current, assets: current.assets.map((item) => item.observed_at && now - item.observed_at > 180 && item.status !== 'unavailable'
+          ? { ...item, status: 'stale' } : item),
+      });
+    }).finally(() => { monitoringRequest.current = false; });
+  }, []);
+
+  const monitorActive = Boolean(inventory) || monitoringOpen;
+  useEffect(() => {
+    if (!monitorActive) return;
+    reloadMonitoring();
+    const timer = window.setInterval(reloadMonitoring, 15_000);
+    return () => window.clearInterval(timer);
+  }, [monitorActive, reloadMonitoring]);
+
+  const operational = useMemo(() => new Map(monitoring?.assets.map((item) => [item.asset_id, item])), [monitoring]);
+  const network = useMemo(() => inventory ? networkFrom(inventory,
+    new Map([...operational].map(([id, item]) => [id, item.status]))) : undefined, [inventory, operational]);
   const inventoryResults = useMemo(() => inventory ? searchInventory(inventory) : undefined, [inventory]);
   const tracedFeatures = useMemo(() => trace ? traceGeometry(trace) : null, [trace]);
   const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
@@ -151,6 +183,11 @@ export function App() {
     setVisible((current) => ({ ...current, [kind]: !current[kind] }));
   }
 
+  function openMonitoring(host: string | null) {
+    setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
+    reloadMonitoring();
+  }
+
   const pickLocation = useCallback((point: Coordinate) => {
     if (picker?.kind === 'point') {
       picker.receive(point);
@@ -182,6 +219,8 @@ export function App() {
   const inspectedPath = draft ?? paths.at(-1);
   const distance = inspectedPath ? formatDistance(routeLength(inspectedPath.points)) : '';
   const selectionColor = categories.find(({ id }) => id === selection?.kind)?.color ?? '#70b1ff';
+  const selectedState = selection && operational.get(selection.assetId ??
+    inventory?.assets.find(({ code }) => code === selection.name)?.id ?? -1);
 
   return (
     <div className="app-shell">
@@ -195,13 +234,15 @@ export function App() {
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
             if (!inventoryOpen && !inventory) void reloadInventory();
-            setDrawer(false); setPicker(null); setInventoryOpen(!inventoryOpen);
+            setDrawer(false); setPicker(null); setMonitoringOpen(false); setInventoryOpen(!inventoryOpen);
           }}><ClipboardList size={16} /> Inventário</button>
+          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
+            onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
           <div className="environment"><span />Dados fictícios</div>
         </div>
       </header>
 
-      <div className={`workspace ${inventoryOpen && !picker ? 'inventory-open' : ''}`}>
+      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen ? 'inventory-open' : ''}`}>
         {drawer && <button type="button" className="drawer-shade" aria-label="Fechar painel de camadas" onClick={() => setDrawer(false)} />}
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
@@ -227,6 +268,11 @@ export function App() {
             <span>Agrupar marcadores</span>
             <input className="switch" type="checkbox" role="switch" checked={clustering} onChange={(event) => setClustering(event.target.checked)} />
           </label>
+          {monitoring && <section className="noc-map-states" aria-label="Estados do monitoramento">
+            <h2>Estado no Zabbix</h2>
+            <div><StateBadge state="online" /><StateBadge state="offline" />
+              <StateBadge state="stale" /><StateBadge state="unavailable" /></div>
+          </section>}
           <section className="imports-panel" aria-labelledby="imports-title">
             <h2 id="imports-title">Camadas importadas</h2>
             {!imports.length && <p>Adicione feições ao mapa em GeoJSON ou KML.</p>}
@@ -324,7 +370,11 @@ export function App() {
           {!draft && selection && (
             <section className="selection-view" aria-label="Detalhes do elemento">
               <span className="selection-icon" style={{ color: selectionColor }}><MapPin size={18} /></span>
-              <div><h2>{selection.name}</h2><p>{selection.detail}</p></div>
+              <div><h2>{selection.name}</h2><p>{selection.detail}</p>
+                {selectedState && <div className="map-zabbix-state"><StateBadge state={selectedState.status} />
+                  {selectedState.host_id && <button className="inv-secondary" type="button"
+                    onClick={() => openMonitoring(selectedState.host_id)}>Ver telemetria</button>}</div>}
+              </div>
               <button className="plain-button" type="button" aria-label="Fechar detalhes" onClick={() => setSelection(null)}><X size={17} /></button>
             </section>
           )}
@@ -356,6 +406,8 @@ export function App() {
             });
           }}
           onClose={() => { setInventoryOpen(false); setPicker(null); }} />}
+        {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
+          inventory={inventory} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
       </div>
     </div>
   );

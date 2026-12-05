@@ -1,0 +1,77 @@
+"""Run with python -m app.zabbix_worker."""
+
+import hashlib
+import logging
+import os
+import time
+
+import psycopg
+
+from .db import connect_database
+from .zabbix_client import ZabbixClient, ZabbixError
+from .zabbix_demo import demo_snapshot, initialize_demo
+from .zabbix_sync import collect, save_snapshot
+
+
+logger = logging.getLogger("soul.zabbix")
+
+
+def namespace(snapshot, endpoint):
+    prefix = "live:" + hashlib.sha256(endpoint.encode()).hexdigest()[:16] + ":"
+    for group in snapshot.groups:
+        group["id"] = prefix + group["id"]
+    for host in snapshot.hosts:
+        host["id"] = prefix + host["id"]
+        host["group_ids"] = [prefix + group for group in host["group_ids"]]
+    for record in [*snapshot.items, *snapshot.problems]:
+        record["id"] = prefix + record["id"]
+        record["host_id"] = prefix + record["host_id"]
+    return snapshot
+
+
+def sync_once(mode, connection=connect_database, clock=time.time):
+    started = int(clock())
+    try:
+        if mode == "demo":
+            snapshot = demo_snapshot(started)
+        else:
+            groups = [value.strip() for value in os.getenv("ZABBIX_GROUP_IDS", "").split(",") if value.strip()]
+            if any(not value.isascii() or not value.isdigit() for value in groups):
+                raise ZabbixError("ZABBIX_GROUP_IDS aceita IDs numéricos separados por vírgula.")
+            client = ZabbixClient.from_env()
+            snapshot = namespace(collect(client, started, groups), client.endpoint)
+        with connection() as db:
+            save_snapshot(db, snapshot, mode, started, int(clock()))
+            if mode == "demo":
+                initialize_demo(db)
+        logger.info("Coleta Zabbix concluída (%s).", mode)
+    except (ZabbixError, OSError, ValueError, psycopg.Error) as error:
+        message = str(error) if isinstance(error, ZabbixError) else "Falha na configuração ou no armazenamento da coleta Zabbix."
+        with connection() as db:
+            db.execute("UPDATE noc.zabbix_sync SET last_attempt = %s, failure = %s WHERE last_attempt IS NULL OR last_attempt <= %s",
+                       (started, message, started))
+        logger.warning("%s", message)
+
+
+def run(mode, interval):
+    next_due = 0.0
+    while True:
+        try:
+            with connect_database() as db:
+                claimed = db.execute(
+                    "UPDATE noc.zabbix_sync SET refresh_requested = false WHERE refresh_requested RETURNING singleton"
+                ).fetchone()
+            if claimed or time.monotonic() >= next_due:
+                sync_once(mode)
+                next_due = time.monotonic() + interval
+        except (OSError, psycopg.Error):
+            logger.warning("Banco do coletor Zabbix indisponível. Nova tentativa em instantes.")
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    configured_mode = os.getenv("SOUL_ZABBIX_MODE", "demo")
+    if configured_mode not in ("demo", "live"):
+        raise SystemExit("SOUL_ZABBIX_MODE deve ser demo ou live.")
+    run(configured_mode, max(15, int(os.getenv("ZABBIX_INTERVAL_SECONDS", "60"))))

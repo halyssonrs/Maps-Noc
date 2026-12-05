@@ -31,6 +31,7 @@ test('navega, controla as camadas, expande grupos e localiza um endereço', asyn
   await page.getByRole('button', { name: 'Afastar' }).click();
   await page.getByRole('button', { name: 'Afastar' }).click();
   await expect(zoom).toHaveText(/11\.[56]/);
+  await expect(page.getByTestId('map-canvas')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   const bounds = (await canvas.boundingBox())!;
   // At zoom 11.55 the eastern demo branch forms a cluster offset from the initial center.
   const clusterPosition = { x: Math.round(bounds.width / 2 + 27), y: Math.round(bounds.height / 2 + 10) };

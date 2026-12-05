@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { Coordinate, NetworkInfo, PointKind, SearchResult } from './data';
+import type { EquipmentState } from './monitoring';
 
 interface PointGeometry extends Point { coordinates: Coordinate }
 interface LineGeometry extends LineString { coordinates: Coordinate[] }
@@ -156,19 +157,23 @@ export function portLabel(port: Port, data: Inventory): string {
   return `${data.assets.find(({ id }) => id === port.asset_id)?.code ?? 'Equipamento'} · ${port.label}`;
 }
 
-export function networkFrom(data: Inventory) {
+export function networkFrom(data: Inventory, statuses?: Map<number, EquipmentState>) {
   const styleKind: Partial<Record<AssetKind, PointKind>> = {
     olt: 'pop', router: 'pop', switch: 'pop', pole: 'pole', cto: 'cto', splice: 'splice',
     splitter: 'splitter', ont: 'ont', odf: 'splice',
   };
   const nodes: Feature<Point, NetworkInfo>[] = [
-    ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop })),
+    ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop, operational: false })),
     ...data.assets.map((record) => ({ record, kind: styleKind[record.kind] ?? 'pop',
-      description: [inventoryTitles[record.kind], record.vendor, record.model].filter(Boolean).join(' · ') })),
-    ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer })),
-  ].map(({ record, kind, description }) => ({
+      description: [inventoryTitles[record.kind], record.vendor, record.model].filter(Boolean).join(' · '),
+      operational: ['olt', 'ont', 'router', 'switch'].includes(record.kind) })),
+    ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, operational: false })),
+  ].map(({ record, kind, description, operational }) => ({
     type: 'Feature', geometry: record.geometry,
-    properties: { kind, name: record.code, detail: [description, record.name === record.code ? '' : record.name].filter(Boolean).join(' · ') },
+    properties: {
+      kind, name: record.code, detail: [description, record.name === record.code ? '' : record.name].filter(Boolean).join(' · '),
+      ...(operational ? { asset_id: record.id, operational_status: statuses?.get(record.id) ?? 'unavailable' } : {}),
+    },
   }));
   const lines: Feature<LineString, NetworkInfo>[] = [
     ...data.cables.map(({ code, name, geometry }): Feature<LineString, NetworkInfo> => ({
