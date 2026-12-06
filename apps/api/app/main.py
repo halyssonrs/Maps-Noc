@@ -15,6 +15,7 @@ from .monitoring import router as monitoring_router
 from .noc_dashboard import router as noc_router
 from .optical_sandbox import router as optical_sandbox_router
 from .operations import observe, router as operations_router
+from .optical_port import router as optical_port_router
 from .security import enabled, router as auth_router
 from .schemas import (
     AssetCreate, CableCreate, CableTemplateCreate, CustomerCreate, EquipmentTemplateCreate, Key, LinkCreate,
@@ -40,7 +41,10 @@ SNAPSHOT_QUERIES = {
     "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site ORDER BY code",
     "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number,
                         cto_capacity, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset ORDER BY code""",
-    "ports": "SELECT id, asset_id, label, kind, direction, notes FROM noc.port ORDER BY asset_id, label",
+    "ports": """SELECT id, asset_id, label, kind, direction, notes, technology, media, connector, tx_class,
+                        tx_power_dbm, rx_power_dbm, min_rx_dbm, max_loss_db, zabbix_item_key,
+                        zabbix_metric_role, zabbix_max_age_seconds, revision, updated_at
+                 FROM noc.port ORDER BY asset_id, label""",
     "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id,
                         c.reserve_m::float8 AS reserve_m, ST_Length(c.geom::geography, false) AS route_m,
                         ST_AsGeoJSON(c.geom, 9)::jsonb AS geometry,
@@ -325,6 +329,7 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
     return updated
 
 
+app.include_router(optical_port_router)
 app.include_router(inventory)
 app.include_router(monitoring_router)
 app.include_router(radius_router)

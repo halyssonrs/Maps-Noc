@@ -15,6 +15,7 @@ import { NocPanel } from './NocPanel';
 import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
 import { InventoryPanel, type MapRegistration } from './InventoryPanel';
+import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
 import type { MapPick } from './InventoryForm';
@@ -30,6 +31,9 @@ const registrationTools = [
   { kind: 'cto', name: 'CTO', icon: SquareTerminal },
   { kind: 'splice', name: 'Caixa de emenda', icon: Box },
   { kind: 'splitter', name: 'Splitter', icon: GitFork },
+  { kind: 'ont', name: 'ONU', icon: Box },
+  { kind: 'odf', name: 'DIO', icon: Server },
+  { kind: 'switch', name: 'Switch', icon: Network },
   { kind: 'customer', name: 'Cliente', icon: UserRound },
   { kind: 'cable', name: 'Cabo', icon: Cable },
 ] as const;
@@ -69,6 +73,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [inventoryError, setInventoryError] = useState('');
+  const [portDetailId, setPortDetailId] = useState<number | null>(null);
   const [trace, setTrace] = useState<Trace | null>(null);
   const [picker, setPicker] = useState<MapPick | null>(null);
   const map = useRef<MapActions>(null);
@@ -509,7 +514,10 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
               }],
             });
           }}
+          onOpenPort={(port) => { setInventoryOpen(false); setPortDetailId(port.id); }}
           onClose={() => { setInventoryOpen(false); setPicker(null); setRegistration(undefined); }} />}
+        {portDetailId && <PortDetail portId={portDetailId} onClose={() => setPortDetailId(null)}
+          onSaved={() => { void reloadInventory(); }} />}
         {correlationOpen && <CorrelationPanel onClose={() => setCorrelationOpen(false)} onLocate={(point) => {
           setCorrelationOpen(false);
           map.current?.locate(point);

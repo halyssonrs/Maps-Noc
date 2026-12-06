@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import { formatDistance, routeLength } from './geography';
-import { constructionNames, type Asset, type CableRecord, type Inventory } from './inventory';
+import { constructionNames, type Asset, type CableRecord, type Inventory, type Port } from './inventory';
 
-export function EquipmentSheet({ data, record }: { data: Inventory; record: Asset }) {
+export function EquipmentSheet({ data, record, onOpenPort }: {
+  data: Inventory;
+  record: Asset;
+  onOpenPort: (port: Port) => void;
+}) {
   const [open, setOpen] = useState(false);
   const template = data.equipment_templates.find(({ id }) => id === record.template_id);
   if (record.kind === 'pole') return null;
@@ -35,7 +39,8 @@ export function EquipmentSheet({ data, record }: { data: Inventory; record: Asse
         {ports.map((port) => <li key={port.id}><span>{port.label} <small>{port.kind === 'pon' ? 'PON' : port.direction === 'in' ? 'Entrada' : port.direction === 'out' ? 'Saída' : 'Óptica'}</small></span>
           <span className={connected.has(port.id) || served.has(port.id) ? 'tech-in-use' : ''}>
             {served.has(port.id) ? 'Serviço ativo' : connected.has(port.id) ? 'Conectada' : internal.has(port.id) ? 'Passagem interna' : 'Livre'}
-          </span></li>)}
+          </span>
+          <button className="plain-button" type="button" onClick={() => onOpenPort(port)}>Detalhes</button></li>)}
       </ul>
       {!ports.length && <p className="inv-muted">Sem portas cadastradas.</p>}
     </>}

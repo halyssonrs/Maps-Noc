@@ -88,6 +88,16 @@ A ação **Exportar documentação** gera um JSON com coordenadas, notas, relaç
 
 O perfil `inventory` aplica a migração 003 no banco existente. As fichas, seus modelos e o número de série fazem parte da exportação do inventário.
 
+### Portas ópticas e histórico
+
+- A ficha de uma porta óptica mostra posição, equipamento, serviço ativo (quando a porta de entrada da ONU é vinculada), métrica do Zabbix, histórico e o botão **Editar óptica**.
+- O formulário permite registrar tipo e mídia, conector, classe de saída, potência de transmissão e recepção, limiares mínimos de recepção, perda máxima estimada e um comentário técnico. A alteração é versionada: a rota `/api/v1/ports/{id}/optical` exige a `revision` atual, recusa edição concorrente com `409` e grava cada campo em `noc.port_history`.
+- A leitura por porta (`/api/v1/ports/{id}/detail`) conecta a porta ao equipamento, ao POP e, quando houver, ao serviço ativo da ONU. O modo Zabbix é opcional: informe uma chave de item e um papel (`tx_power`, `rx_power`, `pon_state` ou `availability`). O painel mostra valor, unidade, host, momento da amostra e uma qualidade `fresh`, `stale` ou `unavailable`; a tolerância máxima de idade é de 300 segundos por padrão e pode ser ajustada no formulário.
+- Para criar equipamentos dentro do mapa, use as ferramentas **OLT**, **ONU**, **DIO** e **Switch** no editor de registro. A ficha do equipamento abre as portas já cadastradas e o editor de óptica. Portas não possuem coordenada própria; elas pertencem ao equipamento e são localizadas pela ficha do equipamento.
+- A migração 009 adiciona os campos ópticos à `noc.port`, cria `noc.port_history`, incrementa `revision` e atualiza `updated_at` em cada alteração. O grant do bootstrap libera leitura e inserção no histórico para a API.
+
+O fluxo com banco descartável pode ser validado com `SOUL_INVENTORY_TEST_DB=1`; os testes de validação do modelo rodam sem banco e o teste de atualização/histórico é pulado na ausência do banco.
+
 ### Testes do inventário
 
 Com um banco descartável que contenha as migrações e a demonstração, configure `SOUL_DATABASE_URL` localmente e execute:

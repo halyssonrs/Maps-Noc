@@ -28,6 +28,12 @@ A migração 003 adiciona catálogos reutilizáveis, configuração de portas, l
 
 Passaram os cinco testes da API, os dez testes no navegador, a regressão SQL e a validação do Compose. A API foi exercitada com PostgreSQL/PostGIS via PGlite, incluindo a preservação de cabos anteriores à migração.
 
+### Fase 1+2 — visão editável e criação no mapa
+
+A etapa transforma a visão do inventário em edição direta no mapa e adiciona a ficha de porta óptica. A Fase 1 libera cadastro e edição de equipamentos, cabos, clientes e portas, com fichas técnicas, ocupação e histórico. A Fase 2 oferece ferramentas de registro no mapa para OLT, ONU, DIO e switch, além da leitura de portas com métricas do Zabbix e versionamento por `revision`.
+
+A validação atual inclui o build de produção do frontend e a suíte de testes da API (16 passando; 17 pulados por falta de banco descartável). A migração 009 foi validada sintaticamente com `pglast`. A integração real com PostgreSQL ainda depende de execução em banco descartável; nenhum resultado é apresentado como se tivesse sido produzido em produção.
+
 ## Integração Zabbix
 
 A migração 004 e o coletor Zabbix acrescentam hosts, grupos, itens, problemas, mapeamento por fabricante e atualização de disponibilidade no mapa. O perfil local começa com dados fictícios. A distribuição por WebSocket e o adaptador RADIUS continuam no escopo posterior da etapa de telemetria.
