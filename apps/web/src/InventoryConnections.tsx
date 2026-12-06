@@ -1,6 +1,8 @@
 import { ArrowRight, Link2, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { InventoryPages } from './InventoryPages';
+import { FiberSpliceForm } from './FiberSpliceForm';
+import { fiberStatus } from './cableLayout';
 import { OpticalConnectionEditor } from './OpticalConnectionEditor';
 import { linkTitles, requestInventory, type Inventory, type LinkKind, type Port } from './inventory';
 
@@ -27,10 +29,12 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
   const [page, setPage] = useState(0);
   const [visual, setVisual] = useState(true);
   const [ready, setReady] = useState(false);
+  const [spliceOpen, setSpliceOpen] = useState(false);
   const ports = new Map(data.ports.map((port) => [port.id, port]));
   const assetCodes = new Map(data.assets.map(({ id, code }) => [id, code]));
   const cables = new Map(data.cables.map((cable) => [cable.id, cable]));
   const fibers = new Map(data.fibers.map((fiber) => [fiber.id, fiber]));
+  const links = new Map(data.links.map(link => [link.id, link]));
   const occupiedFibers = new Set(data.links.flatMap(({ fiber_id }) => fiber_id === null ? [] : [fiber_id]));
   const incomingPorts = new Set(data.links.map(({ downstream_port_id }) => downstream_port_id));
   const outgoingPorts = new Set(data.links.filter(({ kind }) => kind !== 'split').map(({ upstream_port_id }) => upstream_port_id));
@@ -42,7 +46,14 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
     (kind === 'split' || !outgoingPorts.has(id)));
   const downstreamPorts = data.ports.filter(({ direction, id }) => direction && !incomingPorts.has(id) &&
     (kind !== 'fiber' || direction === 'in') && (kind !== 'split' || direction === 'out'));
-  const availableFibers = data.fibers.filter(({ id }) => !occupiedFibers.has(id));
+  const availableFibers = data.fibers.filter(fiber => fiberStatus(fiber, occupiedFibers) === 'free');
+  const describeFiber = (fiber?: number | null) => {
+    const strand = fiber == null ? undefined : fibers.get(fiber);
+    if (!strand) return '';
+    const cable = cables.get(strand.cable_id);
+    const tube = strand.tube_number ? ` · tubo ${strand.tube_number}/${strand.position_in_tube}` : '';
+    return `${cable?.code ?? 'Cabo'} · fibra ${strand.strand}${tube}`;
+  };
 
   async function run(operation: () => Promise<unknown>) {
     setPending(true);
@@ -88,9 +99,15 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
           <option key={id} value={id}>{cables.get(cable_id)?.code} · fibra {strand}</option>)}
       </select></label>}</>}
       <label>Documentação da ligação<textarea name="notes" rows={2} maxLength={8000} /></label>
-      {failure && <p role="alert" className="inv-error">{failure}</p>}
       <button className="inv-primary" type="submit" disabled={pending || (visual && !ready)}><Plus size={16} /> Cadastrar ligação</button>
     </form>
+    <details className="inv-record" onToggle={event => setSpliceOpen(event.currentTarget.open)}>
+      <summary>Fundir fibras de dois cabos</summary>
+      {spliceOpen && <FiberSpliceForm key={formKey} data={data} pending={pending} onSubmit={input => {
+        void run(() => requestInventory('/fiber-splices', { method: 'POST', body: JSON.stringify(input) }));
+      }} />}
+    </details>
+    {failure && <p role="alert" className="inv-error">{failure}</p>}
     <section className="inv-stack">
       <h3 className="inv-section-title">Ligações cadastradas <span className="inv-count">{data.links.length}</span></h3>
       {!data.links.length && <p className="inv-muted">Cadastre portas e fibras para montar o caminho óptico.</p>}
@@ -99,11 +116,14 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
         const downstream = ports.get(link.downstream_port_id);
         const fiber = link.fiber_id === null ? undefined : fibers.get(link.fiber_id);
         return <article className="inv-record" key={link.id}>
-          <div className="inv-record-title"><strong>{linkTitles[link.kind]}</strong>
+          <div className="inv-record-title"><strong>{link.splice_in_edge_id ? 'Fusão de fibras' : linkTitles[link.kind]}</strong>
             <button type="button" className="plain-button" onClick={() => setRemoving(link.id)} aria-label={`Remover ligação ${link.id}`}><Trash2 size={15} /></button>
           </div>
           <p>{upstream && portCode(upstream)} <ArrowRight size={12} /> {downstream && portCode(downstream)}</p>
           {fiber && <small>{cables.get(fiber.cable_id)?.code} · fibra {fiber.strand}</small>}
+          {link.splice_in_edge_id && link.splice_out_edge_id && <small>
+            {describeFiber(links.get(link.splice_in_edge_id)?.fiber_id)} → {describeFiber(links.get(link.splice_out_edge_id)?.fiber_id)}
+          </small>}
           {link.notes && <small className="inv-notes">{link.notes}</small>}
           {removing === link.id && <div className="inv-actions">
             <button type="button" className="inv-secondary" onClick={() => setRemoving(null)}>Cancelar</button>

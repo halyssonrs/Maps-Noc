@@ -181,15 +181,26 @@ export interface CableTemplate extends CatalogMetadata {
   model: string | null;
   strand_count: number;
   fibers_per_tube: number | null;
+  tube_count?: number | null;
   fiber_colors?: string[];
   tube_colors?: string[];
+  color_standard?: 'legacy' | 'abnt' | 'tia598' | 'custom';
+  fiber_type?: 'G.652D' | 'G.657A1' | 'G.657A2' | null;
+  attenuation_db_km?: Record<string, number>;
+  fiber_marks?: string[];
+  tube_marks?: string[];
 }
 
 export const constructionNames: Record<CableTemplate['construction'], string> = {
-  asu: 'ASU', as: 'Autossustentado', duct: 'Subterrâneo (duto)', drop: 'Drop', other: 'Outro',
+  asu: 'ASU', as: 'AS (autossustentado)', duct: 'Subterrâneo (duto)', drop: 'Drop', other: 'Personalizado',
 };
 
-export interface Fiber { id: number; cable_id: number; strand: number }
+export type FiberState = 'free' | 'reserved' | 'maintenance';
+export type FiberStatus = FiberState | 'occupied';
+export interface Fiber {
+  id: number; cable_id: number; strand: number; inventory_state?: FiberState; status?: FiberStatus;
+  tube_number?: number | null; position_in_tube?: number | null;
+}
 export interface AccessService { id: number; code: string; customer_id: number; ont_port_id: number; active: boolean }
 export interface InventoryLink {
   id: number;
@@ -197,6 +208,8 @@ export interface InventoryLink {
   downstream_port_id: number;
   kind: LinkKind;
   fiber_id: number | null;
+  splice_in_edge_id?: number | null;
+  splice_out_edge_id?: number | null;
   notes: string;
 }
 

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { cableFiberLayout } from './cableLayout';
+import { CableInterior } from './CableInterior';
+import { colorStandards, fiberLabel, fiberStatus, fiberStatuses } from './cableLayout';
 import { formatDistance, routeLength } from './geography';
-import { constructionNames, type Asset, type CableRecord, type Inventory, type Port } from './inventory';
+import { constructionNames, requestInventory, type Asset, type CableRecord, type FiberState, type Inventory, type Port } from './inventory';
 
 export function EquipmentSheet({ data, record, onOpenPort }: {
   data: Inventory;
@@ -49,34 +50,55 @@ export function EquipmentSheet({ data, record, onOpenPort }: {
   </details>;
 }
 
-export function CableSheet({ data, record }: { data: Inventory; record: CableRecord }) {
+export function CableSheet({ data, record, onSaved }: { data: Inventory; record: CableRecord; onSaved: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const template = data.cable_templates.find(({ id }) => id === record.template_id);
   const length = record.route_m ?? routeLength(record.geometry.coordinates);
   const reserve = record.reserve_m ?? 0;
   const fibers = open ? data.fibers.filter(({ cable_id }) => cable_id === record.id) : [];
   const occupied = new Set(open ? data.links.map(({ fiber_id }) => fiber_id) : []);
-  const tubes = cableFiberLayout(record, template, fibers);
   const assetCode = (id?: number | null) => data.assets.find(row => row.id === id)?.code ?? 'Sem terminação';
   const lengthForBudget = record.measured_m ?? length;
+  async function updateState(fiberId: number, state: FiberState) {
+    setError('');
+    setSaving(true);
+    try {
+      await requestInventory(`/fibers/${fiberId}/state`, { method: 'PATCH', body: JSON.stringify({ inventory_state: state }) });
+      await onSaved();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Falha ao atualizar o estado da fibra.');
+    } finally {
+      setSaving(false);
+    }
+  }
   return <details className="technical-sheet" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>Ficha de cabo</summary>
     {open && <>
       <p>{[record.vendor ?? template?.vendor, record.model ?? template?.model, template?.name,
         record.construction ? constructionNames[record.construction] : template ? constructionNames[template.construction] : null].filter(Boolean).join(' · ')}</p>
       <p>Origem {assetCode(record.origin_asset_id)} · Destino {assetCode(record.destination_asset_id)}</p>
-      <p>{record.tube_count ?? (template?.fibers_per_tube ? fibers.length / template.fibers_per_tube : '—')} tubos</p>
+      <p>{record.tube_count ?? (template?.fibers_per_tube ? Math.ceil(fibers.length / template.fibers_per_tube) : '—')} tubos</p>
+      {template && <p>{[colorStandards[template.color_standard ?? 'legacy'], template.fiber_type].filter(Boolean).join(' · ')}</p>}
+      {Object.entries(template?.attenuation_db_km ?? {}).map(([nm, db]) => <p key={nm}>{nm} nm · {db} dB/km</p>)}
       {record.measured_m != null && <p>Metragem medida {formatDistance(record.measured_m)}</p>}
       <p>{fibers.length} FO · {fibers.filter(({ id }) => occupied.has(id)).length} em uso</p>
       <p>Traçado {formatDistance(length)} · reserva {formatDistance(reserve)}</p>
       <p><strong>Total {formatDistance(lengthForBudget + reserve)}</strong></p>
-      {[...tubes.entries()].map(([tube, group]) => <section key={tube}>
-        <h4>{group.color && <span className="fiber-dot" style={{ backgroundColor: group.color }} />}{tube > 0 ? `Tubo ${tube}` : 'Fibras do cabo'}</h4>
-        <ul className="technical-rows">
-          {group.fibers.map(({ id, strand, color }) => <li key={id}><span><span className="fiber-dot" style={{ backgroundColor: color }} />Fibra {strand}</span>
-            <span className={occupied.has(id) ? 'tech-in-use' : ''}>{occupied.has(id) ? 'Em uso' : 'Livre'}</span></li>)}
-        </ul>
-      </section>)}
+      {error && <p className="inv-error" role="alert">{error}</p>}
+      <CableInterior cable={record} template={template} fibers={fibers} actions={fiber => {
+        const status = fiberStatus(fiber, occupied);
+        return <>
+          <span className="fiber-status" data-status={status}>{fiberStatuses[status]}</span>
+          <select aria-label={`Alterar estado · ${fiberLabel(fiber)}`} value={fiber.inventory_state ?? 'free'} disabled={saving}
+            onChange={event => { void updateState(fiber.id, event.target.value as FiberState); }}>
+            <option value="free">Operacional</option>
+            <option value="reserved" disabled={occupied.has(fiber.id)}>Reservar</option>
+            <option value="maintenance">Manutenção</option>
+          </select>
+        </>;
+      }} />
     </>}
   </details>;
 }

@@ -214,30 +214,48 @@ class CableColors(InventoryModel):
     tube_colors: Annotated[list[Color], Field(max_length=864)] = Field(default_factory=list)
 
 
-class CableTemplateCreate(CatalogMetadata, CableColors):
-    tube_count: TubeCount | None = None
+Marker = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
+Wavelength = Annotated[int, Field(ge=800, le=2000)]
+Attenuation = Annotated[float, Field(gt=0, le=100, allow_inf_nan=False)]
+
+
+class CableSpecification(CableColors):
+    color_standard: Literal["legacy", "abnt", "tia598", "custom"] = "legacy"
+    fiber_type: Literal["G.652D", "G.657A1", "G.657A2"] | None = None
+    attenuation_db_km: Annotated[dict[Wavelength, Attenuation], Field(max_length=32)] = Field(default_factory=dict)
+    fiber_marks: Annotated[list[Marker], Field(max_length=144)] = Field(default_factory=list)
+    tube_marks: Annotated[list[Marker], Field(max_length=144)] = Field(default_factory=list)
+
+
+class CableTemplateCreate(CatalogMetadata, CableSpecification):
+    tube_count: Annotated[int, Field(ge=1, le=144)] | None = None
     name: Name
     construction: Construction
     vendor: Name | None = None
     model: Name | None = None
-    strand_count: Strands
-    fibers_per_tube: Annotated[int, Field(ge=1, le=24)] | None = None
+    strand_count: Annotated[int, Field(ge=1, le=144)]
+    fibers_per_tube: Annotated[int, Field(ge=1, le=144)] | None = None
 
     @model_validator(mode="after")
     def validate_tubes(self):
-        if self.tube_count is not None:
-            per_tube, remainder = divmod(self.strand_count, self.tube_count)
-            if remainder or not 1 <= per_tube <= 24 or self.fibers_per_tube not in (None, per_tube):
-                raise ValueError("Informe tubos uniformes, com até 24 fibras em cada tubo.")
-            self.fibers_per_tube = per_tube
-        if (
-            self.fibers_per_tube is not None
-            and self.strand_count % self.fibers_per_tube
-        ):
-            raise ValueError(
-                "A quantidade de fibras deve ser divisível pelo número de fibras por tubo."
-            )
+        if self.tube_count is not None and self.fibers_per_tube is None:
+            self.fibers_per_tube = (self.strand_count + self.tube_count - 1) // self.tube_count
+        if self.fibers_per_tube is not None:
+            per_tube = self.fibers_per_tube
+            tubes = (self.strand_count + per_tube - 1) // per_tube
+            if per_tube > self.strand_count or self.tube_count not in (None, tubes):
+                raise ValueError("Confira a quantidade de tubos e de fibras por tubo. O último tubo pode ficar incompleto.")
         return self
+
+
+class FiberStateChange(InventoryModel):
+    inventory_state: Literal["free", "reserved", "maintenance"]
+
+
+class FiberSpliceCreate(InventoryModel):
+    upstream_fiber_id: Key
+    downstream_fiber_id: Key
+    notes: Notes = ""
 
 
 class CableDetails(InventoryModel):

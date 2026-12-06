@@ -315,6 +315,16 @@ h3.inv-section-title { justify-content: flex-start; }
 .optical-tiles button:disabled { opacity: .45; cursor: not-allowed; }
 .optical-tiles small { display: block; color: #b2c2d3; font-size: 10px; }
 .fiber-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #afbac8; vertical-align: -1px; margin-right: 3px; }
+.cable-interior { display: grid; gap: 8px; max-height: 520px; overflow-y: auto; }
+.cable-tube { padding: 8px; border: 1px solid #33465b; border-inline-start-width: 4px; border-radius: 8px; background: #101d2b; }
+.cable-tube h4 { font-size: 13px; margin-bottom: 6px; }
+.cable-tube small { color: var(--muted); }
+.cable-strands { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr)); gap: 5px; }
+.cable-strands li { display: grid; align-content: start; gap: 3px; padding: 5px; min-width: 0; border-radius: 5px; background: #19293a; font-size: 11px; }
+.cable-strands select { width: 100%; min-width: 0; }
+.fiber-status[data-status="occupied"] { color: #82dac2; }
+.fiber-status[data-status="reserved"] { color: #f2d081; }
+.fiber-status[data-status="maintenance"] { color: #ffaea2; }
 .optical-arrow { justify-self: center; color: #83deec; }
 .optical-preview { display: grid; gap: 5px; text-align: center; padding: 9px; border: 1px solid #334b60; border-radius: 7px; font-size: 12px; color: #bde4ea; overflow-wrap: anywhere; }
 .optical-preview svg { justify-self: center; }

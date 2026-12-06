@@ -60,7 +60,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const equipmentTemplates = isAsset ? data.equipment_templates.filter((template) => template.kind === kind) : [];
   const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
   const cableTemplate = isCable ? data.cable_templates.find(template => template.id === (cable?.template_id ?? Number(templateId))) : undefined;
-  const terminals = data.assets.filter(asset => ['dio', 'splice', 'cto', 'odf', 'olt', 'ont'].includes(asset.kind));
+  const terminals = data.assets.filter(asset => ['dio', 'splice', 'cto', 'odf', 'olt', 'ont', 'splitter'].includes(asset.kind));
   const showSpecs = isAsset && kind !== 'pole';
   const requiresSupport = isAsset && (kind === 'cto' || kind === 'splice');
   let drawnLength: number | null = null;
@@ -175,7 +175,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           <label>Equipamento<select name="asset" required defaultValue="">
             <option value="" disabled>Selecione</option>
             {data.assets.filter(({ kind: assetKind }) => kind === 'pon' ? assetKind === 'olt' :
-              ['cto', 'splitter', 'splice', 'ont', 'odf', 'switch'].includes(assetKind)).map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
+              ['cto', 'splitter', 'splice', 'ont', 'odf', 'dio'].includes(assetKind)).map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
           </select></label>
           {kind === 'optical' && <label>Direção<select name="direction"><option value="in">Entrada</option><option value="out">Saída</option></select></label>}
         </div>
@@ -191,7 +191,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         </select>
       </label>}
       {equipmentTemplate && <p className="inv-muted">{equipmentTemplate.ports.length} {equipmentTemplate.ports.length === 1 ? 'porta será criada' : 'portas serão criadas'} junto com o equipamento.</p>}
-      {cableTemplate && <p className="inv-muted">{cableTemplate.strand_count} FO{cableTemplate.fibers_per_tube ? ` · ${cableTemplate.fibers_per_tube} FO por tubo` : ''}</p>}
+      {cableTemplate && <p className="inv-muted">{[`${cableTemplate.strand_count} FO`, cableTemplate.tube_count ? `${cableTemplate.tube_count} tubos` : null,
+        cableTemplate.fibers_per_tube ? `até ${cableTemplate.fibers_per_tube} FO por tubo` : null, cableTemplate.fiber_type].filter(Boolean).join(' · ')}</p>}
       {!isPort && (isCable ? (
         <>
           <button className="inv-secondary" type="button" onClick={() => {

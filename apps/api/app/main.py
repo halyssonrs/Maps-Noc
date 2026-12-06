@@ -21,11 +21,13 @@ from .optical_sandbox import router as optical_sandbox_router
 from .radius import router as radius_router
 from .schemas import (
     AssetCreate,
-    CableColors,
     CableCreate,
+    CableSpecification,
     CableTemplateCreate,
     CustomerCreate,
     EquipmentTemplateCreate,
+    FiberSpliceCreate,
+    FiberStateChange,
     Key,
     LinkCreate,
     PopCreate,
@@ -79,19 +81,37 @@ SNAPSHOT_QUERIES = {
                         c.measured_m::float8 AS measured_m, c.origin_asset_id, c.destination_asset_id,
                         COALESCE(c.vendor, m.vendor) AS vendor, COALESCE(c.model, m.model) AS model,
                         COALESCE(c.construction, m.construction) AS construction,
-                        COALESCE(c.tube_count, m.strand_count / NULLIF(m.fibers_per_tube, 0)) AS tube_count,
+                        COALESCE(c.tube_count, (m.strand_count + m.fibers_per_tube - 1) / m.fibers_per_tube) AS tube_count,
                         ST_AsGeoJSON(c.geom, 9)::jsonb AS geometry,
                         ARRAY(SELECT pole_id FROM noc.cable_pole WHERE cable_id = c.id ORDER BY position) AS pole_ids
                  FROM noc.cable c LEFT JOIN noc.cable_template m ON m.id = c.template_id ORDER BY c.code""",
-    "fibers": "SELECT id, cable_id, strand FROM noc.fiber ORDER BY cable_id, strand",
+    "fibers": """WITH layout AS (
+                      SELECT f.id, f.cable_id, f.strand, f.inventory_state,
+                             COALESCE(m.fibers_per_tube,
+                                 (count(*) OVER (PARTITION BY f.cable_id) + c.tube_count - 1) / c.tube_count) AS per_tube
+                      FROM noc.fiber f JOIN noc.cable c ON c.id = f.cable_id
+                      LEFT JOIN noc.cable_template m ON m.id = c.template_id
+                  )
+                  SELECT f.id, f.cable_id, f.strand, f.inventory_state,
+                         (f.strand - 1) / f.per_tube + 1 AS tube_number,
+                         (f.strand - 1) % f.per_tube + 1 AS position_in_tube,
+                         CASE WHEN f.inventory_state = 'maintenance' THEN 'maintenance'
+                              WHEN e.id IS NOT NULL THEN 'occupied' ELSE f.inventory_state END AS status
+                  FROM layout f LEFT JOIN noc.optical_edge e ON e.fiber_id = f.id
+                  ORDER BY f.cable_id, f.strand""",
     "backbone": """SELECT id, code, capacity_bps, ST_AsGeoJSON(geom, 9)::jsonb AS geometry
                    FROM noc.backbone_link WHERE geom IS NOT NULL ORDER BY code""",
     "customers": "SELECT id, code, name, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.customer ORDER BY code",
     "services": "SELECT id, code, customer_id, ont_port_id, active FROM noc.access_service WHERE customer_id IS NOT NULL ORDER BY code",
-    "links": "SELECT id, upstream_port_id, downstream_port_id, kind, fiber_id, notes FROM noc.optical_edge ORDER BY id",
+    "links": """SELECT id, upstream_port_id, downstream_port_id, kind, fiber_id, notes,
+                        splice_in_edge_id, splice_out_edge_id FROM noc.optical_edge ORDER BY id""",
     "ctos": CTO_OCCUPANCY,
     "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template ORDER BY name",
-    "cable_templates": "SELECT id, code, name, construction, vendor, model, strand_count, fibers_per_tube, dimensions_mm, fiber_colors, tube_colors, (image_data IS NOT NULL) AS has_image FROM noc.cable_template ORDER BY name",
+    "cable_templates": """SELECT id, code, name, construction, vendor, model, strand_count, fibers_per_tube,
+                                (strand_count + fibers_per_tube - 1) / fibers_per_tube AS tube_count,
+                                dimensions_mm, fiber_colors, tube_colors, color_standard, fiber_marks, tube_marks,
+                                fiber_type, attenuation_db_km, (image_data IS NOT NULL) AS has_image
+                         FROM noc.cable_template ORDER BY name""",
 }
 
 
@@ -175,8 +195,10 @@ def create_equipment_template(data: EquipmentTemplateCreate, db: Database):
 @inventory.post("/cable-templates", status_code=201)
 def create_cable_template(data: CableTemplateCreate, db: Database):
     return db.execute(
-        """INSERT INTO noc.cable_template (name, construction, vendor, model, strand_count, fibers_per_tube, code, dimensions_mm, image_data, fiber_colors, tube_colors)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, code""",
+        """INSERT INTO noc.cable_template (name, construction, vendor, model, strand_count, fibers_per_tube,
+                  code, dimensions_mm, image_data, fiber_colors, tube_colors, color_standard,
+                  fiber_marks, tube_marks, fiber_type, attenuation_db_km)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, code""",
         (
             data.name,
             data.construction,
@@ -189,16 +211,27 @@ def create_cable_template(data: CableTemplateCreate, db: Database):
             data.image_data,
             data.fiber_colors,
             data.tube_colors,
+            data.color_standard,
+            data.fiber_marks,
+            data.tube_marks,
+            data.fiber_type,
+            Jsonb(data.attenuation_db_km),
         ),
     ).fetchone()
 
 
 @inventory.patch("/cable-templates/{template_id}/colors")
-def update_cable_colors(template_id: Key, data: CableColors, db: Database):
-    row = db.execute(
-        """UPDATE noc.cable_template SET fiber_colors = %s, tube_colors = %s WHERE id = %s RETURNING id""",
-        (data.fiber_colors, data.tube_colors, template_id),
-    ).fetchone()
+@inventory.patch("/cable-templates/{template_id}/specification")
+def update_cable_specification(template_id: Key, data: CableSpecification, db: Database):
+    values = data.model_dump(exclude_unset=True)
+    if "attenuation_db_km" in values:
+        values["attenuation_db_km"] = Jsonb(values["attenuation_db_km"])
+    if values:
+        fields = sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(field)) for field in values)
+        row = db.execute(sql.SQL("UPDATE noc.cable_template SET {} WHERE id = %s RETURNING id").format(fields),
+                         (*values.values(), template_id)).fetchone()
+    else:
+        row = db.execute("SELECT id FROM noc.cable_template WHERE id = %s", (template_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Modelo de cabo não encontrado.")
     return row
@@ -539,6 +572,48 @@ def create_link(data: LinkCreate, db: Database):
             data.fiber_id,
             data.notes,
         ),
+    ).fetchone()
+
+
+@inventory.patch("/fibers/{fiber_id}/state")
+def update_fiber_state(fiber_id: Key, data: FiberStateChange, db: Database):
+    lock_topology(db)
+    if data.inventory_state == "reserved" and db.execute(
+        "SELECT 1 FROM noc.optical_edge WHERE fiber_id = %s", (fiber_id,),
+    ).fetchone():
+        raise HTTPException(409, "A fibra já está ocupada por uma ligação.")
+    row = db.execute("UPDATE noc.fiber SET inventory_state = %s WHERE id = %s RETURNING id, inventory_state",
+                     (data.inventory_state, fiber_id)).fetchone()
+    if not row:
+        raise HTTPException(404, "Fibra não encontrada.")
+    return row
+
+
+@inventory.post("/fiber-splices", status_code=201)
+def create_fiber_splice(data: FiberSpliceCreate, db: Database):
+    lock_topology(db)
+    edges = {row["fiber_id"]: row for row in db.execute(
+        """SELECT e.id, e.fiber_id, f.cable_id, f.inventory_state, e.upstream_port_id, e.downstream_port_id,
+                  u.asset_id AS upstream_asset_id, d.asset_id AS downstream_asset_id
+           FROM noc.optical_edge e JOIN noc.fiber f ON f.id = e.fiber_id
+           JOIN noc.port u ON u.id = e.upstream_port_id JOIN noc.port d ON d.id = e.downstream_port_id
+           WHERE e.fiber_id = ANY(%s)""", ([data.upstream_fiber_id, data.downstream_fiber_id],),
+    ).fetchall()}
+    upstream = edges.get(data.upstream_fiber_id)
+    downstream = edges.get(data.downstream_fiber_id)
+    if not upstream or not downstream:
+        raise HTTPException(422, "Termine as duas fibras no equipamento antes de registrar a fusão.")
+    if upstream["cable_id"] == downstream["cable_id"] or upstream["downstream_asset_id"] != downstream["upstream_asset_id"]:
+        raise HTTPException(422, "Selecione cabos distintos terminados no mesmo equipamento, na ordem do caminho óptico.")
+    if upstream["inventory_state"] != "free" or downstream["inventory_state"] != "free":
+        raise HTTPException(409, "As fibras em manutenção precisam ser liberadas antes de registrar a fusão.")
+    link = LinkCreate(kind="patch", upstream_port_id=upstream["downstream_port_id"],
+                      downstream_port_id=downstream["upstream_port_id"], notes=data.notes)
+    validate_link(db, link)
+    return db.execute(
+        """INSERT INTO noc.optical_edge (upstream_port_id, downstream_port_id, kind, notes, splice_in_edge_id, splice_out_edge_id)
+           VALUES (%s, %s, 'patch', %s, %s, %s) RETURNING id""",
+        (link.upstream_port_id, link.downstream_port_id, link.notes, upstream["id"], downstream["id"]),
     ).fetchone()
 
 

@@ -234,7 +234,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
                   {occupancy.capacity && <progress value={occupancy.occupied} max={occupancy.capacity} aria-label={`Ocupação de ${code}`} />}
                 </div>}
                 {record.notes && <small className="inv-notes">{record.notes}</small>}
-                {'pole_ids' in record && <CableSheet data={data} record={record} />}
+                {'pole_ids' in record && <CableSheet data={data} record={record} onSaved={refresh} />}
                 {'site_id' in record && <EquipmentSheet data={data} record={record} onOpenPort={onOpenPort} />}
                 {Boolean(data.projects?.length) && !['pop', 'pon', 'optical'].includes(kind) &&
                   <AssignProject key={record.id} record={record} projects={data.projects ?? []} onSaved={refresh}

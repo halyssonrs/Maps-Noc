@@ -1,5 +1,7 @@
 import { BookOpen, Plus, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { CableInterior } from './CableInterior';
+import { colorStandards } from './cableLayout';
 import { constructionNames, inventoryTitles, matchesModel, requestInventory, type AssetKind, type CableTemplate, type Inventory } from './inventory';
 
 const equipmentKinds = ['olt', 'cto', 'splitter', 'ont', 'splice', 'odf', 'dio', 'optical_module', 'rack', 'router', 'switch', 'server', 'patch_cord'] as const;
@@ -21,36 +23,84 @@ function portNumber(count: number, label: (index: number) => string, kind: 'pon'
   return Array.from({ length: count }, (_, index) => ({ label: label(index), kind, direction }));
 }
 
+function readCableSpecification(form: FormData) {
+  const text = (key: string) => String(form.get(key) ?? '');
+  const colors = (key: string) => text(key).trim().split(/[\s,]+/).filter(Boolean);
+  const marks = (key: string) => {
+    const sequence = text(key);
+    return sequence.trim() ? sequence.split(/\r?\n/).map(line => line.trim()) : [];
+  };
+  const attenuation: Record<string, number> = {};
+  for (const line of text('attenuation').split(/\r?\n/).map(value => value.trim()).filter(Boolean)) {
+    const match = line.match(/^(\d{3,4})\s*[:=]\s*(\d+(?:[.,]\d+)?)$/);
+    if (!match || String(Number(match[1])) in attenuation) throw new Error('Informe um valor por comprimento de onda, por exemplo 1310 = 0,35.');
+    attenuation[String(Number(match[1]))] = Number(match[2].replace(',', '.'));
+  }
+  return { color_standard: text('standard'), fiber_type: text('fiberType') || null, attenuation_db_km: attenuation,
+    fiber_colors: colors('fiberColors'), tube_colors: colors('tubeColors'), fiber_marks: marks('fiberMarks'), tube_marks: marks('tubeMarks') };
+}
+
+function CableSpecificationFields({ item }: { item?: CableTemplate }) {
+  return <>
+    <label>Tipo de fibra<select name="fiberType" defaultValue={item?.fiber_type ?? ''}>
+      <option value="">Não informado</option>{['G.652D', 'G.657A1', 'G.657A2'].map(type => <option key={type}>{type}</option>)}
+    </select></label>
+    <label>Atenuação por comprimento de onda (dB/km)<textarea name="attenuation" rows={3} maxLength={1000}
+      defaultValue={Object.entries(item?.attenuation_db_km ?? {}).map(([nm, value]) => `${nm} = ${value}`).join('\n')}
+      placeholder={'1310 = 0,35\n1550 = 0,22'} /></label>
+    <label>Padrão de identificação<select name="standard" defaultValue={item ? item.color_standard ?? 'legacy' : 'abnt'}>
+      {Object.entries(colorStandards).filter(([key]) => item || key !== 'legacy').map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </select></label>
+    <details open={item ? true : undefined}><summary>Cores e marcações do fabricante</summary>
+      <div className="inv-form">
+        <label>Cores das fibras no catálogo<textarea name="fiberColors" rows={2} maxLength={7000} defaultValue={item?.fiber_colors?.join(' ')} placeholder="#1D5BFF #FFC83A" /></label>
+        <label>Cores dos tubos no catálogo<textarea name="tubeColors" rows={2} maxLength={7000} defaultValue={item?.tube_colors?.join(' ')} placeholder="#3469A8 #CC4624" /></label>
+        <label>Marcações das fibras<textarea name="fiberMarks" rows={2} maxLength={12000} defaultValue={item?.fiber_marks?.join('\n')} /></label>
+        <label>Marcações dos tubos<textarea name="tubeMarks" rows={2} maxLength={12000} defaultValue={item?.tube_marks?.join('\n')} /></label>
+        <small>Informe cores hexadecimais em sequência. Use uma linha por marcação, com texto como “2 anéis” ou uma cor hexadecimal para representar uma faixa. Deixe uma linha vazia nas posições sem marcação.</small>
+      </div>
+    </details>
+  </>;
+}
+
 function CablePalette({ item, onSaved }: { item: CableTemplate; onSaved: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const colors = (key: string) => String(form.get(key) ?? '').split(/[\s,]+/).filter(Boolean);
     setBusy(true);
     setMessage('');
     try {
-      await requestInventory(`/cable-templates/${item.id}/colors`, {
-        method: 'PATCH', body: JSON.stringify({ fiber_colors: colors('fiber'), tube_colors: colors('tube') }),
+      await requestInventory(`/cable-templates/${item.id}/specification`, {
+        method: 'PATCH', body: JSON.stringify(readCableSpecification(form)),
       });
       await onSaved();
-      setMessage('Cores atualizadas.');
+      setMessage('Especificação atualizada.');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Falha ao salvar as cores.');
+      setMessage(error instanceof Error ? error.message : 'Falha ao salvar a especificação.');
     } finally {
       setBusy(false);
     }
   }
-  return <details>
-    <summary>Editar cores do fabricante</summary>
-    <form className="inv-form" onSubmit={save}>
-      <label>Cores das fibras<textarea name="fiber" rows={2} defaultValue={item.fiber_colors?.join(' ')} /></label>
-      <label>Cores dos tubos<textarea name="tube" rows={2} defaultValue={item.tube_colors?.join(' ')} /></label>
-      <small>Use códigos hexadecimais na ordem do fabricante.</small>
-      <button className="inv-secondary" disabled={busy}>Salvar cores</button>
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Editar especificação e cores</summary>
+    {open && <form className="inv-form" onSubmit={save}>
+      <CableSpecificationFields item={item} />
+      <button className="inv-secondary" disabled={busy}>Salvar especificação</button>
       {message && <p role="status">{message}</p>}
-    </form>
+    </form>}
+  </details>;
+}
+
+function CableModelInterior({ item }: { item: CableTemplate }) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Visualizar interior do modelo</summary>
+    {open && <CableInterior template={item} fibers={Array.from({ length: item.strand_count }, (_, index) => ({
+      id: index + 1, cable_id: 0, strand: index + 1,
+    }))} />}
   </details>;
 }
 
@@ -102,8 +152,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
           ...model, construction: fields.get('construction'), strand_count: Number(fields.get('strands')),
           fibers_per_tube: text('fibersPerTube') ? Number(fields.get('fibersPerTube')) : null,
           tube_count: text('tubes') ? Number(fields.get('tubes')) : null,
-          fiber_colors: text('fiberColors').split(/[\s,]+/).filter(Boolean),
-          tube_colors: text('tubeColors').split(/[\s,]+/).filter(Boolean),
+          ...readCableSpecification(fields),
         }) });
       }
       await onSaved();
@@ -162,12 +211,11 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         <label>Construção<select name="construction">
           {Object.entries(constructionNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <div className="inv-grid"><label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} defaultValue={12} required /></label>
-          <label>Quantidade de tubos<input name="tubes" type="number" min={1} max={864} /></label>
-          <label>Fibras por tubo<input name="fibersPerTube" type="number" min={1} max={24} placeholder="Opcional" /></label></div>
-        <label>Cores das fibras no catálogo<textarea name="fiberColors" rows={2} placeholder="#1D5BFF #FFC83A" /></label>
-        <label>Cores dos tubos no catálogo<textarea name="tubeColors" rows={2} placeholder="#3469A8 #CC4624" /></label>
-        <small className="inv-muted">Use cores hexadecimais na ordem do fabricante, separadas por espaço ou vírgula.</small>
+        <div className="inv-grid"><label>Quantidade de fibras<input name="strands" type="number" min={1} max={144} defaultValue={12} required /></label>
+          <label>Quantidade de tubos<input name="tubes" type="number" min={1} max={144} /></label>
+          <label>Fibras por tubo<input name="fibersPerTube" type="number" min={1} max={144} /></label></div>
+        <small className="inv-muted">O último tubo pode ficar incompleto. Para cabos sem tubos, deixe os dois campos vazios.</small>
+        <CableSpecificationFields />
       </>}
       <button className="inv-primary" type="submit" disabled={saving}>Salvar modelo</button>
     </form>}
@@ -191,6 +239,8 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         {[item.dimensions_mm.width, item.dimensions_mm.height, item.dimensions_mm.depth].map(value => value ?? '—').join(' × ')} mm
       </p>}
       {(item.vendor || item.model) && <small>{[item.vendor, item.model].filter(Boolean).join(' · ')}</small>}
+      <p>{[colorStandards[item.color_standard ?? 'legacy'], item.fiber_type, item.tube_count ? `${item.tube_count} tubos` : null].filter(Boolean).join(' · ')}</p>
+      <CableModelInterior item={item} />
       <CablePalette item={item} onSaved={onSaved} />
     </article>)}
   </section>;

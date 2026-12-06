@@ -152,3 +152,9 @@ O script de atualização do inventário teve os fechamentos condicionais das mi
 ## Ajustes de interface do POP e do mapa
 
 O cadastro de equipamento ganhou janela arrastável com rolagem interna e ações visíveis em telas baixas. O mapa reserva espaço para as ferramentas, a base cartográfica e o painel de camadas no celular. A cobertura automatizada verifica as dimensões da janela, o arraste, a navegação por teclado e a separação entre menus e mapa. [Decisões de interface](docs/arquitetura.md#janela-de-equipamento-e-área-cartográfica)
+
+## Catálogo óptico e fusões entre cabos
+
+A migração 016 amplia a biblioteca global com formação de 1 a 144 fibras, tipo óptico, atenuação por comprimento de onda e identificação de fibra e tubo. A ficha exibe ocupação, reserva e manutenção. O editor usa as terminações existentes para registrar fusões entre cabos com padrões diferentes e preserva o rastreamento óptico. [Decisões do catálogo óptico](docs/arquitetura.md#catálogo-óptico-estado-de-fibra-e-fusões)
+
+Passaram 44 testes de API, cinco testes de frontend com Playwright, o build e a validação das configurações Compose. O `psql` 17 executou a atualização 015 → 016 e a reexecução em PostgreSQL/PostGIS via PGlite, com e sem dados fictícios. A aplicação da migração na VM permanece pendente.

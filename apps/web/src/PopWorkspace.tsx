@@ -191,7 +191,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
     return asset.kind === 'pole';
   });
   const usedFibers = new Set(data.links.map((link) => link.fiber_id).filter((id): id is number => id !== null));
-  const freeFibers = data.fibers.filter((fiber) => !usedFibers.has(fiber.id));
+  const freeFibers = data.fibers.filter((fiber) => !usedFibers.has(fiber.id) && (fiber.status ?? 'free') === 'free');
   const popAssetIds = new Set(popAssets.map(({ id }) => id));
   const popLinks = data.links.filter((link) => {
     const upstream = portAsset(data, link.upstream_port_id);

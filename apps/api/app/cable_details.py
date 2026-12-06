@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from psycopg import sql
 
 
-TERMINALS = {"olt", "ont", "dio", "splice", "cto", "odf"}
+TERMINALS = {"olt", "ont", "dio", "splice", "cto", "odf", "splitter"}
 DETAILS = ("vendor", "model", "construction", "tube_count", "measured_m", "origin_asset_id", "destination_asset_id")
 
 
@@ -14,7 +14,7 @@ def validate_cable_details(db, record):
     if terminals:
         assets = db.execute("SELECT kind FROM noc.asset WHERE id = ANY(%s)", (terminals,)).fetchall()
         if len(assets) != len(terminals) or any(row["kind"] not in TERMINALS for row in assets):
-            raise HTTPException(422, "Selecione DIO, caixa de emenda, CTO, ODF, OLT ou ONU como terminação.")
+            raise HTTPException(422, "Selecione DIO, caixa de emenda, CTO, splitter, ODF, OLT ou ONU como terminação.")
     tube_count = record["tube_count"]
     if tube_count is not None:
         per_tube, remainder = divmod(record["strands"], tube_count)
@@ -51,6 +51,11 @@ def edit_cable_details(db, record_id, data, changes, params):
 
 
 def validate_fiber_endpoints(db, fiber_id, upstream_port_id, downstream_port_id):
+    fiber = db.execute("SELECT inventory_state FROM noc.fiber WHERE id = %s", (fiber_id,)).fetchone()
+    if not fiber:
+        raise HTTPException(404, "Fibra não encontrada.")
+    if fiber["inventory_state"] != "free":
+        raise HTTPException(409, "Libere a fibra reservada ou em manutenção antes de conectar.")
     invalid = db.execute(
         """SELECT 1 FROM noc.fiber f JOIN noc.cable c ON c.id = f.cable_id
            JOIN noc.port u ON u.id = %s JOIN noc.port d ON d.id = %s
