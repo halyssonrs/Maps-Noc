@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fiberColor } from './OpticalConnectionEditor';
+import { cableFiberLayout } from './cableLayout';
 import { formatDistance, routeLength } from './geography';
 import { constructionNames, type Asset, type CableRecord, type Inventory, type Port } from './inventory';
 
@@ -56,24 +56,24 @@ export function CableSheet({ data, record }: { data: Inventory; record: CableRec
   const reserve = record.reserve_m ?? 0;
   const fibers = open ? data.fibers.filter(({ cable_id }) => cable_id === record.id) : [];
   const occupied = new Set(open ? data.links.map(({ fiber_id }) => fiber_id) : []);
-  const tubes = new Map<number, typeof fibers>();
-  for (const fiber of fibers) {
-    const tube = template?.fibers_per_tube ? Math.floor((fiber.strand - 1) / template.fibers_per_tube) + 1 : 0;
-    const strands = tubes.get(tube) ?? [];
-    strands.push(fiber);
-    tubes.set(tube, strands);
-  }
+  const tubes = cableFiberLayout(record, template, fibers);
+  const assetCode = (id?: number | null) => data.assets.find(row => row.id === id)?.code ?? 'Sem terminação';
+  const lengthForBudget = record.measured_m ?? length;
   return <details className="technical-sheet" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>Ficha de cabo</summary>
     {open && <>
-      {template && <p>{template.name} · {constructionNames[template.construction]}</p>}
+      <p>{[record.vendor ?? template?.vendor, record.model ?? template?.model, template?.name,
+        record.construction ? constructionNames[record.construction] : template ? constructionNames[template.construction] : null].filter(Boolean).join(' · ')}</p>
+      <p>Origem {assetCode(record.origin_asset_id)} · Destino {assetCode(record.destination_asset_id)}</p>
+      <p>{record.tube_count ?? (template?.fibers_per_tube ? fibers.length / template.fibers_per_tube : '—')} tubos</p>
+      {record.measured_m != null && <p>Metragem medida {formatDistance(record.measured_m)}</p>}
       <p>{fibers.length} FO · {fibers.filter(({ id }) => occupied.has(id)).length} em uso</p>
       <p>Traçado {formatDistance(length)} · reserva {formatDistance(reserve)}</p>
-      <p><strong>Total {formatDistance(length + reserve)}</strong></p>
-      {[...tubes.entries()].map(([tube, strands]) => <section key={tube}>
-        <h4>{tube > 0 ? `Tubo ${tube}` : 'Fibras do cabo'}</h4>
+      <p><strong>Total {formatDistance(lengthForBudget + reserve)}</strong></p>
+      {[...tubes.entries()].map(([tube, group]) => <section key={tube}>
+        <h4>{group.color && <span className="fiber-dot" style={{ backgroundColor: group.color }} />}{tube > 0 ? `Tubo ${tube}` : 'Fibras do cabo'}</h4>
         <ul className="technical-rows">
-          {strands.map(({ id, strand }) => <li key={id}><span><span className="fiber-dot" style={{ backgroundColor: fiberColor(strand) }} />Fibra {strand}</span>
+          {group.fibers.map(({ id, strand, color }) => <li key={id}><span><span className="fiber-dot" style={{ backgroundColor: color }} />Fibra {strand}</span>
             <span className={occupied.has(id) ? 'tech-in-use' : ''}>{occupied.has(id) ? 'Em uso' : 'Livre'}</span></li>)}
         </ul>
       </section>)}

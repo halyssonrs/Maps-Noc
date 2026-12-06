@@ -1,6 +1,6 @@
 import { BookOpen, Plus, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { constructionNames, inventoryTitles, matchesModel, requestInventory, type AssetKind, type Inventory } from './inventory';
+import { constructionNames, inventoryTitles, matchesModel, requestInventory, type AssetKind, type CableTemplate, type Inventory } from './inventory';
 
 const equipmentKinds = ['olt', 'cto', 'splitter', 'ont', 'splice', 'odf', 'dio', 'optical_module', 'rack', 'router', 'switch', 'server', 'patch_cord'] as const;
 const ethernetKinds: AssetKind[] = ['olt', 'router', 'switch', 'server', 'patch_cord'];
@@ -19,6 +19,39 @@ function imageData(file: File) {
 
 function portNumber(count: number, label: (index: number) => string, kind: 'pon' | 'optical' | 'ethernet', direction: 'in' | 'out') {
   return Array.from({ length: count }, (_, index) => ({ label: label(index), kind, direction }));
+}
+
+function CablePalette({ item, onSaved }: { item: CableTemplate; onSaved: () => Promise<void> }) {
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const colors = (key: string) => String(form.get(key) ?? '').split(/[\s,]+/).filter(Boolean);
+    setBusy(true);
+    setMessage('');
+    try {
+      await requestInventory(`/cable-templates/${item.id}/colors`, {
+        method: 'PATCH', body: JSON.stringify({ fiber_colors: colors('fiber'), tube_colors: colors('tube') }),
+      });
+      await onSaved();
+      setMessage('Cores atualizadas.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Falha ao salvar as cores.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <details>
+    <summary>Editar cores do fabricante</summary>
+    <form className="inv-form" onSubmit={save}>
+      <label>Cores das fibras<textarea name="fiber" rows={2} defaultValue={item.fiber_colors?.join(' ')} /></label>
+      <label>Cores dos tubos<textarea name="tube" rows={2} defaultValue={item.tube_colors?.join(' ')} /></label>
+      <small>Use códigos hexadecimais na ordem do fabricante.</small>
+      <button className="inv-secondary" disabled={busy}>Salvar cores</button>
+      {message && <p role="status">{message}</p>}
+    </form>
+  </details>;
 }
 
 export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: () => Promise<void> }) {
@@ -68,6 +101,9 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         await requestInventory('/cable-templates', { method: 'POST', body: JSON.stringify({
           ...model, construction: fields.get('construction'), strand_count: Number(fields.get('strands')),
           fibers_per_tube: text('fibersPerTube') ? Number(fields.get('fibersPerTube')) : null,
+          tube_count: text('tubes') ? Number(fields.get('tubes')) : null,
+          fiber_colors: text('fiberColors').split(/[\s,]+/).filter(Boolean),
+          tube_colors: text('tubeColors').split(/[\s,]+/).filter(Boolean),
         }) });
       }
       await onSaved();
@@ -127,7 +163,11 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
           {Object.entries(constructionNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         <div className="inv-grid"><label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} defaultValue={12} required /></label>
+          <label>Quantidade de tubos<input name="tubes" type="number" min={1} max={864} /></label>
           <label>Fibras por tubo<input name="fibersPerTube" type="number" min={1} max={24} placeholder="Opcional" /></label></div>
+        <label>Cores das fibras no catálogo<textarea name="fiberColors" rows={2} placeholder="#1D5BFF #FFC83A" /></label>
+        <label>Cores dos tubos no catálogo<textarea name="tubeColors" rows={2} placeholder="#3469A8 #CC4624" /></label>
+        <small className="inv-muted">Use cores hexadecimais na ordem do fabricante, separadas por espaço ou vírgula.</small>
       </>}
       <button className="inv-primary" type="submit" disabled={saving}>Salvar modelo</button>
     </form>}
@@ -151,6 +191,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         {[item.dimensions_mm.width, item.dimensions_mm.height, item.dimensions_mm.depth].map(value => value ?? '—').join(' × ')} mm
       </p>}
       {(item.vendor || item.model) && <small>{[item.vendor, item.model].filter(Boolean).join(' · ')}</small>}
+      <CablePalette item={item} onSaved={onSaved} />
     </article>)}
   </section>;
 }

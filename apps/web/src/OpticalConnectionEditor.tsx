@@ -1,10 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, Cable, GitBranch } from 'lucide-react';
 import { portLabel, type Fiber, type Inventory, type LinkKind, type Port } from './inventory';
-
-// Illustrative palette; the number remains the authoritative fiber identifier.
-const palette = ['#4a91ff', '#ff9b47', '#50bf77', '#9c7458', '#a5abb6', '#f3f4f6', '#f85e65', '#17191f', '#f4d64e', '#a87bfa', '#f797c7', '#49d5d7'];
-export const fiberColor = (strand: number) => palette[(strand - 1) % palette.length];
+import { cableFiberLayout } from './cableLayout';
 
 function PortPicker({ label, data, ports, selected, onSelect }: { label: string; data: Inventory; ports: Port[]; selected: number | null; onSelect: (id: number | null) => void }) {
   const [asset, setAsset] = useState('');
@@ -47,27 +44,27 @@ export function OpticalConnectionEditor({ data, kind, upstreamPorts, downstreamP
   });
   const cableRecord = data.cables.find(item => item.id === Number(cable));
   const template = data.cable_templates.find(item => item.id === cableRecord?.template_id);
-  const groups = new Map<number, Fiber[]>();
-  for (const item of data.fibers.filter(item => item.cable_id === Number(cable))) {
-    const tube = template?.fibers_per_tube ? Math.floor((item.strand - 1) / template.fibers_per_tube) + 1 : 0;
-    groups.set(tube, [...(groups.get(tube) ?? []), item]);
-  }
+  const groups = cableFiberLayout(cableRecord, template, data.fibers.filter(item => item.cable_id === Number(cable)));
+  const selectedColor = [...groups.values()].flatMap(group => group.fibers).find(item => item.id === fiber)?.color;
+  const terminals = [cableRecord?.origin_asset_id, cableRecord?.destination_asset_id].filter(id => id != null);
+  const matchingDestinations = destinations.filter(port => kind !== 'fiber' ||
+    terminals.every(id => id === port.asset_id || id === sourcePort?.asset_id));
   return <div className="optical-editor">
     <PortPicker label="Origem" data={data} ports={origins} selected={up} onSelect={id => { setUp(id); setDown(null); ready(id, null, fiber); }} />
     <ArrowDown className="optical-arrow" size={18} aria-hidden="true" />
     {kind === 'fiber' && <fieldset className="optical-picker"><legend><Cable size={14} /> Cabo e fibra</legend>
-      <label>Cabo<select value={cable} onChange={event => { setCable(event.target.value); setFiber(null); ready(up, down, null); }}>
+      <label>Cabo<select value={cable} onChange={event => { setCable(event.target.value); setFiber(null); setDown(null); ready(up, null, null); }}>
         <option value="">Selecione o cabo</option>{data.cables.map(item => <option key={item.id} value={item.id}>{item.code}</option>)}
       </select></label>
-      {[...groups].map(([tube, fibers]) => <section key={tube}><h4>{tube ? `Tubo ${tube}` : 'Fibras'}</h4>
+      {[...groups].map(([tube, group]) => <section key={tube}><h4>{group.color && <span className="fiber-dot" style={{ backgroundColor: group.color }} />}{tube ? `Tubo ${tube}` : 'Fibras'}</h4>
         <div className="optical-tiles" role="group" aria-label={tube ? `Fibras do tubo ${tube}` : 'Fibras do cabo'}>
-          {fibers.map(item => <button key={item.id} type="button" disabled={!available.has(item.id)} aria-pressed={fiber === item.id}
-            onClick={() => { setFiber(item.id); ready(up, down, item.id); }}><span className="fiber-dot" style={{ backgroundColor: fiberColor(item.strand) }} />Fibra {item.strand} <small>{available.has(item.id) ? 'Livre' : 'Em uso'}</small></button>)}
+          {group.fibers.map(item => <button key={item.id} type="button" disabled={!available.has(item.id)} aria-pressed={fiber === item.id}
+            onClick={() => { setFiber(item.id); ready(up, down, item.id); }}><span className="fiber-dot" style={{ backgroundColor: item.color }} />Fibra {item.strand} <small>{available.has(item.id) ? 'Livre' : 'Em uso'}</small></button>)}
         </div></section>)}
-      <p className="inv-muted">Cores ilustrativas; confirme a identificação física do cabo.</p>
+      <p className="inv-muted">{template?.fiber_colors?.length ? 'Cores da ficha do fabricante.' : 'Cores ilustrativas. Confirme a identificação física do cabo.'}</p>
     </fieldset>}
-    <PortPicker key={up ?? 'none'} label="Destino" data={data} ports={destinations} selected={down} onSelect={id => { setDown(id); ready(up, id, fiber); }} />
-    <div className="optical-preview" aria-label="Prévia da conexão"><GitBranch size={15} /> <strong>Prévia da conexão</strong><span>{name(up)}</span><span className="optical-path" style={{ borderColor: selectedFiber ? fiberColor(selectedFiber.strand) : undefined }}>{selectedFiber ? `${cableRecord?.code} · Fibra ${selectedFiber.strand}` : kind === 'split' ? 'Divisão interna' : kind === 'patch' ? 'Emenda / jumper' : 'Selecione uma fibra'}</span><span>{name(down)}</span></div>
+    <PortPicker key={up ?? 'none'} label="Destino" data={data} ports={matchingDestinations} selected={down} onSelect={id => { setDown(id); ready(up, id, fiber); }} />
+    <div className="optical-preview" aria-label="Prévia da conexão"><GitBranch size={15} /> <strong>Prévia da conexão</strong><span>{name(up)}</span><span className="optical-path" style={{ borderColor: selectedColor }}>{selectedFiber ? `${cableRecord?.code} · Fibra ${selectedFiber.strand}` : kind === 'split' ? 'Divisão interna' : kind === 'patch' ? 'Emenda / jumper' : 'Selecione uma fibra'}</span><span>{name(down)}</span></div>
     <input type="hidden" name="upstream" value={up ?? ''} /><input type="hidden" name="downstream" value={down ?? ''} /><input type="hidden" name="fiber" value={fiber ?? ''} />
   </div>;
 }

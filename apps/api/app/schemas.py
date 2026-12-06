@@ -203,9 +203,21 @@ class EquipmentTemplateCreate(CatalogMetadata):
         return self
 
 
-class CableTemplateCreate(CatalogMetadata):
+Construction = Literal["asu", "as", "duct", "drop", "other"]
+Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+TubeCount = Annotated[int, Field(ge=1, le=864)]
+MeasuredLength = Annotated[float, Field(ge=0.01, le=1_000_000, allow_inf_nan=False)]
+
+
+class CableColors(InventoryModel):
+    fiber_colors: Annotated[list[Color], Field(max_length=864)] = Field(default_factory=list)
+    tube_colors: Annotated[list[Color], Field(max_length=864)] = Field(default_factory=list)
+
+
+class CableTemplateCreate(CatalogMetadata, CableColors):
+    tube_count: TubeCount | None = None
     name: Name
-    construction: Literal["asu", "as", "duct", "drop", "other"]
+    construction: Construction
     vendor: Name | None = None
     model: Name | None = None
     strand_count: Strands
@@ -213,6 +225,11 @@ class CableTemplateCreate(CatalogMetadata):
 
     @model_validator(mode="after")
     def validate_tubes(self):
+        if self.tube_count is not None:
+            per_tube, remainder = divmod(self.strand_count, self.tube_count)
+            if remainder or not 1 <= per_tube <= 24 or self.fibers_per_tube not in (None, per_tube):
+                raise ValueError("Informe tubos uniformes, com até 24 fibras em cada tubo.")
+            self.fibers_per_tube = per_tube
         if (
             self.fibers_per_tube is not None
             and self.strand_count % self.fibers_per_tube
@@ -223,7 +240,17 @@ class CableTemplateCreate(CatalogMetadata):
         return self
 
 
-class CableCreate(InventoryModel):
+class CableDetails(InventoryModel):
+    vendor: Name | None = None
+    model: Name | None = None
+    construction: Construction | None = None
+    tube_count: TubeCount | None = None
+    measured_m: MeasuredLength | None = None
+    origin_asset_id: Key | None = None
+    destination_asset_id: Key | None = None
+
+
+class CableCreate(CableDetails):
     project_id: Key | None = None
     code: Code
     name: Name
@@ -272,7 +299,7 @@ class LinkCreate(InventoryModel):
         return self
 
 
-class RecordEdit(InventoryModel):
+class RecordEdit(CableDetails):
     city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
     notes: Notes | None = None
     point: Point | None = None

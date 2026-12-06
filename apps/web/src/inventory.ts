@@ -141,6 +141,13 @@ export interface CableRecord extends Omit<LocationRecord, 'geometry'> {
   template_id: number | null;
   reserve_m: number;
   route_m: number;
+  measured_m?: number | null;
+  vendor?: string | null;
+  model?: string | null;
+  construction?: CableTemplate['construction'] | null;
+  tube_count?: number | null;
+  origin_asset_id?: number | null;
+  destination_asset_id?: number | null;
 }
 
 export interface CatalogMetadata {
@@ -174,10 +181,12 @@ export interface CableTemplate extends CatalogMetadata {
   model: string | null;
   strand_count: number;
   fibers_per_tube: number | null;
+  fiber_colors?: string[];
+  tube_colors?: string[];
 }
 
 export const constructionNames: Record<CableTemplate['construction'], string> = {
-  asu: 'ASU', as: 'Autossustentado', duct: 'Duto', drop: 'Drop', other: 'Outro',
+  asu: 'ASU', as: 'Autossustentado', duct: 'Subterrâneo (duto)', drop: 'Drop', other: 'Outro',
 };
 
 export interface Fiber { id: number; cable_id: number; strand: number }

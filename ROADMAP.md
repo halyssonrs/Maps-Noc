@@ -140,3 +140,9 @@ Passaram 40 testes de backend, seis testes Chromium de inventário e editor e no
 A migração 014 amplia o catálogo existente com códigos únicos, imagem, dimensões, pesquisa e seleção em todos os POPs. As portas e fibras são geradas por unidade. A identificação, o serial, o IP de gerenciamento e as conexões permanecem no inventário físico. [Guia da biblioteca](README.md#biblioteca-central-de-modelos)
 
 Passaram 41 testes de backend, dois testes Chromium de inventário, a regressão SQL, o build e a validação do Compose. A migração foi exercitada sobre o inventário anterior com PostgreSQL/PostGIS em PGlite e dados fictícios. A aplicação na VM Linux permanece pendente.
+
+## Módulo 3 · Cabos ópticos
+
+A migração 015 amplia o lançamento pelo mapa com origem e destino, metragem medida, dados de fabricação, tubos e paleta de catálogo. As terminações são conciliadas com as portas das fibras no editor de fusões. A ficha distingue traçado, metragem medida e reserva. [Guia de cabos](README.md#módulo-3--cabos-ópticos)
+
+Passaram 43 testes de backend, três testes no Chromium, a regressão SQL, o build e a validação do Compose. Os testes usaram PostgreSQL/PostGIS via PGlite e dados fictícios. A aplicação da migração na VM Linux permanece pendente.

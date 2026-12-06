@@ -302,3 +302,13 @@ O catálogo inclui DIOs, CTOs, splitters, caixas de emenda, transceptores, OLTs,
 Ao cadastrar um equipamento no mapa ou montar um POP, pesquise e selecione o mesmo modelo global. O sistema cria portas próprias para a unidade. Cada instalação tem código, serial, IP de gerenciamento quando aplicável e conexões próprias. A ficha técnica apresenta o IP cadastrado. O cadastro por modelo também continua disponível no lançamento de cabos, com criação das fibras físicas.
 
 A migração 014 atribui códigos aos modelos anteriores e preserva suas referências. A biblioteca impede novos códigos repetidos e duplicidades por fabricante e modelo dentro da família de catálogo. Eventuais registros históricos equivalentes permanecem com seus próprios IDs.
+
+## Módulo 3 · Cabos ópticos
+
+Na barra lateral **Editor GIS**, escolha **Cabo**, marque os vértices diretamente no mapa e aplique o traçado. Na ficha, selecione um modelo do catálogo ou informe fabricante, modelo, tipo, quantidade de fibras e quantidade de tubos. Os tipos incluem ASU, AS, subterrâneo (duto) e drop. A configuração atual aceita tubos uniformes com até 24 fibras por tubo.
+
+No catálogo de cabos, use **Editar cores do fabricante** para informar as sequências de fibras e tubos em hexadecimal. A ficha técnica e o editor de fusões usam essas mesmas cores. Uma sequência de fibras do tamanho do cabo é usada de ponta a ponta. Uma sequência menor se repete por tubo. A paleta padrão é ilustrativa.
+
+Informe a metragem medida sem reserva quando disponível. A ficha separa a distância do traçado, a metragem medida e a reserva técnica. O total e o simulador óptico usam a metragem medida, quando informada, somada à reserva. Na ausência de medição, usam a distância do traçado.
+
+Escolha **Origem do cabo** e **Destino do cabo** para terminar o cabo em DIO, caixa de emenda, CTO, ODF, OLT ou ONU. Em **Inventário → Conexões**, selecione a fibra e as portas correspondentes. As terminações descrevem os equipamentos e o editor grava as ligações de portas por fibra. A API rejeita ligações incompatíveis e alterações de terminação que conflitem com fibras já conectadas.

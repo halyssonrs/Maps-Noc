@@ -182,3 +182,9 @@ O modo de edição no mapa abre o formulário existente para o registro selecion
 A migração 014 amplia `equipment_template` e `cable_template` com código, dimensões e imagem opcional. A validação de identidade serializa gravações de catálogo e compara código global e fabricante/modelo por família, sem distinção de maiúsculas e minúsculas. O backfill preserva os IDs e as referências históricas. Imagens são servidas em uma rota autenticada e o inventário recebe apenas o indicador de presença da imagem.
 
 O modelo define as portas, slots e capacidades. Ao instalar a unidade, a API continua materializando as portas ou fibras com identificadores próprios na mesma transação. Fabricante e modelo podem ser copiados para o ativo. Serial, endereço IPv4 ou IPv6 e vínculos ópticos permanecem no cadastro físico. Unidades passivas podem deixar o IP vazio.
+
+## Detalhes físicos e terminações de cabos
+
+A migração 015 acrescenta metadados à tabela de cabos e paletas ao catálogo existente. As terminações são chaves estrangeiras opcionais. A edição de terminações e a criação de ligações por fibra usam o mesmo bloqueio de topologia para validar a concordância com as portas. Cabos históricos podem continuar com terminações em aberto. As fibras conservam seus IDs e suas conexões.
+
+A metragem medida fica separada da geometria e da reserva. O cálculo de distância do PostGIS usa a mesma base esférica na ficha e no simulador. Cabos de catálogo herdam fabricação e tubos do modelo. Cabos manuais guardam esses campos no registro. A ficha e o editor de fusões compartilham a atribuição de cores validada pelo catálogo.

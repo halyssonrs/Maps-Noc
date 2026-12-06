@@ -75,7 +75,7 @@ def import_scenario(customer_id: Key, service_id: Key, db: Database):
     result = complete_trace(db, customer_id, service_id)
     steps = result["steps"]
     cables = db.execute(
-        """SELECT code, ST_Length(geom::geography) + reserve_m AS meters FROM noc.cable WHERE code = ANY(%s)""",
+        """SELECT code, COALESCE(measured_m, ST_Length(geom::geography, false)) + reserve_m AS meters FROM noc.cable WHERE code = ANY(%s)""",
         (list({step["cable_code"] for step in steps if step["cable_code"]}),),
     ).fetchall()
     lengths = {cable["code"]: float(cable["meters"]) for cable in cables}

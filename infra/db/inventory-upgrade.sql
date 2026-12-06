@@ -97,6 +97,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 14) AS shared_ca
     \ir /opt/soul/migrations/014_shared_catalog.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 15) AS cable_details_upgraded \gset
+\if :cable_details_upgraded
+\else
+    \ir /opt/soul/migrations/015_cable_details.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -110,6 +116,7 @@ GRANT SELECT, INSERT, UPDATE ON noc.site, noc.asset, noc.port, noc.cable,
     noc.customer, noc.access_service TO soul_api;
 GRANT SELECT, INSERT ON noc.fiber TO soul_api;
 GRANT SELECT, INSERT ON noc.equipment_template, noc.cable_template TO soul_api;
+GRANT UPDATE (fiber_colors, tube_colors) ON noc.cable_template TO soul_api;
 GRANT SELECT, INSERT, DELETE ON noc.cable_pole TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.optical_edge TO soul_api;
 GRANT SELECT ON noc.integration_source TO soul_api;

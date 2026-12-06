@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import type { Coordinate } from './data';
 import { formatDistance, routeLength } from './geography';
 import {
-  inventoryTable, inventoryTitles, matchesModel, portLabel, requestInventory, type Asset, type CableRecord,
+  constructionNames, inventoryTable, inventoryTitles, matchesModel, portLabel, requestInventory, type Asset, type CableRecord,
   type Inventory, type InventoryKind, type LocationRecord, type Port,
 } from './inventory';
 
@@ -43,6 +43,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const initialPoint = geometry?.type === 'Point' ? geometry.coordinates : mapGeometry?.point;
   const isPort = kind === 'pon' || kind === 'optical';
   const isCable = kind === 'cable';
+  const cable = record && 'route_m' in record ? record : undefined;
   const isAsset = inventoryTable(kind) === 'assets';
   const [longitude, setLongitude] = useState(initialPoint?.[0].toString() ?? '');
   const [latitude, setLatitude] = useState(initialPoint?.[1].toString() ?? '');
@@ -51,13 +52,15 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const [ontPort, setOntPort] = useState('');
   const [modelQuery, setModelQuery] = useState('');
   const [templateId, setTemplateId] = useState('');
+  const [measured, setMeasured] = useState(cable?.measured_m?.toString() ?? '');
   const [reserve, setReserve] = useState(record && 'reserve_m' in record ? String(record.reserve_m) : '0');
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState('');
   const table = inventoryTable(kind);
   const equipmentTemplates = isAsset ? data.equipment_templates.filter((template) => template.kind === kind) : [];
   const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
-  const cableTemplate = isCable ? data.cable_templates.find((template) => template.id === Number(templateId)) : undefined;
+  const cableTemplate = isCable ? data.cable_templates.find(template => template.id === (cable?.template_id ?? Number(templateId))) : undefined;
+  const terminals = data.assets.filter(asset => ['dio', 'splice', 'cto', 'odf', 'olt', 'ont'].includes(asset.kind));
   const showSpecs = isAsset && kind !== 'pole';
   const requiresSupport = isAsset && (kind === 'cto' || kind === 'splice');
   let drawnLength: number | null = null;
@@ -76,7 +79,15 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
     const payload: Record<string, unknown> = { notes: get('notes') };
     try {
       if (kind === 'pop') payload.city = get('city') || null;
-      if (isCable) Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve) });
+      if (isCable) {
+        Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve),
+          measured_m: get('measured') ? Number(get('measured')) : null,
+          origin_asset_id: id('origin'), destination_asset_id: id('destination') });
+        if (!cableTemplate) Object.assign(payload, {
+          vendor: get('cableVendor') || null, model: get('cableModel') || null,
+          construction: get('construction') || null, tube_count: id('tubes'),
+        });
+      }
       else if (!isPort) {
         const point = [Number(longitude.replace(',', '.')), Number(latitude.replace(',', '.'))];
         if (!longitude.trim() || !latitude.trim() || !point.every(Number.isFinite) ||
@@ -139,6 +150,26 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           <option value="">Sem projeto</option>
           {data.projects?.filter(project => !project.archived).map(project => <option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}
         </select></label>}
+      {isCable && <>
+        {!cableTemplate && <div className="inv-grid">
+          <label>Fabricante do cabo<input name="cableVendor" maxLength={180} defaultValue={cable?.vendor ?? ''} /></label>
+          <label>Modelo do cabo<input name="cableModel" maxLength={180} defaultValue={cable?.model ?? ''} /></label>
+          <label>Tipo de cabo<select name="construction" defaultValue={cable?.construction ?? ''}>
+            <option value="">Não informado</option>{Object.entries(constructionNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select></label>
+          <label>Quantidade de tubos<input name="tubes" type="number" min={1} max={864} defaultValue={cable?.tube_count ?? ''} /></label>
+        </div>}
+        <div className="inv-grid">
+          <label>Origem do cabo<select name="origin" defaultValue={cable?.origin_asset_id ?? ''}>
+            <option value="">Sem terminação</option>{terminals.map(asset => <option key={asset.id} value={asset.id}>{asset.code}</option>)}
+          </select></label>
+          <label>Destino do cabo<select name="destination" defaultValue={cable?.destination_asset_id ?? ''}>
+            <option value="">Sem terminação</option>{terminals.map(asset => <option key={asset.id} value={asset.id}>{asset.code}</option>)}
+          </select></label>
+        </div>
+        <label>Metragem medida sem reserva (m)<input name="measured" type="number" min="0.01" max={1000000}
+          step="0.01" value={measured} onChange={event => setMeasured(event.target.value)} /></label>
+      </>}
       {isPort && !record && (
         <div className="inv-grid">
           <label>Equipamento<select name="asset" required defaultValue="">
@@ -178,7 +209,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
             <label>Reserva técnica (m)<input type="number" min={0} max={1_000_000} step="0.01" required value={reserve}
             autoFocus={Boolean(mapGeometry?.focusReserve)} onChange={(event) => setReserve(event.target.value)} /></label>
             {drawnLength !== null && <div className="cable-length"><span>Traçado {formatDistance(drawnLength)}</span>
-              <strong>Total {formatDistance(drawnLength + Number(reserve || 0))}</strong></div>}
+              <strong>Total {formatDistance((measured ? Number(measured) : drawnLength) + Number(reserve || 0))}</strong></div>}
           </div>
         </>
       ) : (

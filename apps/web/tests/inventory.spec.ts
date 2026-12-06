@@ -96,6 +96,7 @@ test('cria um equipamento por modelo e lança um cabo pelo mapa', async ({ page 
   await canvas.click({ position: { x: bounds.width * .5, y: bounds.height * .57 } });
   await expect(page.getByRole('region', { name: 'Traçado do cabo' }).getByLabel('Comprimento do cabo')).not.toHaveText('0 m');
   await page.getByRole('button', { name: 'Aplicar traçado' }).click();
+  await panel.getByRole('spinbutton', { name: 'Metragem medida sem reserva (m)' }).fill('150');
   await panel.getByRole('spinbutton', { name: 'Reserva técnica (m)' }).fill('25');
   await panel.getByRole('button', { name: 'Salvar cadastro' }).click();
   const cableItem = panel.getByRole('article').filter({ hasText: cable });
@@ -103,5 +104,7 @@ test('cria um equipamento por modelo e lança um cabo pelo mapa', async ({ page 
   await expect(cableItem.getByText('Tubo 2', { exact: true })).toBeVisible();
   await expect(cableItem.getByText('Fibra 12', { exact: true })).toBeVisible();
   await expect(cableItem.getByText(/reserva 25 m/)).toBeVisible();
+  await expect(cableItem.getByText('Metragem medida 150 m')).toBeVisible();
+  await expect(cableItem.getByText('Total 175 m')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('cadastro-tecnico.png') });
 });
