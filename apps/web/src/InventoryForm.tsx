@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import type { Coordinate } from './data';
 import { formatDistance, routeLength } from './geography';
 import {
-  inventoryTable, inventoryTitles, portLabel, requestInventory, type Asset, type CableRecord,
+  inventoryTable, inventoryTitles, matchesModel, portLabel, requestInventory, type Asset, type CableRecord,
   type Inventory, type InventoryKind, type LocationRecord, type Port,
 } from './inventory';
 
@@ -49,6 +49,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const [line, setLine] = useState(geometry?.type === 'LineString' ? coordinates(geometry.coordinates) : coordinates(mapGeometry?.line ?? []));
   const [poles, setPoles] = useState<number[]>([]);
   const [ontPort, setOntPort] = useState('');
+  const [modelQuery, setModelQuery] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [reserve, setReserve] = useState(record && 'reserve_m' in record ? String(record.reserve_m) : '0');
   const [pending, setPending] = useState(false);
@@ -87,7 +88,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       if (kind === 'cto' && !equipmentTemplate) payload.cto_capacity = Number(get('capacity'));
       if (showSpecs) Object.assign(payload, {
         vendor: get('vendor') || equipmentTemplate?.vendor || null,
-        model: get('model') || equipmentTemplate?.model || null, serial_number: get('serial') || null,
+        model: get('model') || equipmentTemplate?.model || null, serial_number: get('serial') || null, ip_address: get('ipAddress') || null,
       });
       if (!record) {
         if (isAsset || isCable || kind === 'customer') payload.project_id = id('project');
@@ -148,11 +149,14 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           {kind === 'optical' && <label>Direção<select name="direction"><option value="in">Entrada</option><option value="out">Saída</option></select></label>}
         </div>
       )}
+      {!record && (equipmentTemplates.length > 0 || isCable) && <label>Buscar modelo
+        <input value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder="Código, fabricante ou modelo" />
+      </label>}
       {!record && (equipmentTemplates.length > 0 || isCable) && <label>Modelo do catálogo
         <select value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
           <option value="">Cadastro manual</option>
-          {equipmentTemplates.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          {isCable && data.cable_templates.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          {equipmentTemplates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
+          {isCable && data.cable_templates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
         </select>
       </label>}
       {equipmentTemplate && <p className="inv-muted">{equipmentTemplate.ports.length} {equipmentTemplate.ports.length === 1 ? 'porta será criada' : 'portas serão criadas'} junto com o equipamento.</p>}
@@ -206,6 +210,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           <label>Fabricante<input name="vendor" maxLength={180} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : '')} /></label>
           <label>Modelo<input name="model" maxLength={180} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : '')} /></label>
         </div>
+        <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={record && 'ip_address' in record ? record.ip_address ?? '' : ''} /></label>
         <label>Número de série<input name="serial" maxLength={80} defaultValue={record && 'serial_number' in record ? record.serial_number ?? '' : ''} /></label>
       </>}
       {kind === 'cto' && <label>Capacidade de saídas

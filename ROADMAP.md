@@ -134,3 +134,9 @@ A migração 012 adiciona o gatilho de validação de suporte aéreo e é aplica
 - Módulo 5 entregue com ferramentas laterais, cadastro por clique, encaixe em postes, edição de localização, fichas, filtros de POP/OLT/PON pelo inventário e seletor de bases existente.
 
 Passaram 40 testes de backend, seis testes Chromium de inventário e editor e nove regressões Chromium de mapa com fontes locais ou simuladas. Também passaram a regressão SQL, o build e a validação do Compose. A rodada usou dados fictícios com PostgreSQL/PostGIS via PGlite. A validação com provedores cartográficos ao vivo e a implantação da migração 013 na VM permanecem pendentes.
+
+## Biblioteca central de equipamentos e cabos
+
+A migração 014 amplia o catálogo existente com códigos únicos, imagem, dimensões, pesquisa e seleção em todos os POPs. As portas e fibras são geradas por unidade. A identificação, o serial, o IP de gerenciamento e as conexões permanecem no inventário físico. [Guia da biblioteca](README.md#biblioteca-central-de-modelos)
+
+Passaram 41 testes de backend, dois testes Chromium de inventário, a regressão SQL, o build e a validação do Compose. A migração foi exercitada sobre o inventário anterior com PostgreSQL/PostGIS em PGlite e dados fictícios. A aplicação na VM Linux permanece pendente.

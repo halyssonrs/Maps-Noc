@@ -164,7 +164,7 @@ bash scripts/production.sh up -d --build --wait
 bash scripts/test-production.sh https://noc.example.test
 ```
 
-`inventory-migrate` registra versões em `noc.schema_migration`, usa bloqueio transacional e aplica somente versões ausentes. A instalação atual executa 001 no bootstrap e 002 a 013 no serviço de migração. Se a migração falhar, verifique os logs antes de repetir. Se a atualização mudar o esquema e a versão anterior não puder operá-lo, restaure o backup anterior em um banco separado e volte o código ao commit correspondente. Não remova volumes como parte da atualização.
+`inventory-migrate` registra versões em `noc.schema_migration`, usa bloqueio transacional e aplica somente versões ausentes. A instalação atual executa 001 no bootstrap e 002 a 014 no serviço de migração. Se a migração falhar, verifique os logs antes de repetir. Se a atualização mudar o esquema e a versão anterior não puder operá-lo, restaure o backup anterior em um banco separado e volte o código ao commit correspondente. Não remova volumes como parte da atualização.
 
 ## 9. Restaurar e recuperar
 

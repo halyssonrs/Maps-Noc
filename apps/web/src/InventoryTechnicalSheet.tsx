@@ -35,6 +35,7 @@ export function EquipmentSheet({ data, record, onOpenPort }: {
     {open && <>
       {template && <p>{template.name}</p>}
       {(record.vendor || record.model) && <p>{[record.vendor, record.model].filter(Boolean).join(' · ')}</p>}
+      {record.ip_address && <p>IP de gerenciamento {record.ip_address}</p>}
       {record.serial_number && <p>Nº de série {record.serial_number}</p>}
       <ul className="technical-rows" aria-label="Portas do equipamento">
         {ports.map((port) => <li key={port.id}><span>{port.label} <small>{port.kind === 'pon' ? 'PON' : port.direction === 'in' ? 'Entrada' : port.direction === 'out' ? 'Saída' : 'Óptica'}</small></span>

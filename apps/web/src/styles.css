@@ -790,3 +790,4 @@ h3.inv-section-title { justify-content: flex-start; }
   .pop-link-kind { grid-column: 2 / 4; }
   .pop-link-row > .plain-button { grid-column: 4; grid-row: 1; }
 }
+.catalog-photo { max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 6px; }

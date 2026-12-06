@@ -24,7 +24,7 @@ def database(request: Request):
                 )
             yield connection
     except (psycopg.errors.UniqueViolation, psycopg.errors.ExclusionViolation) as error:
-        raise HTTPException(409, "O código, porta, login ou fibra já está em uso.") from error
+        raise HTTPException(409, "O código, modelo, porta, login ou fibra já está em uso.") from error
     except psycopg.errors.ForeignKeyViolation as error:
         raise HTTPException(409, "Um dos registros vinculados não existe mais.") from error
     except psycopg.errors.CheckViolation as error:

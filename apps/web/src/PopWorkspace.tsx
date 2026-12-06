@@ -1,3 +1,4 @@
+import { matchesModel } from './inventory';
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft, Box, Cable, Cpu, GitFork, HardDrive, Network, Plus, RefreshCw, Save, Server,
@@ -35,6 +36,7 @@ interface EquipmentForm {
   vendor: string;
   model: string;
   serial: string;
+  ipAddress: string;
   capacity: string;
   slotCount: string;
   ctoCapacity: string;
@@ -45,7 +47,7 @@ interface EquipmentForm {
 }
 
 const emptyEquipment: EquipmentForm = {
-  code: '', name: '', kind: 'olt', vendor: '', model: '', serial: '',
+  code: '', name: '', kind: 'olt', vendor: '', model: '', serial: '', ipAddress: '',
   capacity: '32', slotCount: '', ctoCapacity: '8', mountId: '', slot: '', templateId: '', notes: '',
 };
 
@@ -100,6 +102,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [portOpen, setPortOpen] = useState(false);
   const [traceStart, setTraceStart] = useState('');
+  const [modelQuery, setModelQuery] = useState('');
   const [equipment, setEquipment] = useState<EquipmentForm>(emptyEquipment);
   const [portForm, setPortForm] = useState({ asset_id: '', label: '', kind: 'optical' as Port['kind'], direction: 'out' as 'in' | 'out', notes: '' });
   const [linkForm, setLinkForm] = useState<LinkForm>({ upstream_port_id: '', downstream_port_id: '', kind: 'fiber', fiber_id: '', notes: '' });
@@ -246,7 +249,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
       const payload: Record<string, unknown> = {
         code: values('code'), name: values('name'), kind: equipment.kind,
         site_id: pop!.id, vendor: values('vendor') || null, model: values('model') || null,
-        serial_number: values('serial') || null, notes: values('notes'),
+        serial_number: values('serial') || null, ip_address: values('ipAddress') || null, notes: values('notes'),
         point: pop!.geometry.coordinates,
         mount_id: mountId, slot,
       };
@@ -591,12 +594,15 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
             <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
               {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
             </select></label>
+            <label>Buscar modelo<input value={modelQuery} onChange={event => setModelQuery(event.target.value)}
+              placeholder="Código, fabricante ou modelo" /></label>
             <label>Modelo do catálogo<select value={equipment.templateId} onChange={(event) => chooseTemplate(event.target.value)}>
               <option value="">Cadastro manual</option>
-              {data.equipment_templates.filter((template) => template.kind === equipment.kind).map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+              {data.equipment_templates.filter((template) => template.kind === equipment.kind && (String(template.id) === equipment.templateId || matchesModel(template, modelQuery))).map((template) => <option key={template.id} value={template.id}>{template.code ? `${template.code} · ` : ''}{template.name}</option>)}
             </select></label>
             <label>Fabricante<input name="vendor" maxLength={180} value={equipment.vendor} onChange={(event) => setEquipment({ ...equipment, vendor: event.target.value })} /></label>
             <label>Modelo<input name="model" maxLength={180} value={equipment.model} onChange={(event) => setEquipment({ ...equipment, model: event.target.value })} /></label>
+            <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={equipment.ipAddress} /></label>
             <label>Número de série<input name="serial" maxLength={80} defaultValue={equipment.serial} /></label>
             {equipment.kind === 'rack' ? <>
               <label>Nº de posições (U)<input name="slotCount" type="number" min={1} max={60} required value={equipment.slotCount} onChange={(event) => setEquipment({ ...equipment, slotCount: event.target.value, capacity: event.target.value })} /></label>

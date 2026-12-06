@@ -292,3 +292,13 @@ Em **Inventário → Conexões**, selecione origem, cabo e fibra, e destino. Con
 Na barra lateral, **Editor GIS** inicia cadastros por clique, oferece encaixe de CTOs e caixas aéreas em postes próximos e permite **Editar localização**. Selecione o elemento no mapa e, na ficha, digite as coordenadas ou selecione a posição no mapa. Salve para persistir a mudança. A ficha de cabo também permite editar o traçado. As fichas técnicas estão no inventário e nas portas do POP.
 
 **Filtros do mapa** recortam pelo POP, pela OLT e pela PON a partir dos vínculos e caminhos cadastrados no inventário. Com um recorte ativo, a busca local consulta apenas os elementos visíveis no recorte. Use **Bases** para alternar os estilos do OpenFreeMap quando habilitados e a base local. A troca preserva as camadas da rede e suas atribuições. A configuração de produção com cartografia local preserva o modo sem chamadas a serviços públicos.
+
+## Biblioteca central de modelos
+
+Abra **Inventário → Catálogo** para consultar ou cadastrar modelos de equipamentos e cabos. Pesquise por código, fabricante ou modelo. O código escolhido é único entre os dois catálogos. Quando o campo fica vazio, o sistema gera um código. Os modelos recebem dimensões em milímetros e podem incluir foto PNG, JPEG ou WebP de até 512 KiB.
+
+O catálogo inclui DIOs, CTOs, splitters, caixas de emenda, transceptores, OLTs, racks e outros equipamentos do inventário. Configure slots, capacidade e portas de acordo com o tipo. Para rótulos próprios, informe uma linha por porta no formato `rótulo | tipo | direção`, com tipo `pon`, `optical` ou `ethernet` e direção `in` ou `out`. Nos cabos, informe a capacidade em fibras e, quando aplicável, fibras por tubo.
+
+Ao cadastrar um equipamento no mapa ou montar um POP, pesquise e selecione o mesmo modelo global. O sistema cria portas próprias para a unidade. Cada instalação tem código, serial, IP de gerenciamento quando aplicável e conexões próprias. A ficha técnica apresenta o IP cadastrado. O cadastro por modelo também continua disponível no lançamento de cabos, com criação das fibras físicas.
+
+A migração 014 atribui códigos aos modelos anteriores e preserva suas referências. A biblioteca impede novos códigos repetidos e duplicidades por fabricante e modelo dentro da família de catálogo. Eventuais registros históricos equivalentes permanecem com seus próprios IDs.

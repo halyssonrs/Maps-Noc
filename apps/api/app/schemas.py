@@ -1,6 +1,7 @@
+import base64
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, StringConstraints, model_validator
 
 Code = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
@@ -65,6 +66,7 @@ class AssetCreate(InventoryModel):
     slot_count: Annotated[int, Field(ge=1, le=60)] | None = None
     slot: Annotated[int, Field(ge=1, le=60)] | None = None
     template_id: Key | None = None
+    ip_address: IPvAnyAddress | None = None
     serial_number: Code | None = None
     notes: Notes = ""
 
@@ -121,7 +123,46 @@ class PortCreate(PortTemplate):
     notes: Notes = ""
 
 
-class EquipmentTemplateCreate(InventoryModel):
+Millimeters = Annotated[float, Field(gt=0, le=100_000, allow_inf_nan=False)]
+
+
+class CatalogDimensions(InventoryModel):
+    width: Millimeters | None = None
+    height: Millimeters | None = None
+    depth: Millimeters | None = None
+
+
+class CatalogMetadata(InventoryModel):
+    code: Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")] | None = None
+    dimensions_mm: CatalogDimensions | None = None
+    image_data: Annotated[str, Field(min_length=1, max_length=700_000)] | None = None
+
+    @model_validator(mode="after")
+    def check_metadata(self):
+        if self.code and self.code.upper().startswith("AUTO-"):
+            raise ValueError("O prefixo AUTO- é reservado aos códigos gerados.")
+        if self.image_data:
+            decode_catalog_image(self.image_data)
+        return self
+
+
+def decode_catalog_image(data):
+    prefix, _, encoded = data.partition(",")
+    headers = {
+        "data:image/png;base64": ("image/png", b"\x89PNG\r\n\x1a\n"),
+        "data:image/jpeg;base64": ("image/jpeg", b"\xff\xd8\xff"),
+        "data:image/webp;base64": ("image/webp", b"RIFF"),
+    }
+    if prefix not in headers:
+        raise ValueError("Envie imagem PNG, JPEG ou WebP.")
+    mime, signature = headers[prefix]
+    raw = base64.b64decode(encoded, validate=True)
+    if len(raw) > 512 * 1024 or not raw.startswith(signature) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
+        raise ValueError("Envie uma imagem válida de até 512 KiB.")
+    return mime, raw
+
+
+class EquipmentTemplateCreate(CatalogMetadata):
     name: Name
     kind: AssetKind
     vendor: Name | None = None
@@ -162,7 +203,7 @@ class EquipmentTemplateCreate(InventoryModel):
         return self
 
 
-class CableTemplateCreate(InventoryModel):
+class CableTemplateCreate(CatalogMetadata):
     name: Name
     construction: Literal["asu", "as", "duct", "drop", "other"]
     vendor: Name | None = None
@@ -242,6 +283,7 @@ class RecordEdit(InventoryModel):
     slot: Annotated[int, Field(ge=1, le=60)] | None = None
     mount_id: Key | None = None
     site_id: Key | None = None
+    ip_address: IPvAnyAddress | None = None
     serial_number: Code | None = None
     vendor: Name | None = None
     model: Name | None = None

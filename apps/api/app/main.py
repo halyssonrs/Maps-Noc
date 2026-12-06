@@ -29,6 +29,7 @@ from .schemas import (
     PopCreate,
     PortCreate,
     RecordEdit,
+    decode_catalog_image,
     ServiceCreate,
 )
 from .security import enabled
@@ -65,7 +66,7 @@ Database = Annotated[Connection, Depends(database, scope="function")]
 SNAPSHOT_QUERIES = {
     "projects": "SELECT * FROM noc.gis_project ORDER BY archived, city, region, code",
     "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site ORDER BY code",
-    "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number,
+    "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number, host(ip_address) AS ip_address,
                         cto_capacity, capacity, slot_count, slot, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset ORDER BY code""",
     "ports": """SELECT id, asset_id, label, kind, direction, notes, technology, media, connector, tx_class,
                         tx_power_dbm, rx_power_dbm, min_rx_dbm, max_loss_db, zabbix_item_key,
@@ -83,8 +84,8 @@ SNAPSHOT_QUERIES = {
     "services": "SELECT id, code, customer_id, ont_port_id, active FROM noc.access_service WHERE customer_id IS NOT NULL ORDER BY code",
     "links": "SELECT id, upstream_port_id, downstream_port_id, kind, fiber_id, notes FROM noc.optical_edge ORDER BY id",
     "ctos": CTO_OCCUPANCY,
-    "equipment_templates": "SELECT id, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports FROM noc.equipment_template ORDER BY name",
-    "cable_templates": "SELECT id, name, construction, vendor, model, strand_count, fibers_per_tube FROM noc.cable_template ORDER BY name",
+    "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template ORDER BY name",
+    "cable_templates": "SELECT id, code, name, construction, vendor, model, strand_count, fibers_per_tube, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.cable_template ORDER BY name",
 }
 
 
@@ -147,8 +148,8 @@ def create_equipment_template(data: EquipmentTemplateCreate, db: Database):
     for port in data.ports:
         validate_port_type(data.kind, port)
     return db.execute(
-        """INSERT INTO noc.equipment_template (name, kind, vendor, model, cto_capacity, capacity, slot_count, ports)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        """INSERT INTO noc.equipment_template (name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, code, dimensions_mm, image_data)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, code""",
         (
             data.name,
             data.kind,
@@ -158,6 +159,9 @@ def create_equipment_template(data: EquipmentTemplateCreate, db: Database):
             data.capacity,
             data.slot_count,
             Jsonb([port.model_dump() for port in data.ports]),
+            data.code,
+            Jsonb(data.dimensions_mm.model_dump(exclude_none=True)) if data.dimensions_mm else None,
+            data.image_data,
         ),
     ).fetchone()
 
@@ -165,8 +169,8 @@ def create_equipment_template(data: EquipmentTemplateCreate, db: Database):
 @inventory.post("/cable-templates", status_code=201)
 def create_cable_template(data: CableTemplateCreate, db: Database):
     return db.execute(
-        """INSERT INTO noc.cable_template (name, construction, vendor, model, strand_count, fibers_per_tube)
-           VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
+        """INSERT INTO noc.cable_template (name, construction, vendor, model, strand_count, fibers_per_tube, code, dimensions_mm, image_data)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, code""",
         (
             data.name,
             data.construction,
@@ -174,8 +178,22 @@ def create_cable_template(data: CableTemplateCreate, db: Database):
             data.model,
             data.strand_count,
             data.fibers_per_tube,
+            data.code,
+            Jsonb(data.dimensions_mm.model_dump(exclude_none=True)) if data.dimensions_mm else None,
+            data.image_data,
         ),
     ).fetchone()
+
+
+@inventory.get("/catalog/{kind}/{record_id}/image")
+def catalog_image(kind: Literal["equipment", "cable"], record_id: Key, db: Database):
+    table = "equipment_template" if kind == "equipment" else "cable_template"
+    row = db.execute(sql.SQL("SELECT image_data FROM noc.{} WHERE id = %s").format(sql.Identifier(table)),
+                     (record_id,)).fetchone()
+    if not row or not row["image_data"]:
+        raise HTTPException(404, "Imagem do modelo não encontrada.")
+    mime, image = decode_catalog_image(row["image_data"])
+    return Response(image, media_type=mime, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @inventory.post("/sites", status_code=201)
@@ -326,8 +344,8 @@ def create_asset(data: AssetCreate, db: Database):
         raise HTTPException(422, "Informe o rack ao definir o slot.")
 
     asset = db.execute(
-        """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s) RETURNING id""",
+        """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s) RETURNING id""",
         (
             data.code,
             data.name,
@@ -345,6 +363,7 @@ def create_asset(data: AssetCreate, db: Database):
             data.template_id,
             data.serial_number,
             data.project_id,
+            data.ip_address,
         ),
     ).fetchone()
     if template and template["ports"]:
@@ -607,6 +626,11 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
             raise HTTPException(422, "A metragem de reserva é aplicável a cabos.")
         changes.append(sql.SQL("reserve_m = %s"))
         params.append(data.reserve_m)
+    if "ip_address" in data.model_fields_set:
+        if kind != "assets":
+            raise HTTPException(422, "O endereço IP é aplicável a equipamentos.")
+        changes.append(sql.SQL("ip_address = %s"))
+        params.append(data.ip_address)
     layout_fields = {"capacity", "slot_count", "slot", "mount_id", "site_id"}
     if layout_fields & data.model_fields_set:
         if kind != "assets":

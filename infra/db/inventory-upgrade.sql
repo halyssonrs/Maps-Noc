@@ -91,6 +91,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 13) AS location_
     \ir /opt/soul/migrations/013_aerial_location_compatibility.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 14) AS shared_catalog_upgraded \gset
+\if :shared_catalog_upgraded
+\else
+    \ir /opt/soul/migrations/014_shared_catalog.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

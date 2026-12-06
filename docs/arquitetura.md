@@ -176,3 +176,9 @@ O Módulo 2 estende o editor para a infraestrutura externa. A barra **Cadastro n
 O editor visual reutiliza a API de ligações e as restrições de topologia, concorrência e ocupação do PostgreSQL. A interface mostra os estados das fibras e a direção da ligação antes de gravar. A ficha de cabo usa a mesma paleta do editor. O filtro GIS percorre as arestas dirigidas do inventário até as ONUs e os serviços ativos, preserva os suportes cadastrados e funciona sem telemetria.
 
 O modo de edição no mapa abre o formulário existente para o registro selecionado. A migração 013 converge o gatilho de suporte aéreo para validar novos cadastros e mudanças de suporte ou tipo. Assim, a edição cartográfica de um cadastro legado continua disponível. A migração 012 foi ligada ao upgrade e a carga fictícia de POP passou a participar da transação da migração.
+
+## Biblioteca central de modelos
+
+A migração 014 amplia `equipment_template` e `cable_template` com código, dimensões e imagem opcional. A validação de identidade serializa gravações de catálogo e compara código global e fabricante/modelo por família, sem distinção de maiúsculas e minúsculas. O backfill preserva os IDs e as referências históricas. Imagens são servidas em uma rota autenticada e o inventário recebe apenas o indicador de presença da imagem.
+
+O modelo define as portas, slots e capacidades. Ao instalar a unidade, a API continua materializando as portas ou fibras com identificadores próprios na mesma transação. Fabricante e modelo podem ser copiados para o ativo. Serial, endereço IPv4 ou IPv6 e vínculos ópticos permanecem no cadastro físico. Unidades passivas podem deixar o IP vazio.

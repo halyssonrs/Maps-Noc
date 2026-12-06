@@ -56,15 +56,21 @@ test('cria um equipamento por modelo e lança um cabo pelo mapa', async ({ page 
   await panel.getByRole('button', { name: 'Catálogo', exact: true }).click();
   await panel.getByRole('button', { name: 'Novo modelo' }).click();
   const model = `OLT catálogo ${Date.now()}`;
+  const modelCode = `EQ-UI-${Date.now()}`;
+  await panel.getByRole('textbox', { name: 'Código do modelo' }).fill(modelCode);
   await panel.getByRole('textbox', { name: 'Nome no catálogo' }).fill(model);
+  await panel.getByRole('textbox', { name: 'Fabricante', exact: true }).fill('Fabricante fictício');
+  await panel.getByRole('textbox', { name: 'Modelo de fábrica' }).fill(model);
   await panel.getByRole('spinbutton', { name: 'Portas PON' }).fill('2');
   await panel.getByRole('button', { name: 'Salvar modelo' }).click();
   await expect(panel.getByText('Modelo cadastrado.')).toBeVisible();
+  await panel.getByRole('textbox', { name: 'Pesquisar código, fabricante ou modelo' }).fill(modelCode.toLowerCase());
+  await expect(panel.getByRole('article').filter({ hasText: modelCode })).toHaveCount(1);
 
   await panel.getByRole('button', { name: 'Cadastro', exact: true }).click();
   await panel.getByRole('combobox', { name: 'Categoria', exact: true }).selectOption('olt');
   await panel.getByRole('button', { name: 'Novo cadastro' }).click();
-  await panel.getByRole('combobox', { name: 'Modelo do catálogo' }).selectOption({ label: model });
+  await panel.getByRole('combobox', { name: 'Modelo do catálogo' }).selectOption({ label: modelCode + ' · ' + model });
   const equipment = `OLT-UI-${Date.now()}`;
   await panel.getByRole('textbox', { name: 'Código', exact: true }).fill(equipment);
   await panel.getByRole('textbox', { name: 'Nome', exact: true }).fill('OLT do catálogo');
@@ -77,7 +83,9 @@ test('cria um equipamento por modelo e lança um cabo pelo mapa', async ({ page 
 
   await panel.getByRole('combobox', { name: 'Categoria', exact: true }).selectOption('cable');
   await panel.getByRole('button', { name: 'Novo cadastro' }).click();
-  await panel.getByRole('combobox', { name: 'Modelo do catálogo' }).selectOption({ label: 'ASU demo · 12 FO' });
+  const cableModel = panel.getByRole('combobox', { name: 'Modelo do catálogo' });
+  const option = cableModel.getByRole('option', { name: /ASU demo · 12 FO$/ });
+  await cableModel.selectOption((await option.getAttribute('value'))!);
   const cable = `CABO-UI-${Date.now()}`;
   await panel.getByRole('textbox', { name: 'Código', exact: true }).fill(cable);
   await panel.getByRole('textbox', { name: 'Nome', exact: true }).fill('Cabo lançado pelo mapa');

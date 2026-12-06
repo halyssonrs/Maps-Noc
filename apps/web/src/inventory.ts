@@ -28,6 +28,7 @@ export interface Asset extends LocationRecord {
   model: string | null;
   template_id: number | null;
   serial_number: string | null;
+  ip_address?: string | null;
   cto_capacity: number | null;
   capacity: number | null;
   slot_count: number | null;
@@ -64,6 +65,7 @@ export interface PortAsset {
   vendor: string | null;
   model: string | null;
   serial_number: string | null;
+  ip_address?: string | null;
 }
 
 export interface PortSite {
@@ -141,7 +143,18 @@ export interface CableRecord extends Omit<LocationRecord, 'geometry'> {
   route_m: number;
 }
 
-export interface EquipmentTemplate {
+export interface CatalogMetadata {
+  code?: string;
+  dimensions_mm?: { width?: number; height?: number; depth?: number } | null;
+  has_image?: boolean;
+}
+
+export function matchesModel(item: CatalogMetadata & { name: string; model: string | null; vendor: string | null }, query: string) {
+  return [item.code, item.name, item.vendor, item.model].join(' ').toLocaleLowerCase('pt-BR')
+    .includes(query.toLocaleLowerCase('pt-BR').trim());
+}
+
+export interface EquipmentTemplate extends CatalogMetadata {
   id: number;
   name: string;
   kind: AssetKind;
@@ -153,7 +166,7 @@ export interface EquipmentTemplate {
   ports: Pick<Port, 'kind' | 'label' | 'direction'>[];
 }
 
-export interface CableTemplate {
+export interface CableTemplate extends CatalogMetadata {
   id: number;
   name: string;
   construction: 'asu' | 'as' | 'duct' | 'drop' | 'other';
