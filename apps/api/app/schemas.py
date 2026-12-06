@@ -33,6 +33,7 @@ class PopCreate(SiteCreate):
 
 
 class AssetCreate(InventoryModel):
+    project_id: Key | None = None
     code: Code
     kind: AssetKind
     name: Name
@@ -103,6 +104,7 @@ class CableTemplateCreate(InventoryModel):
 
 
 class CableCreate(InventoryModel):
+    project_id: Key | None = None
     code: Code
     name: Name
     line: Line
@@ -126,6 +128,7 @@ class ServiceCreate(InventoryModel):
 
 
 class CustomerCreate(SiteCreate):
+    project_id: Key | None = None
     service: ServiceCreate | None = None
 
 

@@ -47,6 +47,15 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 7) AS noc_upgrad
     \endif
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 8) AS gis_upgraded \gset
+\if :gis_upgraded
+\else
+    \ir /opt/soul/migrations/008_gis_projects.sql
+    \if :load_demo
+        \ir /opt/soul/fixtures/gis_demo.sql
+    \endif
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -71,5 +80,7 @@ GRANT SELECT ON noc.schema_migration, noc.operator_account TO soul_api;
 GRANT SELECT, INSERT, DELETE ON noc.operator_session TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.login_attempt TO soul_api;
 GRANT SELECT, INSERT ON noc.audit_event TO soul_api;
+GRANT SELECT, INSERT, UPDATE ON noc.gis_project TO soul_api;
+GRANT SELECT ON noc.inventory_revision TO soul_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
 COMMIT;

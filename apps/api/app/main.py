@@ -8,6 +8,7 @@ from psycopg import Connection, sql
 from psycopg.types.json import Jsonb
 
 from .correlation import router as correlation_router
+from .gis import check_project, router as gis_router
 from .db import database, line_json, point_json
 from .radius import router as radius_router
 from .monitoring import router as monitoring_router
@@ -35,11 +36,12 @@ inventory = APIRouter(prefix="/api/v1/inventory", tags=["Inventário"])
 Database = Annotated[Connection, Depends(database, scope="function")]
 
 SNAPSHOT_QUERIES = {
+    "projects": "SELECT * FROM noc.gis_project ORDER BY archived, city, region, code",
     "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site ORDER BY code",
     "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number,
-                        cto_capacity, notes, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset ORDER BY code""",
+                        cto_capacity, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset ORDER BY code""",
     "ports": "SELECT id, asset_id, label, kind, direction, notes FROM noc.port ORDER BY asset_id, label",
-    "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id,
+    "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id,
                         c.reserve_m::float8 AS reserve_m, ST_Length(c.geom::geography, false) AS route_m,
                         ST_AsGeoJSON(c.geom, 9)::jsonb AS geometry,
                         ARRAY(SELECT pole_id FROM noc.cable_pole WHERE cable_id = c.id ORDER BY position) AS pole_ids
@@ -47,7 +49,7 @@ SNAPSHOT_QUERIES = {
     "fibers": "SELECT id, cable_id, strand FROM noc.fiber ORDER BY cable_id, strand",
     "backbone": """SELECT id, code, capacity_bps, ST_AsGeoJSON(geom, 9)::jsonb AS geometry
                    FROM noc.backbone_link WHERE geom IS NOT NULL ORDER BY code""",
-    "customers": "SELECT id, code, name, notes, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.customer ORDER BY code",
+    "customers": "SELECT id, code, name, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.customer ORDER BY code",
     "services": "SELECT id, code, customer_id, ont_port_id, active FROM noc.access_service WHERE customer_id IS NOT NULL ORDER BY code",
     "links": "SELECT id, upstream_port_id, downstream_port_id, kind, fiber_id, notes FROM noc.optical_edge ORDER BY id",
     "ctos": CTO_OCCUPANCY,
@@ -114,6 +116,8 @@ def create_site(data: PopCreate, db: Database):
 
 @inventory.post("/assets", status_code=201)
 def create_asset(data: AssetCreate, db: Database):
+    project = check_project(db, data.project_id) if data.project_id is not None else None
+    site_id = data.site_id if data.site_id is not None or not project else project["site_id"]
     if data.serial_number is not None:
         lock_topology(db)
     if data.mount_id is not None:
@@ -133,12 +137,12 @@ def create_asset(data: AssetCreate, db: Database):
         if data.cto_capacity is not None and data.cto_capacity != template["cto_capacity"]:
             raise HTTPException(422, "A capacidade deve corresponder ao modelo selecionado.")
     asset = db.execute(
-        """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, geom, notes, template_id, serial_number)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s) RETURNING id""",
-        (data.code, data.name, data.kind, data.site_id, data.mount_id,
+        """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, geom, notes, template_id, serial_number, project_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s) RETURNING id""",
+        (data.code, data.name, data.kind, site_id, data.mount_id,
          data.vendor or (template and template["vendor"]), data.model or (template and template["model"]),
          template["cto_capacity"] if template else data.cto_capacity, point_json(data.point), data.notes,
-         data.template_id, data.serial_number),
+         data.template_id, data.serial_number, data.project_id),
     ).fetchone()
     if template and template["ports"]:
         db.execute(
@@ -175,6 +179,8 @@ def create_port(data: PortCreate, db: Database):
 
 @inventory.post("/cables", status_code=201)
 def create_cable(data: CableCreate, db: Database):
+    if data.project_id is not None:
+        check_project(db, data.project_id)
     strand_count = data.strand_count
     if data.template_id is not None:
         template = db.execute("SELECT strand_count FROM noc.cable_template WHERE id = %s", (data.template_id,)).fetchone()
@@ -188,9 +194,9 @@ def create_cable(data: CableCreate, db: Database):
         if len(poles) != len(data.pole_ids):
             raise HTTPException(422, "Selecione apenas postes cadastrados e sem repetição.")
     cable = db.execute(
-        """INSERT INTO noc.cable (code, name, geom, notes, template_id, reserve_m)
-           VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s) RETURNING id""",
-        (data.code, data.name, line_json(data.line), data.notes, data.template_id, data.reserve_m),
+        """INSERT INTO noc.cable (code, name, geom, notes, template_id, reserve_m, project_id)
+           VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s) RETURNING id""",
+        (data.code, data.name, line_json(data.line), data.notes, data.template_id, data.reserve_m, data.project_id),
     ).fetchone()
     db.execute(
         "INSERT INTO noc.fiber (cable_id, strand) SELECT %s, s FROM generate_series(1, %s) AS s",
@@ -217,9 +223,11 @@ def register_service(db, customer_id, data):
 
 @inventory.post("/customers", status_code=201)
 def create_customer(data: CustomerCreate, db: Database):
+    if data.project_id is not None:
+        check_project(db, data.project_id)
     customer = db.execute(
-        "INSERT INTO noc.customer (code, name, geom, notes) VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s) RETURNING id",
-        (data.code, data.name, point_json(data.point), data.notes),
+        "INSERT INTO noc.customer (code, name, geom, notes, project_id) VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s) RETURNING id",
+        (data.code, data.name, point_json(data.point), data.notes, data.project_id),
     ).fetchone()
     if data.service:
         register_service(db, customer["id"], data.service)
@@ -325,3 +333,4 @@ app.include_router(operations_router)
 app.include_router(auth_router)
 app.include_router(noc_router)
 app.include_router(optical_sandbox_router)
+app.include_router(gis_router)

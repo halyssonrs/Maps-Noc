@@ -148,3 +148,9 @@ A leitura em dBm aceita uma chave explícita num host vinculado à ONU ou uma ch
 As regras são avaliadas sobre o retrato já produzido pelo NOC. O motor usa amostras recentes, vínculos explícitos de equipamento e topologia, além de encerramentos observados no Accounting. Mantém o contrato original dos estados PPPoE e acrescenta hipóteses ao WebSocket. Agrupamentos por NAS são calculados no servidor e os usernames PPPoE não são enviados no diagnóstico.
 
 Os níveis de confiança representam a força das evidências, sem equivaler a probabilidades. Sinais diretos confirmam o estado reportado. Evidências indiretas descrevem impacto possível, principalmente a jusante de OLTs e PONs. As hipóteses são reavaliadas a cada retrato e desaparecem quando deixam de ter evidência vigente. A avaliação não grava incidentes e não executa ações corretivas.
+
+## Projetos GIS e histórico do inventário
+
+A migração 008 acrescenta projetos com cidade, região, POP e estado de arquivamento. Equipamentos, cabos e clientes podem pertencer a um projeto por chave estrangeira opcional. As geometrias continuam nas tabelas atuais do PostGIS. Um equipamento novo sem POP explícito recebe o POP do projeto. O recorte GIS usa os vínculos de projeto, enquanto as consultas de telemetria e rastreamento continuam sobre o inventário completo.
+
+O histórico usa triggers do PostgreSQL na mesma transação que a alteração. Registra operação, identidade interna, horário, operador autenticado, requisição e nomes dos campos alterados. Valores de login, coordenadas, anotações e outros conteúdos ficam fora do histórico. Atualizações sem diferenças não criam registros. O perfil da API pode consultar o histórico, e a função do banco tem a responsabilidade de acrescentar os registros.

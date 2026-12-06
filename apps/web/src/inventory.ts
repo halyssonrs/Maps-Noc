@@ -7,6 +7,7 @@ interface LineGeometry extends LineString { coordinates: Coordinate[] }
 
 export interface LocationRecord {
   city?: string | null;
+  project_id?: number | null;
   id: number;
   code: string;
   name: string;
@@ -84,7 +85,12 @@ export interface InventoryLink {
 
 export interface CTOOccupancy { id: number; capacity: number | null; registered: number; occupied: number; available: number | null }
 
+export interface GisProject {
+  id: number; code: string; name: string; city: string; region: string; site_id: number; archived: boolean;
+}
+
 export interface Inventory {
+  projects?: GisProject[];
   sites: LocationRecord[];
   assets: Asset[];
   ports: Port[];

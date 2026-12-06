@@ -31,20 +31,22 @@ interface Props {
   data: Inventory;
   kind: InventoryKind;
   record?: EditableRecord;
+  mapGeometry?: { point?: Coordinate; line?: Coordinate[] };
+  projectId?: number;
   onPick: PickLocation;
   onCancel: () => void;
   onSaved: () => Promise<void>;
 }
 
-export function InventoryForm({ data, kind, record, onPick, onCancel, onSaved }: Props) {
+export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPick, onCancel, onSaved }: Props) {
   const geometry = record && 'geometry' in record ? record.geometry : undefined;
-  const initialPoint = geometry?.type === 'Point' ? geometry.coordinates : undefined;
+  const initialPoint = geometry?.type === 'Point' ? geometry.coordinates : mapGeometry?.point;
   const isPort = kind === 'pon' || kind === 'optical';
   const isCable = kind === 'cable';
   const isAsset = inventoryTable(kind) === 'assets';
   const [longitude, setLongitude] = useState(initialPoint?.[0].toString() ?? '');
   const [latitude, setLatitude] = useState(initialPoint?.[1].toString() ?? '');
-  const [line, setLine] = useState(geometry?.type === 'LineString' ? coordinates(geometry.coordinates) : '');
+  const [line, setLine] = useState(geometry?.type === 'LineString' ? coordinates(geometry.coordinates) : coordinates(mapGeometry?.line ?? []));
   const [poles, setPoles] = useState<number[]>([]);
   const [ontPort, setOntPort] = useState('');
   const [templateId, setTemplateId] = useState('');
@@ -87,6 +89,7 @@ export function InventoryForm({ data, kind, record, onPick, onCancel, onSaved }:
         model: get('model') || equipmentTemplate?.model || null, serial_number: get('serial') || null,
       });
       if (!record) {
+        if (isAsset || isCable || kind === 'customer') payload.project_id = id('project');
         if (isPort) Object.assign(payload, {
           asset_id: Number(get('asset')), label: get('code'), kind: kind === 'pon' ? 'pon' : 'optical',
           direction: kind === 'pon' ? 'out' : get('direction'),
@@ -126,6 +129,11 @@ export function InventoryForm({ data, kind, record, onPick, onCancel, onSaved }:
         </div>
       )}
       {kind === 'pop' && <label>Cidade<input name="city" maxLength={120} defaultValue={record && 'city' in record ? record.city ?? '' : ''} /></label>}
+      {!record && (isAsset || isCable || kind === 'customer') && Boolean(data.projects?.length) &&
+        <label>Projeto<select name="project" defaultValue={projectId ?? ''}>
+          <option value="">Sem projeto</option>
+          {data.projects?.filter(project => !project.archived).map(project => <option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}
+        </select></label>}
       {isPort && !record && (
         <div className="inv-grid">
           <label>Equipamento<select name="asset" required defaultValue="">

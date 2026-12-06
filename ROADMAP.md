@@ -75,3 +75,13 @@ Passaram 25 testes de backend, o recálculo no Chromium, a regressão SQL, o bui
 O painel NOC apresenta hipóteses sobre OLTs, PONs, CTOs, sessões PPPoE, uplinks e níveis ópticos, com horário e confiança. A configuração de itens específicos e os critérios de evidência estão no [guia de diagnóstico](README.md#diagnóstico-por-correlação-de-eventos).
 
 Passaram 28 testes de backend, os testes de evidências, filtros e reconexão no Chromium, a regressão SQL, o build e a validação do Compose. A validação usou fontes fictícias. A homologação de chaves e limites com os equipamentos monitorados permanece pendente.
+
+## Evolução do editor GIS FTTH
+
+| Subetapa | Escopo |
+| --- | --- |
+| GIS 1. Projetos e cadastro no mapa | Projetos por cidade, região e POP, vínculo de elementos, barra de cadastro, recorte do mapa, histórico e persistência. |
+| GIS 2. Edição de rede | Reposicionamento por arraste, editor visual de cabos e tubos, identificação por cores e diagrama de fusões. Integração com catálogo, ocupação e rastreamento existentes. |
+| GIS 3. Intercâmbio geográfico | Importação e exportação KML, KMZ e GeoJSON, com validação de conteúdo e opção de persistência no projeto. |
+
+A GIS 1 passou em 29 testes de backend, três testes no Chromium, regressão SQL, build e validação do Compose. A migração foi aplicada sobre o inventário anterior em PostgreSQL/PostGIS via PGlite. Os testes usaram dados fictícios. A execução da migração na VM Linux e as subetapas GIS 2 e GIS 3 permanecem pendentes.

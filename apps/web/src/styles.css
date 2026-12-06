@@ -391,3 +391,9 @@ h3.inv-section-title { justify-content: flex-start; }
 .noc-stat strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 .noc-state[data-state="affected"] i { background: #ffab6e; }
 .noc-state[data-state="high"] i { background: #ff974e; }
+
+.gis-map-tools { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.gis-map-tools h2 { color: #c4d4e2; font-size: 12px; font-weight: 650; }
+.gis-tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.gis-tool-grid button { justify-content: flex-start; min-width: 0; font-size: 11px; padding-inline: 5px; }
+.inventory-panel .inv-tabs { flex-wrap: wrap; }

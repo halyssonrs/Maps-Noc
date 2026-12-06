@@ -246,3 +246,11 @@ Use o ambiente fictício para conferir o fluxo. Para analisar uplinks e níveis 
 ```
 
 O uplink reutiliza o host Zabbix associado ao enlace no mapeamento de backbone. Use a chave exata do estado da interface. A regra óptica pode usar uma chave exata com `via_olt: false` para um host vinculado à ONU. Para `via_olt: true`, a chave exige `{pon}` e `{onu_id}`, uma correlação revisada e concordância com o caminho atual. Coletas antigas, itens ambíguos e tráfego zerado não confirmam falhas de uplink. A ausência de sessão PPPoE não confirma falha óptica.
+
+## Editor GIS FTTH
+
+Abra **Inventário → Projetos** para criar, editar e arquivar projetos com cidade, região e POP. Use **Exibir no mapa** para mostrar o POP e os elementos explicitamente vinculados. Esse recorte também vale para a busca local do mapa. Você pode associar um elemento já cadastrado pela ficha de inventário. Projetos arquivados continuam consultáveis e aceitam desvinculação de elementos.
+
+Na barra lateral **Editor GIS**, escolha o elemento e clique no mapa. Para cabos, marque os vértices e confirme o traçado. O formulário abre com a geometria preenchida e sugere o projeto em exibição. A gravação ocorre ao salvar a ficha.
+
+Em **Inventário → Histórico**, filtre as alterações por tipo de elemento. A lista mostra ação, horário, operador quando autenticado, ID do registro e campos alterados. A migração 008 passa a registrar alterações novas e mantém os elementos existentes disponíveis.

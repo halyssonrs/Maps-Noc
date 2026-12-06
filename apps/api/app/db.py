@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 import psycopg
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from psycopg.rows import dict_row
 
 
@@ -13,9 +13,15 @@ def connect_database():
     return psycopg.connect(os.getenv("SOUL_DATABASE_URL", ""), row_factory=dict_row, connect_timeout=4, **config)
 
 
-def database():
+def database(request: Request):
     try:
         with connect_database() as connection:
+            if request.method in ("POST", "PATCH", "PUT", "DELETE") and request.url.path.startswith("/api/v1/inventory/"):
+                account = getattr(request.state, "account", {})
+                connection.execute(
+                    "SELECT set_config('soul.inventory_actor', %s, true), set_config('soul.inventory_request', %s, true)",
+                    (str(account.get("id", "")), str(request.state.request_id)),
+                )
             yield connection
     except (psycopg.errors.UniqueViolation, psycopg.errors.ExclusionViolation) as error:
         raise HTTPException(409, "O código, porta, login ou fibra já está em uso.") from error

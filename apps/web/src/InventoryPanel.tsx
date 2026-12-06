@@ -5,13 +5,20 @@ import { InventoryConnections } from './InventoryConnections';
 import { InventoryForm, type EditableRecord, type PickLocation } from './InventoryForm';
 import { InventoryPages } from './InventoryPages';
 import { InventoryCatalog } from './InventoryCatalog';
+import { AssignProject, InventoryHistory, ProjectManager } from './InventoryProjects';
+import type { Coordinate } from './data';
 import { CableSheet, EquipmentSheet } from './InventoryTechnicalSheet';
 import {
   inventoryTable, inventoryTitles, linkTitles, portLabel, requestInventory, traceGeometry, types,
   type Inventory, type InventoryKind, type Trace,
 } from './inventory';
 
+export type MapRegistration = { kind: InventoryKind; point?: Coordinate; line?: Coordinate[] };
+
 interface Props {
+  registration?: MapRegistration;
+  projectId: number | null;
+  onProject: (id: number | null) => void;
   data: Inventory | null;
   loading: boolean;
   loadError: string;
@@ -92,11 +99,11 @@ function CustomerServiceForm({ customerId, data, onSaved }: { customerId: number
   </details>;
 }
 
-export function InventoryPanel({ data, loading, loadError, picking, trace, onClose, onReload, onPick, onTrace, onCenter }: Props) {
-  const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace'>('register');
-  const [kind, setKind] = useState<InventoryKind>('pop');
+export function InventoryPanel({ data, loading, loadError, picking, trace, onClose, onReload, onPick, onTrace, onCenter, registration, projectId, onProject }: Props) {
+  const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history'>('register');
+  const [kind, setKind] = useState<InventoryKind>(registration?.kind ?? 'pop');
   const [query, setQuery] = useState('');
-  const [form, setForm] = useState<{ record?: EditableRecord } | null>(null);
+  const [form, setForm] = useState<{ record?: EditableRecord; geometry?: MapRegistration } | null>(registration ? { geometry: registration } : null);
   const [customer, setCustomer] = useState('');
   const [service, setService] = useState('');
   const [pending, setPending] = useState(false);
@@ -145,6 +152,8 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
       <button type="button" aria-pressed={tab === 'catalog'} onClick={() => setTab('catalog')}><BookOpen size={15} /> Catálogo</button>
       <button type="button" aria-pressed={tab === 'links'} onClick={() => setTab('links')}><GitBranch size={15} /> Conexões</button>
       <button type="button" aria-pressed={tab === 'trace'} onClick={() => setTab('trace')}><MapPinned size={15} /> Caminho óptico</button>
+      <button type="button" aria-pressed={tab === 'projects'} onClick={() => setTab('projects')}>Projetos</button>
+      <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>Histórico</button>
     </nav>
     <div className="inventory-body">
       {loading && !data && <p className="inv-muted" role="status">Carregando inventário…</p>}
@@ -152,7 +161,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
         <button type="button" className="inv-secondary" onClick={() => void onReload()}><RefreshCw size={15} /> Recarregar inventário</button>
       </div>}
       {data && tab === 'register' && (
-        form ? <InventoryForm key={`${kind}-${form.record?.id ?? 'new'}`} data={data} kind={kind} record={form.record} onPick={onPick}
+        form ? <InventoryForm key={`${kind}-${form.record?.id ?? 'new'}`} data={data} kind={kind} record={form.record} mapGeometry={form.geometry} projectId={projectId ?? undefined} onPick={onPick}
           onCancel={() => setForm(null)} onSaved={async () => { setForm(null); setSaved(true); await refresh(); }} />
           : <div className="inv-stack">
             <div className="inv-form">
@@ -191,12 +200,17 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
                 {record.notes && <small className="inv-notes">{record.notes}</small>}
                 {'pole_ids' in record && <CableSheet data={data} record={record} />}
                 {'site_id' in record && <EquipmentSheet data={data} record={record} />}
+                {Boolean(data.projects?.length) && !['pop', 'pon', 'optical'].includes(kind) &&
+                  <AssignProject key={record.id} record={record} projects={data.projects ?? []} onSaved={refresh}
+                    kind={inventoryTable(kind) as 'assets' | 'cables' | 'customers'} />}
                 {kind === 'customer' && <CustomerServiceForm customerId={record.id} data={data} onSaved={refresh} />}
               </article>;
             })}
             <InventoryPages page={currentPage} total={total} onPage={setPage} />
           </div>
       )}
+      {data && tab === 'projects' && <ProjectManager data={data} selected={projectId} onSelect={onProject} onSaved={refresh} />}
+      {data && tab === 'history' && <InventoryHistory />}
       {data && tab === 'catalog' && <InventoryCatalog data={data} onSaved={onReload} />}
       {data && tab === 'links' && <InventoryConnections data={data} onSaved={refresh} />}
       {data && tab === 'trace' && <div className="inv-stack">

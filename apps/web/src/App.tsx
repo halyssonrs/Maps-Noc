@@ -14,16 +14,25 @@ import { RadiusPanel } from './RadiusPanel';
 import { NocPanel } from './NocPanel';
 import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
-import { InventoryPanel } from './InventoryPanel';
+import { InventoryPanel, type MapRegistration } from './InventoryPanel';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
 import type { MapPick } from './InventoryForm';
-import { networkFrom, requestInventory, searchInventory, traceGeometry, type Inventory, type Trace } from './inventory';
+import { networkFrom, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type Trace } from './inventory';
 
 const icons = {
   pop: Server, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
   pole: UtilityPole, cto: SquareTerminal, splice: GitFork, customer: UserRound,
 };
+const registrationTools = [
+  { kind: 'pole', name: 'Poste', icon: UtilityPole },
+  { kind: 'olt', name: 'OLT', icon: Server },
+  { kind: 'cto', name: 'CTO', icon: SquareTerminal },
+  { kind: 'splice', name: 'Caixa de emenda', icon: Box },
+  { kind: 'splitter', name: 'Splitter', icon: GitFork },
+  { kind: 'customer', name: 'Cliente', icon: UserRound },
+  { kind: 'cable', name: 'Cabo', icon: Cable },
+] as const;
 const demoKinds: NetworkKind[] = ['pop', 'splitter', 'ont', 'fiber', 'backbone'];
 const baseLabels: Record<BaseStatus, string> = {
   loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: 'Base esquemática local', unavailable: 'Mapa indisponível',
@@ -48,6 +57,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [nocOpen, setNocOpen] = useState(false);
   const [nocFilters, setNocFilters] = useState(noFilters);
+  const [projectId, setProjectId] = useState<number | null>(null);
+  const [registration, setRegistration] = useState<MapRegistration>();
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
@@ -109,7 +120,20 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   }, [monitorActive, reloadMonitoring]);
 
   const operational = useMemo(() => new Map(monitoring?.assets.map((item) => [item.asset_id, item])), [monitoring]);
+  const project = inventory?.projects?.find(row => row.id === projectId);
+  const inventoryForMap = useMemo(() => {
+    if (!inventory || !project) return inventory;
+    return {
+      ...inventory,
+      sites: inventory.sites.filter(site => site.id === project.site_id),
+      assets: inventory.assets.filter(row => row.project_id === project.id),
+      cables: inventory.cables.filter(row => row.project_id === project.id),
+      customers: inventory.customers.filter(row => row.project_id === project.id),
+      backbone: [],
+    };
+  }, [inventory, project]);
   const network = useMemo(() => {
+    const inventory = inventoryForMap;
     if (!inventory) return role ? { nodes: [], lines: [] } : undefined;
     const status = new Map<number, MapState>([...operational].map(([id, item]) => [id, item.status]));
     if (!nocData || !nocView) return networkFrom(inventory, status);
@@ -131,8 +155,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
       backbone: inventory.backbone.filter(row => linkStates.has(row.id)),
     } : inventory;
     return networkFrom(visibleInventory, status, customerStates, linkStates);
-  }, [inventory, operational, role, nocData, nocView, noc.state]);
-  const inventoryResults = useMemo(() => inventory ? searchInventory(inventory) : role ? [] : undefined, [inventory, role]);
+  }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
+  const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : role ? [] : undefined, [inventoryForMap, role]);
   const tracedFeatures = useMemo(() => trace ? traceGeometry(trace) : null, [trace]);
   const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
   const layerCounts = useMemo(() => {
@@ -222,6 +246,26 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
     reloadMonitoring();
   }
 
+  function registerOnMap(kind: InventoryKind) {
+    setSelection(null);
+    setDrawer(false);
+    setDraft(null);
+    setInventoryOpen(false);
+    setNocOpen(false);
+    setNocFilters(noFilters);
+    setRadiusOpen(false);
+    setMonitoringOpen(false);
+    setCorrelationOpen(false);
+    setSandboxOpen(false);
+    function finishRegistration(geometry: Omit<MapRegistration, 'kind'>) {
+      setRegistration({ kind, ...geometry });
+      setInventoryOpen(true);
+    }
+    setPicker(kind === 'cable'
+      ? { kind: 'line', points: [], receive: line => finishRegistration({ line }) }
+      : { kind: 'point', receive: point => finishRegistration({ point }) });
+  }
+
   const pickLocation = useCallback((point: Coordinate) => {
     if (picker?.kind === 'point') {
       picker.receive(point);
@@ -267,6 +311,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         <SearchBox onSelect={locate} inventoryResults={inventoryResults} />
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
+            setRegistration(undefined);
             if (!inventoryOpen && !inventory) void reloadInventory();
             setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
           }}><ClipboardList size={16} /> Inventário</button>
@@ -323,6 +368,14 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
               <StateBadge state="stale" /><StateBadge state="unavailable" />
               {nocData && <><span className="noc-state" data-state="affected"><i />Impacto óptico</span>
                 <span className="noc-state" data-state="high"><i />Backbone ≥ 80%</span></>}</div>
+          </section>}
+          {inventory && <section className="gis-map-tools" aria-label="Cadastro direto no mapa">
+            <h2>Editor GIS</h2>
+            {project && <div className="inv-record-title">
+              <strong>{project.code}</strong><button className="plain-button" aria-label="Limpar projeto do mapa" onClick={() => setProjectId(null)}><X size={14} /></button>
+            </div>}
+            <div className="gis-tool-grid">{registrationTools.map(({ kind, name, icon: Icon }) =>
+              <button type="button" className="inv-secondary" key={kind} onClick={() => registerOnMap(kind)}><Icon size={15} />{name}</button>)}</div>
           </section>}
           <section className="imports-panel" aria-labelledby="imports-title">
             <h2 id="imports-title">Camadas importadas</h2>
@@ -445,7 +498,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
             <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
           </footer>
         </main>
-        {inventoryOpen && <InventoryPanel data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null}
+        {inventoryOpen && <InventoryPanel registration={registration} projectId={projectId} onProject={id => { setProjectId(id); setTrace(null); setSelection(null); }} data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null}
           trace={trace} onTrace={displayTrace} onCenter={showGeometry} onReload={reloadInventory}
           onPick={(request) => {
             setDraft(null);
@@ -456,7 +509,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
               }],
             });
           }}
-          onClose={() => { setInventoryOpen(false); setPicker(null); }} />}
+          onClose={() => { setInventoryOpen(false); setPicker(null); setRegistration(undefined); }} />}
         {correlationOpen && <CorrelationPanel onClose={() => setCorrelationOpen(false)} onLocate={(point) => {
           setCorrelationOpen(false);
           map.current?.locate(point);
