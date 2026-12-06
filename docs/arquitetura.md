@@ -192,3 +192,9 @@ A metragem medida fica separada da geometria e da reserva. O cálculo de distân
 ### Execução das migrações de inventário
 
 Os blocos condicionais de `inventory-upgrade.sql` usam `\if` e `\endif` do `psql`. A correção dos fechamentos das versões 010 e 011 permite repetir a atualização no volume existente. O script continua com `ON_ERROR_STOP` e uma transação única para reverter a execução em caso de erro. [Referência do psql](https://www.postgresql.org/docs/17/app-psql.html)
+
+### Janela de equipamento e área cartográfica
+
+O cadastro do POP usa um diálogo modal nativo para conter o foco e permitir fechamento com `Esc`. O corpo do formulário rola dentro da janela, com ações visíveis no rodapé. O arraste por ponteiro respeita os limites da tela e a janela volta ao centro ao redimensionar.
+
+O cabeçalho do mapa reserva espaço para as ferramentas, o seletor de base e o cadastro. Em telas largas, o inventário ocupa uma coluna ao lado do mapa. No celular, o painel de camadas ocupa uma faixa rolável acima da área cartográfica. O MapLibre acompanha o tamanho do contêiner e ajusta o enquadramento à área disponível.

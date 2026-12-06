@@ -333,9 +333,49 @@ test('mantém as ferramentas acessíveis em tela móvel', async ({ page }, testI
   await page.getByRole('button', { name: 'Fechar camadas', exact: true }).click();
   await expect(layers).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('button', { name: 'Medir distância' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sandbox óptico' })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(page.locator('.base-indicator')).toHaveText(process.env.SOUL_TEST_ONLINE ? 'OpenFreeMap' : 'Base esquemática local');
   await page.screenshot({ path: testInfo.outputPath('mapa-mobile.png') });
+});
+
+test('reserva espaço para os menus sem cobrir a localização nem o mapa', async ({ page }) => {
+  await openMap(page);
+  const canvas = page.getByTestId('map-canvas');
+  const baseMenu = page.getByRole('listbox', { name: 'Base cartográfica' });
+  const locality = page.getByText(/São Paulo, SP/);
+  const toolbar = page.getByRole('region', { name: 'Cadastro de infraestrutura externa no mapa' });
+  const baseTrigger = page.getByRole('button', { name: /^Base/ });
+
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  const inventory = page.getByRole('complementary', { name: 'Inventário georreferenciado' });
+  const desktopCanvas = (await canvas.boundingBox())!;
+  expect(desktopCanvas.x + desktopCanvas.width).toBeLessThanOrEqual((await inventory.boundingBox())!.x);
+  await inventory.getByRole('button', { name: 'Fechar inventário' }).click();
+
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    const mapTools = page.getByRole('button', { name: 'Aproximar' });
+    await expect(locality).toBeInViewport();
+    const localityBox = (await locality.boundingBox())!;
+    const toolsBox = (await mapTools.boundingBox())!;
+    expect(localityBox.x + localityBox.width <= toolsBox.x || localityBox.y + localityBox.height <= toolsBox.y).toBe(true);
+
+    await baseTrigger.click();
+    await expect(baseMenu).toBeVisible();
+    const baseBox = (await baseMenu.boundingBox())!;
+    const toolbarBox = (await toolbar.boundingBox())!;
+    const canvasBox = (await canvas.boundingBox())!;
+    expect(baseBox.y + baseBox.height).toBeLessThanOrEqual(canvasBox.y);
+    expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(canvasBox.y);
+    await expect(locality).toBeInViewport();
+    await page.keyboard.press('Escape');
+  }
+
+  await page.getByRole('button', { name: 'Mostrar camadas' }).click();
+  const layers = (await page.getByRole('complementary', { name: 'Camadas e importação' }).boundingBox())!;
+  expect(layers.y + layers.height).toBeLessThanOrEqual((await locality.boundingBox())!.y);
+  await expect(canvas).toBeInViewport();
 });
 
 test('carrega a base licenciada e exibe sua atribuição', async ({ page }, testInfo) => {

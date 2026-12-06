@@ -358,13 +358,13 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   function showGeometry(collection: FeatureCollection) {
     const wide = window.matchMedia('(min-width: 1120px)').matches;
     if (!wide) setInventoryOpen(false);
-    map.current?.fit(collection, wide ? 446 : 56);
+    map.current?.fit(collection);
   }
 
   function displayTrace(answer: Trace | null) {
     setTrace(answer);
     if (answer?.steps.length && window.matchMedia('(min-width: 1120px)').matches) {
-      map.current?.fit(traceGeometry(answer), 446);
+      map.current?.fit(traceGeometry(answer));
     }
   }
 
@@ -411,8 +411,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         </div>
       </header>
 
-      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen || correlationOpen || nocOpen || sandboxOpen ? 'inventory-open' : ''}`}>
-        {drawer && <button type="button" className="drawer-shade" aria-label="Fechar painel de camadas" onClick={() => setDrawer(false)} />}
+      <div className="workspace">
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
             <div className="sidebar-title-icon"><Layers3 size={18} /></div>
@@ -496,37 +495,32 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         </aside>
 
         <main className="map-panel" aria-label="Mapa da rede">
-          <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={imports} paths={paths}
-            draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
-            network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
-            searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
-            onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
-            onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })} />
-          <BaseSwitcher value={base} onChange={setBase} disabled={baseStatus === 'unavailable'} />
-
-          <div className="map-heading">
-            <div className="breadcrumbs">Operações <ChevronRight size={13} /> <span>Mapa</span></div>
-            <h1>Mapa da rede</h1>
-            <p>São Paulo, SP <span>·</span> FTTH / GPON</p>
-          </div>
-          <div className="map-tools" aria-label="Ferramentas do mapa">
-            <div className="tool-group mobile-tools">
-              <button type="button" title="Camadas" aria-label="Mostrar camadas" aria-controls="layers-panel" aria-expanded={drawer}
-                onClick={() => setDrawer(!drawer)}><Layers3 size={19} /></button>
+          <div className="map-header">
+            <div className="map-heading">
+              <div className="breadcrumbs">Operações <ChevronRight size={13} /> <span>Mapa</span></div>
+              <h1>Mapa da rede</h1>
+              <p>São Paulo, SP <span>·</span> FTTH / GPON</p>
             </div>
-            <div className="tool-group">
-              <button type="button" title="Aproximar" aria-label="Aproximar" onClick={() => map.current?.zoom(1)}><Plus size={19} /></button>
-              <button type="button" title="Afastar" aria-label="Afastar" onClick={() => map.current?.zoom(-1)}><Minus size={19} /></button>
-              <button type="button" title="Voltar à área da rede" aria-label="Voltar à área da rede" onClick={() => {
-                map.current?.home(); setSearchPoint(null); setSelection(null);
-              }}><Crosshair size={18} /></button>
+            <div className="map-tools" aria-label="Ferramentas do mapa">
+              <div className="tool-group mobile-tools">
+                <button type="button" title="Camadas" aria-label="Mostrar camadas" aria-controls="layers-panel" aria-expanded={drawer}
+                  onClick={() => setDrawer(!drawer)}><Layers3 size={19} /></button>
+              </div>
+              <div className="tool-group">
+                <button type="button" title="Aproximar" aria-label="Aproximar" onClick={() => map.current?.zoom(1)}><Plus size={19} /></button>
+                <button type="button" title="Afastar" aria-label="Afastar" onClick={() => map.current?.zoom(-1)}><Minus size={19} /></button>
+                <button type="button" title="Voltar à área da rede" aria-label="Voltar à área da rede" onClick={() => {
+                  map.current?.home(); setSearchPoint(null); setSelection(null);
+                }}><Crosshair size={18} /></button>
+              </div>
+              <div className="tool-group draw-tools">
+                <button type="button" title="Desenhar rota" aria-label="Desenhar rota" aria-pressed={draft?.kind === 'route'}
+                  onClick={() => start('route')}><Route size={18} /></button>
+                <button type="button" title="Medir distância" aria-label="Medir distância" aria-pressed={draft?.kind === 'measure'}
+                  onClick={() => start('measure')}><Ruler size={18} /></button>
+              </div>
             </div>
-            <div className="tool-group draw-tools">
-              <button type="button" title="Desenhar rota" aria-label="Desenhar rota" aria-pressed={draft?.kind === 'route'}
-                onClick={() => start('route')}><Route size={18} /></button>
-              <button type="button" title="Medir distância" aria-label="Medir distância" aria-pressed={draft?.kind === 'measure'}
-                onClick={() => start('measure')}><Ruler size={18} /></button>
-            </div>
+            <BaseSwitcher value={base} onChange={setBase} disabled={baseStatus === 'unavailable'} />
           </div>
           <section className="map-register-bar" aria-label="Cadastro de infraestrutura externa no mapa">
             <div className="map-register-head">
@@ -547,70 +541,79 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
             </div>
           </section>
 
-          {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
-            {!notice.error && <Check size={16} />}<span>{notice.text}</span>
-            <button type="button" className="plain-button" aria-label="Fechar mensagem" onClick={() => setNotice(null)}><X size={16} /></button>
-          </div>}
-          {editLocation && !picker && <p className="pick-message" role="status">Selecione um elemento no mapa para editar sua localização.</p>}
-          {picker?.kind === 'point' && <div className="pick-message" role="status">
-            <Crosshair size={17} /> Selecione a posição no mapa
-            <button type="button" className="plain-button" onClick={() => setPicker(null)} aria-label="Cancelar seleção no mapa"><X size={16} /></button>
-          </div>}
-          {picker?.kind === 'line' && <section className="draft-view cable-draft" aria-label="Traçado do cabo">
-            <div className="draft-head"><div><h2>Traçado do cabo</h2><p>{picker.points.length} {picker.points.length === 1 ? 'vértice' : 'vértices'} · clique no mapa</p></div>
-              <output aria-label="Comprimento do cabo">{formatDistance(routeLength(picker.points))}</output></div>
-            <div className="draft-actions">
-              <button type="button" onClick={() => setPicker(null)}>Cancelar</button>
-              <button type="button" aria-label="Desfazer vértice" title="Desfazer vértice" disabled={!picker.points.length}
-                onClick={() => setPicker({ ...picker, points: picker.points.slice(0, -1) })}><Undo2 size={16} /></button>
-              <button type="button" className="accent-button" disabled={picker.points.length < 2} onClick={() => {
-                picker.receive(picker.points); setPicker(null);
-              }}><Check size={16} /> Aplicar traçado</button>
-            </div>
-          </section>}
-          {tracedFeatures?.features.length ? <div className="trace-map-badge">
-            <span><i /> Caminho óptico</span>
-            <button type="button" className="plain-button" onClick={() => setTrace(null)} aria-label="Limpar caminho óptico"><X size={14} /></button>
-          </div> : null}
+          <div className="map-viewport">
+            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={imports} paths={paths}
+              draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
+              network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
+              searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
+              onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
+              onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })} />
 
-          {draft && <section className="draft-view" aria-label={draft.kind === 'route' ? 'Desenho de rota' : 'Medição de distância'}>
-            <div className="draft-head"><div>
-              <h2>{draft.kind === 'route' ? 'Desenhar rota' : 'Medir distância'}</h2>
-              <p>Selecione pontos no mapa.</p>
-            </div><output aria-label="Distância acumulada">{distance}</output></div>
-            <div className="draft-actions">
-              <button type="button" onClick={() => setDraft(null)}>Cancelar</button>
-              <button type="button" aria-label="Desfazer último ponto" title="Desfazer último ponto" disabled={!draft.points.length}
-                onClick={() => setDraft({ ...draft, points: draft.points.slice(0, -1) })}><Undo2 size={16} /></button>
-              <button className="accent-button" type="button" disabled={draft.points.length < 2} onClick={finish}><Check size={16} /> Concluir</button>
-            </div>
-          </section>}
-
-          {!draft && selection && (
-            <section className="selection-view" aria-label="Detalhes do elemento">
-              <span className="selection-icon" style={{ color: selectionColor }}><MapPin size={18} /></span>
-              <div><h2>{selection.name}</h2><p>{selection.detail}</p>
-                {selectedState && <div className="map-zabbix-state"><StateBadge state={selectedState.status} />
-                  {selectedState.host_id && <button className="inv-secondary" type="button"
-                    onClick={() => openMonitoring(selectedState.host_id)}>Ver telemetria</button>}</div>}
+            {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
+              {!notice.error && <Check size={16} />}<span>{notice.text}</span>
+              <button type="button" className="plain-button" aria-label="Fechar mensagem" onClick={() => setNotice(null)}><X size={16} /></button>
+            </div>}
+            {editLocation && !picker && <p className="pick-message" role="status">Selecione um elemento no mapa para editar sua localização.</p>}
+            {picker?.kind === 'point' && <div className="pick-message" role="status">
+              <Crosshair size={17} /> Selecione a posição no mapa
+              <button type="button" className="plain-button" onClick={() => setPicker(null)} aria-label="Cancelar seleção no mapa"><X size={16} /></button>
+            </div>}
+            {picker?.kind === 'line' && <section className="draft-view cable-draft" aria-label="Traçado do cabo">
+              <div className="draft-head"><div><h2>Traçado do cabo</h2><p>{picker.points.length} {picker.points.length === 1 ? 'vértice' : 'vértices'} · clique no mapa</p></div>
+                <output aria-label="Comprimento do cabo">{formatDistance(routeLength(picker.points))}</output></div>
+              <div className="draft-actions">
+                <button type="button" onClick={() => setPicker(null)}>Cancelar</button>
+                <button type="button" aria-label="Desfazer vértice" title="Desfazer vértice" disabled={!picker.points.length}
+                  onClick={() => setPicker({ ...picker, points: picker.points.slice(0, -1) })}><Undo2 size={16} /></button>
+                <button type="button" className="accent-button" disabled={picker.points.length < 2} onClick={() => {
+                  picker.receive(picker.points); setPicker(null);
+                }}><Check size={16} /> Aplicar traçado</button>
               </div>
-              <button className="plain-button" type="button" aria-label="Fechar detalhes" onClick={() => setSelection(null)}><X size={17} /></button>
-            </section>
-          )}
-          {!draft && !selection && inspectedPath && (
-            <section className="selection-view path-summary" aria-label="Último traçado">
-              <span className="selection-icon">{inspectedPath.kind === 'measure' ? <Ruler size={18} /> : <Route size={18} />}</span>
-              <div><h2>{inspectedPath.kind === 'measure' ? 'Distância medida' : 'Rota desenhada'}</h2><p>{distance}</p></div>
-              <button className="plain-button" type="button" aria-label="Apagar último traçado" title="Apagar último traçado"
-                onClick={() => setPaths((current) => current.filter(({ id }) => id !== inspectedPath.id))}><Trash2 size={16} /></button>
-            </section>
-          )}
-          <div className="map-key" aria-label="Legenda de enlaces">
-            <span><i />Cabo óptico</span><span><i className="key-backbone" />Backbone</span>
+            </section>}
+            {tracedFeatures?.features.length ? <div className="trace-map-badge">
+              <span><i /> Caminho óptico</span>
+              <button type="button" className="plain-button" onClick={() => setTrace(null)} aria-label="Limpar caminho óptico"><X size={14} /></button>
+            </div> : null}
+
+            {draft && <section className="draft-view" aria-label={draft.kind === 'route' ? 'Desenho de rota' : 'Medição de distância'}>
+              <div className="draft-head"><div>
+                <h2>{draft.kind === 'route' ? 'Desenhar rota' : 'Medir distância'}</h2>
+                <p>Selecione pontos no mapa.</p>
+              </div><output aria-label="Distância acumulada">{distance}</output></div>
+              <div className="draft-actions">
+                <button type="button" onClick={() => setDraft(null)}>Cancelar</button>
+                <button type="button" aria-label="Desfazer último ponto" title="Desfazer último ponto" disabled={!draft.points.length}
+                  onClick={() => setDraft({ ...draft, points: draft.points.slice(0, -1) })}><Undo2 size={16} /></button>
+                <button className="accent-button" type="button" disabled={draft.points.length < 2} onClick={finish}><Check size={16} /> Concluir</button>
+              </div>
+            </section>}
+
+            {!draft && selection && (
+              <section className="selection-view" aria-label="Detalhes do elemento">
+                <span className="selection-icon" style={{ color: selectionColor }}><MapPin size={18} /></span>
+                <div><h2>{selection.name}</h2><p>{selection.detail}</p>
+                  {selectedState && <div className="map-zabbix-state"><StateBadge state={selectedState.status} />
+                    {selectedState.host_id && <button className="inv-secondary" type="button"
+                      onClick={() => openMonitoring(selectedState.host_id)}>Ver telemetria</button>}</div>}
+                </div>
+                <button className="plain-button" type="button" aria-label="Fechar detalhes" onClick={() => setSelection(null)}><X size={17} /></button>
+              </section>
+            )}
+            {!draft && !selection && inspectedPath && (
+              <section className="selection-view path-summary" aria-label="Último traçado">
+                <span className="selection-icon">{inspectedPath.kind === 'measure' ? <Ruler size={18} /> : <Route size={18} />}</span>
+                <div><h2>{inspectedPath.kind === 'measure' ? 'Distância medida' : 'Rota desenhada'}</h2><p>{distance}</p></div>
+                <button className="plain-button" type="button" aria-label="Apagar último traçado" title="Apagar último traçado"
+                  onClick={() => setPaths((current) => current.filter(({ id }) => id !== inspectedPath.id))}><Trash2 size={16} /></button>
+              </section>
+            )}
           </div>
           <footer className="map-footer">
             <span className="base-indicator"><i data-online={baseStatus === 'online'} />{baseLabels[baseStatus]}</span>
             <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
+            <div className="map-key" aria-label="Legenda de enlaces">
+              <span><i />Cabo óptico</span><span><i className="key-backbone" />Backbone</span>
+            </div>
           </footer>
         </main>
         {inventoryOpen && <InventoryPanel registration={registration} projectId={projectId} onProject={id => { setProjectId(id); setTrace(null); setSelection(null); }} data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null}
@@ -638,9 +641,9 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
+        {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
+          onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
       </div>
-      {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
-        onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
     </div>
   );
 }

@@ -269,6 +269,8 @@ Em **Inventário → Histórico**, filtre as alterações por tipo de elemento. 
 
 O editor abre ao selecionar um POP no mapa. Use **POP** na barra de cadastro para criar um POP clicando no mapa; depois, clique no POP para abrir o ambiente interno. A interface foi desenvolvida com identidade e layout próprios do Maps-Noc, inspirados apenas nos padrões de usabilidade de editor de mapa (ferramenta de registro, instância com abas, visual de equipamento), sem reproduzir a interface ou o código do GeoGrid.
 
+Arraste a janela **Novo equipamento** pelo cabeçalho para reposicioná-la. Em telas baixas, role os campos dentro da janela. Os botões **Cancelar** e **Cadastrar equipamento** ficam visíveis. Use `Esc` para fechar e voltar ao botão que abriu o formulário.
+
 As abas do ambiente são **Visão**, **Equipamentos**, **Portas**, **Conexões** e **Caminho**. A aba **Visão** mostra racks com posições ocupadas e livres, selecionando um rack para abrir a lista de equipamentos nele. A aba **Equipamentos** permite cadastrar racks, OLTs, switches, roteadores Huawei NE8000, DIOs, servidores, patch cords, módulos ópticos, splitters, CTOs e ONUs, com fabricante, modelo, série, capacidade, posições em rack, suporte (rack, poste ou CTO) e modelo de catálogo. A aba **Portas** registra portas PON, ópticas e Ethernet com direção e anotações compatíveis. A aba **Conexões** liga portas com fibra, emenda/divisão ou patch cord, validando portas e filtros de tipo. A aba **Caminho** rastreia a ligação até a ONU e mostra os equipamentos e portas do percurso.
 
 O schema reutiliza `noc.asset`, `noc.port`, `noc.link`, `noc.cable` e `noc.fiber`. As migrações 010 e 011 adicionam os tipos `rack`, `dio`, `server`, `patch_cord` e `optical_module`, o layout de racks e a remoção da restrição legada `asset_slot_capacity`. Essa restrição era incorreta porque `slot` é a posição física no rack e `capacity` é a capacidade funcional do equipamento; um servidor de 1U pode ocupar a posição 4 de um rack de 24U. A migração é idempotente e o `inventory-upgrade.sql` aplica as duas etapas em ambientes já migrados.
@@ -292,6 +294,8 @@ Em **Inventário → Conexões**, selecione origem, cabo e fibra, e destino. Con
 Na barra lateral, **Editor GIS** inicia cadastros por clique, oferece encaixe de CTOs e caixas aéreas em postes próximos e permite **Editar localização**. Selecione o elemento no mapa e, na ficha, digite as coordenadas ou selecione a posição no mapa. Salve para persistir a mudança. A ficha de cabo também permite editar o traçado. As fichas técnicas estão no inventário e nas portas do POP.
 
 **Filtros do mapa** recortam pelo POP, pela OLT e pela PON a partir dos vínculos e caminhos cadastrados no inventário. Com um recorte ativo, a busca local consulta apenas os elementos visíveis no recorte. Use **Bases** para alternar os estilos do OpenFreeMap quando habilitados e a base local. A troca preserva as camadas da rede e suas atribuições. A configuração de produção com cartografia local preserva o modo sem chamadas a serviços públicos.
+
+As ferramentas de navegação, o seletor de base e a barra de cadastro ficam acima da área cartográfica. No celular, abra **Camadas** acima do mapa e deslize a barra de cadastro para acessar as demais ferramentas.
 
 ## Biblioteca central de modelos
 

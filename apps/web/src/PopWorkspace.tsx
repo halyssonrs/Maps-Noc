@@ -1,5 +1,5 @@
 import { matchesModel } from './inventory';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import {
   ArrowLeft, Box, Cable, Cpu, GitFork, HardDrive, Network, Plus, RefreshCw, Save, Server,
   SquareTerminal, Trash2, X,
@@ -100,6 +100,57 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
   const [activeRackId, setActiveRackId] = useState<number | null>(null);
   const [equipmentOpen, setEquipmentOpen] = useState(false);
+  const equipmentDialog = useRef<HTMLDialogElement>(null);
+  const dialogOffset = useRef({ x: 0, y: 0 });
+  const dialogDrag = useRef<{
+    pointerId: number; x: number; y: number; bounds: DOMRect; offset: { x: number; y: number };
+  } | null>(null);
+
+  useEffect(() => {
+    const dialog = equipmentDialog.current;
+    if (!equipmentOpen || !dialog) return;
+    dialog.showModal();
+    const resetPosition = () => {
+      dialogDrag.current = null;
+      dialogOffset.current = { x: 0, y: 0 };
+      dialog.style.translate = '';
+    };
+    window.addEventListener('resize', resetPosition);
+    return () => {
+      dialog.close();
+      resetPosition();
+      window.removeEventListener('resize', resetPosition);
+    };
+  }, [equipmentOpen]);
+
+  function gripEquipmentDialog(event: PointerEvent<HTMLElement>) {
+    const dialog = equipmentDialog.current;
+    if (!dialog || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dialogDrag.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      bounds: dialog.getBoundingClientRect(),
+      offset: dialogOffset.current,
+    };
+  }
+
+  function moveEquipmentDialog(event: PointerEvent<HTMLElement>) {
+    const dialog = equipmentDialog.current;
+    const drag = dialogDrag.current;
+    if (!dialog || drag?.pointerId !== event.pointerId) return;
+    const { bounds, offset } = drag;
+    const x = offset.x + Math.max(-bounds.left, Math.min(window.innerWidth - bounds.right, event.clientX - drag.x));
+    const y = offset.y + Math.max(-bounds.top, Math.min(window.innerHeight - bounds.bottom, event.clientY - drag.y));
+    dialogOffset.current = { x, y };
+    dialog.style.translate = `${x}px ${y}px`;
+  }
+
+  function closeEquipment() {
+    equipmentDialog.current?.close();
+    setEquipmentOpen(false);
+  }
   const [portOpen, setPortOpen] = useState(false);
   const [traceStart, setTraceStart] = useState('');
   const [modelQuery, setModelQuery] = useState('');
@@ -173,7 +224,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   );
 
   if (!pop) {
-    return <section className="pop-workspace"><div className="pop-modal"><p>POP não encontrado.</p><button type="button" onClick={onClose}>Fechar</button></div></section>;
+    return <section className="pop-workspace"><div className="pop-panel"><p>POP não encontrado.</p><button type="button" onClick={onClose}>Fechar</button></div></section>;
   }
 
   async function reload() {
@@ -269,7 +320,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         payload.slot_count = null;
       }
       const result = await requestInventory<{ id: number }>('/assets', { method: 'POST', body: JSON.stringify(payload) });
-      setEquipmentOpen(false);
+      closeEquipment();
       setSelectedAssetId(result.id);
       setActiveRackId(null);
       await reload();
@@ -584,51 +635,58 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         </main>
       </div>
 
-      {equipmentOpen && <div className="pop-modal" role="dialog" aria-label="Novo equipamento">
-        <div className="pop-modal-head"><div><h3>Novo equipamento</h3><p>Cadastre fabricante, modelo, slots, capacidade e suporte.</p></div>
-          <button type="button" className="plain-button" onClick={() => setEquipmentOpen(false)} aria-label="Fechar"><X size={18} /></button></div>
+      {equipmentOpen && <dialog className="pop-modal" ref={equipmentDialog} aria-labelledby="pop-equipment-title"
+        onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}
+        onCancel={(event) => { event.preventDefault(); closeEquipment(); }}>
+        <header className="pop-modal-head" onPointerDown={gripEquipmentDialog} onPointerMove={moveEquipmentDialog}
+          onLostPointerCapture={() => { dialogDrag.current = null; }}>
+          <div><h3 id="pop-equipment-title">Novo equipamento</h3><p>Cadastre fabricante, modelo, slots, capacidade e suporte.</p></div>
+          <button type="button" className="plain-button" onClick={closeEquipment} aria-label="Fechar"><X size={18} /></button>
+        </header>
         <form onSubmit={submitEquipment}>
-          <div className="pop-form-grid">
-            <label>Código<input name="code" required maxLength={80} defaultValue={equipment.code} placeholder="OLT-NOVO" /></label>
-            <label>Nome<input name="name" required maxLength={180} defaultValue={equipment.name} placeholder="Descrição técnica" /></label>
-            <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
-              {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
-            </select></label>
-            <label>Buscar modelo<input value={modelQuery} onChange={event => setModelQuery(event.target.value)}
-              placeholder="Código, fabricante ou modelo" /></label>
-            <label>Modelo do catálogo<select value={equipment.templateId} onChange={(event) => chooseTemplate(event.target.value)}>
-              <option value="">Cadastro manual</option>
-              {data.equipment_templates.filter((template) => template.kind === equipment.kind && (String(template.id) === equipment.templateId || matchesModel(template, modelQuery))).map((template) => <option key={template.id} value={template.id}>{template.code ? `${template.code} · ` : ''}{template.name}</option>)}
-            </select></label>
-            <label>Fabricante<input name="vendor" maxLength={180} value={equipment.vendor} onChange={(event) => setEquipment({ ...equipment, vendor: event.target.value })} /></label>
-            <label>Modelo<input name="model" maxLength={180} value={equipment.model} onChange={(event) => setEquipment({ ...equipment, model: event.target.value })} /></label>
-            <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={equipment.ipAddress} /></label>
-            <label>Número de série<input name="serial" maxLength={80} defaultValue={equipment.serial} /></label>
-            {equipment.kind === 'rack' ? <>
-              <label>Nº de posições (U)<input name="slotCount" type="number" min={1} max={60} required value={equipment.slotCount} onChange={(event) => setEquipment({ ...equipment, slotCount: event.target.value, capacity: event.target.value })} /></label>
-              <label>Capacidade<input value={equipment.capacity} readOnly /></label>
-            </> : equipment.kind === 'cto' ? <>
-              <label>Capacidade de saídas (CTO)<input name="ctoCapacity" type="number" min={1} max={256} required value={equipment.ctoCapacity} onChange={(event) => setEquipment({ ...equipment, ctoCapacity: event.target.value })} /></label>
-              <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
-                <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
+          <div className="pop-modal-body">
+            <div className="pop-form-grid">
+              <label>Código<input name="code" required maxLength={80} defaultValue={equipment.code} placeholder="OLT-NOVO" /></label>
+              <label>Nome<input name="name" required maxLength={180} defaultValue={equipment.name} placeholder="Descrição técnica" /></label>
+              <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
+                {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
               </select></label>
-            </> : <>
-              <label>Capacidade<input name="capacity" type="number" min={1} max={256} value={equipment.capacity} onChange={(event) => setEquipment({ ...equipment, capacity: event.target.value })} /></label>
-              <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
-                <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
+              <label>Buscar modelo<input value={modelQuery} onChange={event => setModelQuery(event.target.value)}
+                placeholder="Código, fabricante ou modelo" /></label>
+              <label>Modelo do catálogo<select value={equipment.templateId} onChange={(event) => chooseTemplate(event.target.value)}>
+                <option value="">Cadastro manual</option>
+                {data.equipment_templates.filter((template) => template.kind === equipment.kind && (String(template.id) === equipment.templateId || matchesModel(template, modelQuery))).map((template) => <option key={template.id} value={template.id}>{template.code ? `${template.code} · ` : ''}{template.name}</option>)}
               </select></label>
-              {equipment.mountId && data.assets.find(({ id }) => id === Number(equipment.mountId))?.kind === 'rack'
-                ? <label>Slot no rack<input name="slot" type="number" min={1} max={mountAsset?.slot_count ?? mountAsset?.capacity ?? 24} required value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} /></label>
-                : <label>Slot<input name="slot" type="number" min={1} max={60} value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} disabled /></label>}
-            </>}
+              <label>Fabricante<input name="vendor" maxLength={180} value={equipment.vendor} onChange={(event) => setEquipment({ ...equipment, vendor: event.target.value })} /></label>
+              <label>Modelo<input name="model" maxLength={180} value={equipment.model} onChange={(event) => setEquipment({ ...equipment, model: event.target.value })} /></label>
+              <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={equipment.ipAddress} /></label>
+              <label>Número de série<input name="serial" maxLength={80} defaultValue={equipment.serial} /></label>
+              {equipment.kind === 'rack' ? <>
+                <label>Nº de posições (U)<input name="slotCount" type="number" min={1} max={60} required value={equipment.slotCount} onChange={(event) => setEquipment({ ...equipment, slotCount: event.target.value, capacity: event.target.value })} /></label>
+                <label>Capacidade<input value={equipment.capacity} readOnly /></label>
+              </> : equipment.kind === 'cto' ? <>
+                <label>Capacidade de saídas (CTO)<input name="ctoCapacity" type="number" min={1} max={256} required value={equipment.ctoCapacity} onChange={(event) => setEquipment({ ...equipment, ctoCapacity: event.target.value })} /></label>
+                <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
+                  <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
+                </select></label>
+              </> : <>
+                <label>Capacidade<input name="capacity" type="number" min={1} max={256} value={equipment.capacity} onChange={(event) => setEquipment({ ...equipment, capacity: event.target.value })} /></label>
+                <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
+                  <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
+                </select></label>
+                {equipment.mountId && data.assets.find(({ id }) => id === Number(equipment.mountId))?.kind === 'rack'
+                  ? <label>Slot no rack<input name="slot" type="number" min={1} max={mountAsset?.slot_count ?? mountAsset?.capacity ?? 24} required value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} /></label>
+                  : <label>Slot<input name="slot" type="number" min={1} max={60} value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} disabled /></label>}
+              </>}
+            </div>
+            {equipment.kind !== 'rack' && equipment.kind !== 'cto' && <p className="pop-muted">Escolha o suporte compatível com a categoria: rack, CTO ou poste.</p>}
+            <label>Documentação<textarea name="notes" rows={2} defaultValue={equipment.notes} /></label>
+            {failure && <p className="pop-error" role="alert">{failure}</p>}
           </div>
-          {equipment.kind !== 'rack' && equipment.kind !== 'cto' && <p className="pop-muted">Escolha o suporte compatível com a categoria: rack, CTO ou poste.</p>}
-          <label>Documentação<textarea name="notes" rows={2} defaultValue={equipment.notes} /></label>
-          {failure && <p className="pop-error" role="alert">{failure}</p>}
-          <div className="pop-form-actions"><button type="button" className="inv-secondary" onClick={() => setEquipmentOpen(false)}>Cancelar</button>
+          <div className="pop-form-actions"><button type="button" className="inv-secondary" onClick={closeEquipment}>Cancelar</button>
             <button className="inv-primary" type="submit" disabled={pending}><Save size={16} /> {pending ? 'Salvando…' : 'Cadastrar equipamento'}</button></div>
         </form>
-      </div>}
+      </dialog>}
     </section>
   );
 }

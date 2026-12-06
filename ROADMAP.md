@@ -148,3 +148,7 @@ A migração 015 amplia o lançamento pelo mapa com origem e destino, metragem m
 Passaram 43 testes de backend, três testes no Chromium, a regressão SQL, o build e a validação do Compose. Os testes usaram PostgreSQL/PostGIS via PGlite e dados fictícios. A aplicação da migração na VM Linux permanece pendente.
 
 O script de atualização do inventário teve os fechamentos condicionais das migrações 010 e 011 corrigidos. O `psql` 17 reproduziu o erro anterior e confirmou a aplicação das versões até 015 e a reexecução em instalações descartáveis com e sem demonstração e em uma atualização a partir da versão 009. A validação usou PostgreSQL/PostGIS via PGlite. As configurações Compose de desenvolvimento e produção passaram. [Execução das migrações](docs/arquitetura.md#execução-das-migrações-de-inventário)
+
+## Ajustes de interface do POP e do mapa
+
+O cadastro de equipamento ganhou janela arrastável com rolagem interna e ações visíveis em telas baixas. O mapa reserva espaço para as ferramentas, a base cartográfica e o painel de camadas no celular. A cobertura automatizada verifica as dimensões da janela, o arraste, a navegação por teclado e a separação entre menus e mapa. [Decisões de interface](docs/arquitetura.md#janela-de-equipamento-e-área-cartográfica)

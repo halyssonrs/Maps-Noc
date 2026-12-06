@@ -22,7 +22,7 @@ export interface MapActions {
   zoom: (direction: 1 | -1) => void;
   home: () => void;
   locate: (location: Coordinate) => void;
-  fit: (collection: FeatureCollection, rightPadding?: number) => void;
+  fit: (collection: FeatureCollection) => void;
 }
 
 interface MapCanvasProps extends MapLayers {
@@ -68,9 +68,13 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     },
     home: () => instance.current?.easeTo({ center, zoom: initialZoom(), bearing: 0, pitch: 0, duration: 400 }),
     locate: (location) => instance.current?.easeTo({ center: location, zoom: 16.8, duration: 420 }),
-    fit: (collection, rightPadding = 56) => instance.current?.fitBounds(geographicBounds(collection), {
-      padding: { top: 56, right: rightPadding, bottom: 56, left: 56 }, maxZoom: 16, duration: 420,
-    }),
+    fit: (collection) => {
+      const map = instance.current;
+      if (!map) return;
+      const { clientWidth, clientHeight } = map.getContainer();
+      const padding = Math.min(56, Math.floor(Math.min(clientWidth, clientHeight) / 4));
+      map.fitBounds(geographicBounds(collection), { padding, maxZoom: 16, duration: 420 });
+    },
   }), []);
 
   useEffect(() => {
