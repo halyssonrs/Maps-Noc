@@ -32,7 +32,7 @@ Passaram os cinco testes da API, os dez testes no navegador, a regressão SQL e 
 
 A etapa transforma a visão do inventário em edição direta no mapa e adiciona a ficha de porta óptica. A Fase 1 libera cadastro e edição de equipamentos, cabos, clientes e portas, com fichas técnicas, ocupação e histórico. A Fase 2 oferece ferramentas de registro no mapa para OLT, ONU, DIO e switch, além da leitura de portas com métricas do Zabbix e versionamento por `revision`.
 
-A validação atual inclui o build de produção do frontend e a suíte de testes da API (16 passando; 17 pulados por falta de banco descartável). A migração 009 foi validada sintaticamente com `pglast`. A integração real com PostgreSQL ainda depende de execução em banco descartável; nenhum resultado é apresentado como se tivesse sido produzido em produção.
+A validação atual inclui o build de produção do frontend e a suíte completa da API (33 passando) em PostgreSQL 18.6 com PostGIS 3.6.4 em banco descartável, incluindo a migração 009 e o teste de atualização/histórico. A migração também foi validada sintaticamente com `pglast`. Nenhum equipamento de produção foi alterado.
 
 ## Integração Zabbix
 
