@@ -70,14 +70,14 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 10) AS pop_upgra
     \if :load_demo
         \ir /opt/soul/fixtures/pop_demo.sql
     \endif
-\fi
+\endif
 
 SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 11) AS legacy_capacity_upgraded \gset
 
 \if :legacy_capacity_upgraded
 \else
     \ir /opt/soul/migrations/011_drop_legacy_slot_capacity.sql
-\fi
+\endif
 
 SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 12) AS aerial_upgraded \gset
 \if :aerial_upgraded

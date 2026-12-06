@@ -146,3 +146,5 @@ Passaram 41 testes de backend, dois testes Chromium de inventário, a regressão
 A migração 015 amplia o lançamento pelo mapa com origem e destino, metragem medida, dados de fabricação, tubos e paleta de catálogo. As terminações são conciliadas com as portas das fibras no editor de fusões. A ficha distingue traçado, metragem medida e reserva. [Guia de cabos](README.md#módulo-3--cabos-ópticos)
 
 Passaram 43 testes de backend, três testes no Chromium, a regressão SQL, o build e a validação do Compose. Os testes usaram PostgreSQL/PostGIS via PGlite e dados fictícios. A aplicação da migração na VM Linux permanece pendente.
+
+O script de atualização do inventário teve os fechamentos condicionais das migrações 010 e 011 corrigidos. O `psql` 17 reproduziu o erro anterior e confirmou a aplicação das versões até 015 e a reexecução em instalações descartáveis com e sem demonstração e em uma atualização a partir da versão 009. A validação usou PostgreSQL/PostGIS via PGlite. As configurações Compose de desenvolvimento e produção passaram. [Execução das migrações](docs/arquitetura.md#execução-das-migrações-de-inventário)

@@ -188,3 +188,7 @@ O modelo define as portas, slots e capacidades. Ao instalar a unidade, a API con
 A migração 015 acrescenta metadados à tabela de cabos e paletas ao catálogo existente. As terminações são chaves estrangeiras opcionais. A edição de terminações e a criação de ligações por fibra usam o mesmo bloqueio de topologia para validar a concordância com as portas. Cabos históricos podem continuar com terminações em aberto. As fibras conservam seus IDs e suas conexões.
 
 A metragem medida fica separada da geometria e da reserva. O cálculo de distância do PostGIS usa a mesma base esférica na ficha e no simulador. Cabos de catálogo herdam fabricação e tubos do modelo. Cabos manuais guardam esses campos no registro. A ficha e o editor de fusões compartilham a atribuição de cores validada pelo catálogo.
+
+### Execução das migrações de inventário
+
+Os blocos condicionais de `inventory-upgrade.sql` usam `\if` e `\endif` do `psql`. A correção dos fechamentos das versões 010 e 011 permite repetir a atualização no volume existente. O script continua com `ON_ERROR_STOP` e uma transação única para reverter a execução em caso de erro. [Referência do psql](https://www.postgresql.org/docs/17/app-psql.html)
