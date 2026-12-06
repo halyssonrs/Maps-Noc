@@ -15,7 +15,7 @@ export interface LocationRecord {
   geometry: PointGeometry;
 }
 
-export type AssetKind = 'olt' | 'pole' | 'splice' | 'cto' | 'splitter' | 'ont' | 'odf' | 'router' | 'switch';
+export type AssetKind = 'olt' | 'pole' | 'splice' | 'cto' | 'splitter' | 'ont' | 'odf' | 'router' | 'switch' | 'rack' | 'dio' | 'server' | 'patch_cord' | 'optical_module';
 export type LinkKind = 'fiber' | 'split' | 'patch';
 export type InventoryKind = 'pop' | AssetKind | 'pon' | 'optical' | 'cable' | 'customer';
 export type InventoryTable = 'sites' | 'assets' | 'ports' | 'cables' | 'customers';
@@ -29,6 +29,9 @@ export interface Asset extends LocationRecord {
   template_id: number | null;
   serial_number: string | null;
   cto_capacity: number | null;
+  capacity: number | null;
+  slot_count: number | null;
+  slot: number | null;
 }
 
 export interface Port {
@@ -145,6 +148,8 @@ export interface EquipmentTemplate {
   vendor: string | null;
   model: string | null;
   cto_capacity: number | null;
+  capacity: number | null;
+  slot_count: number | null;
   ports: Pick<Port, 'kind' | 'label' | 'direction'>[];
 }
 
@@ -215,6 +220,7 @@ export const inventoryTitles: Record<InventoryKind, string> = {
   pop: 'POP', olt: 'OLT', pon: 'Porta PON', pole: 'Poste', cable: 'Cabo óptico',
   splice: 'Caixa de emenda', cto: 'CTO', splitter: 'Splitter', ont: 'ONU',
   customer: 'Cliente', optical: 'Porta óptica', odf: 'DIO', router: 'Roteador', switch: 'Switch',
+  rack: 'Rack', dio: 'DIO', server: 'Servidor', patch_cord: 'Patch cord', optical_module: 'Módulo óptico',
 };
 
 export const types = ['pop', 'olt', 'pon', 'pole', 'cable', 'splice', 'cto', 'splitter', 'ont', 'odf', 'switch', 'customer', 'optical'] as const;
@@ -271,6 +277,7 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
   const styleKind: Partial<Record<AssetKind, PointKind>> = {
     olt: 'pop', router: 'pop', switch: 'pop', pole: 'pole', cto: 'cto', splice: 'splice',
     splitter: 'splitter', ont: 'ont', odf: 'splice',
+    rack: 'equipment', dio: 'equipment', server: 'equipment', patch_cord: 'equipment', optical_module: 'equipment',
   };
   const nodes: Feature<Point, NetworkInfo>[] = [
     ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop, status: undefined, assetId: undefined })),

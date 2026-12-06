@@ -17,6 +17,7 @@ import { NocPanel } from './NocPanel';
 import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
 import { InventoryPanel, type MapRegistration } from './InventoryPanel';
+import { PopWorkspace } from './PopWorkspace';
 import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
@@ -25,9 +26,10 @@ import { networkFrom, requestInventory, searchInventory, traceGeometry, type Inv
 
 const icons = {
   pop: Server, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
-  pole: UtilityPole, cto: SquareTerminal, splice: GitFork, customer: UserRound,
+  pole: UtilityPole, cto: SquareTerminal, splice: GitFork, customer: UserRound, equipment: Box,
 };
 const registrationTools = [
+  { kind: 'pop', name: 'POP', icon: Server },
   { kind: 'pole', name: 'Poste', icon: UtilityPole },
   { kind: 'olt', name: 'OLT', icon: Server },
   { kind: 'cto', name: 'CTO', icon: SquareTerminal },
@@ -47,7 +49,7 @@ const emptySelection: Selection | null = null;
 
 export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
-    pop: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: true,
+    pop: true, equipment: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: true,
   });
   const [clustering, setClustering] = useState(true);
   const [drawer, setDrawer] = useState(false);
@@ -67,6 +69,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [projectId, setProjectId] = useState<number | null>(null);
   const [registration, setRegistration] = useState<MapRegistration>();
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
@@ -187,6 +190,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         setDraft(null);
         setDrawer(false);
         setPicker(null);
+        setPopWorkspaceId(null);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -272,6 +276,31 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
     setPicker(kind === 'cable'
       ? { kind: 'line', points: [], receive: line => finishRegistration({ line }) }
       : { kind: 'point', receive: point => finishRegistration({ point }) });
+  }
+
+  function openPop(siteId: number) {
+    setPopWorkspaceId(siteId);
+    setSelection(null);
+    setInventoryOpen(false);
+    setDrawer(false);
+    setPicker(null);
+    setDraft(null);
+    setNocOpen(false);
+    setMonitoringOpen(false);
+    setCorrelationOpen(false);
+    setRadiusOpen(false);
+    setSandboxOpen(false);
+  }
+
+  function handleSelection(next: Selection | null) {
+    setSelection(next);
+    if (!next || !inventory) return;
+    const site = next.kind === 'pop'
+      ? inventory.sites.find(({ code }) => code === next.name)
+      : next.assetId !== undefined
+        ? inventory.sites.find(({ id }) => id === inventory.assets.find((asset) => asset.id === next.assetId)?.site_id)
+        : undefined;
+    if (site) openPop(site.id);
   }
 
   const pickLocation = useCallback((point: Coordinate) => {
@@ -413,7 +442,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
           <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={imports} paths={paths}
             draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
             network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
-            searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={setSelection}
+            searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
             onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
             onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })} />
           <BaseSwitcher value={base} onChange={setBase} disabled={baseStatus === 'unavailable'} />
@@ -534,6 +563,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
       </div>
+      {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
+        onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
     </div>
   );
 }

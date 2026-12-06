@@ -96,7 +96,7 @@ O perfil `inventory` aplica a migração 003 no banco existente. As fichas, seus
 - Para criar equipamentos dentro do mapa, use as ferramentas **OLT**, **ONU**, **DIO** e **Switch** no editor de registro. A ficha do equipamento abre as portas já cadastradas e o editor de óptica. Portas não possuem coordenada própria; elas pertencem ao equipamento e são localizadas pela ficha do equipamento.
 - A migração 009 adiciona os campos ópticos à `noc.port`, cria `noc.port_history`, incrementa `revision` e atualiza `updated_at` em cada alteração. O grant do bootstrap libera leitura e inserção no histórico para a API.
 
-O fluxo com banco descartável pode ser validado com `SOUL_INVENTORY_TEST_DB=1`; os testes de validação do modelo rodam sem banco e o teste de atualização/histórico é pulado na ausência do banco. Neste ambiente, a suíte completa passou **33/33** com PostgreSQL 18.6 e PostGIS 3.6.4, incluindo a aplicação da migração 009 e o teste de atualização/histórico.
+O fluxo com banco descartável pode ser validado com `SOUL_INVENTORY_TEST_DB=1`; os testes de validação do modelo rodam sem banco e o teste de atualização/histórico é pulado na ausência do banco. Neste ambiente, a suíte completa passou **38/38** com PostgreSQL 18.6 e PostGIS 3.6.4, incluindo a aplicação das migrações 010 e 011, o rack com capacidade derivada, o slot de uma unidade funcional acima da capacidade da unidade e o teste de atualização/histórico.
 
 ### Testes do inventário
 
@@ -264,3 +264,15 @@ Abra **Inventário → Projetos** para criar, editar e arquivar projetos com cid
 Na barra lateral **Editor GIS**, escolha o elemento e clique no mapa. Para cabos, marque os vértices e confirme o traçado. O formulário abre com a geometria preenchida e sugere o projeto em exibição. A gravação ocorre ao salvar a ficha.
 
 Em **Inventário → Histórico**, filtre as alterações por tipo de elemento. A lista mostra ação, horário, operador quando autenticado, ID do registro e campos alterados. A migração 008 passa a registrar alterações novas e mantém os elementos existentes disponíveis.
+
+## Editor de infraestrutura FTTH — Módulo 1 (POP e equipamentos)
+
+O editor abre ao selecionar um POP no mapa. Use **POP** na barra de cadastro para criar um POP clicando no mapa; depois, clique no POP para abrir o ambiente interno. A interface foi desenvolvida com identidade e layout próprios do Maps-Noc, inspirados apenas nos padrões de usabilidade de editor de mapa (ferramenta de registro, instância com abas, visual de equipamento), sem reproduzir a interface ou o código do GeoGrid.
+
+As abas do ambiente são **Visão**, **Equipamentos**, **Portas**, **Conexões** e **Caminho**. A aba **Visão** mostra racks com posições ocupadas e livres, selecionando um rack para abrir a lista de equipamentos nele. A aba **Equipamentos** permite cadastrar racks, OLTs, switches, roteadores Huawei NE8000, DIOs, servidores, patch cords, módulos ópticos, splitters, CTOs e ONUs, com fabricante, modelo, série, capacidade, posições em rack, suporte (rack, poste ou CTO) e modelo de catálogo. A aba **Portas** registra portas PON, ópticas e Ethernet com direção e anotações compatíveis. A aba **Conexões** liga portas com fibra, emenda/divisão ou patch cord, validando portas e filtros de tipo. A aba **Caminho** rastreia a ligação até a ONU e mostra os equipamentos e portas do percurso.
+
+O schema reutiliza `noc.asset`, `noc.port`, `noc.link`, `noc.cable` e `noc.fiber`. As migrações 010 e 011 adicionam os tipos `rack`, `dio`, `server`, `patch_cord` e `optical_module`, o layout de racks e a remoção da restrição legada `asset_slot_capacity`. Essa restrição era incorreta porque `slot` é a posição física no rack e `capacity` é a capacidade funcional do equipamento; um servidor de 1U pode ocupar a posição 4 de um rack de 24U. A migração é idempotente e o `inventory-upgrade.sql` aplica as duas etapas em ambientes já migrados.
+
+A suíte de API passou **38/38** no PostgreSQL 18.6 + PostGIS 3.6.4, com os testes de POP, racks, layouts, portas, ligações, rastreamento e atualização de equipamento. O build de TypeScript e Vite passou. A validação visual navegador ainda fica limitada por dependências system ausentes do Chromium neste ambiente; o contrato e o build foram verificados, mas não houve captura de tela em produção.
+
+Ver também [Decisões do editor de infraestrutura FTTH](docs/arquitetura.md) e a [atualização do roadmap](ROADMAP.md).

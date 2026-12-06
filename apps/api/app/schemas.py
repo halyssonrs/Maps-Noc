@@ -2,9 +2,12 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-
-Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
+Code = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+]
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)
+]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=8000)]
 Key = Annotated[int, Field(gt=0)]
 Longitude = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
@@ -12,7 +15,22 @@ Latitude = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 Point = tuple[Longitude, Latitude]
 Line = Annotated[list[Point], Field(min_length=2, max_length=5000)]
 Capacity = Annotated[int, Field(ge=1, le=256)]
-AssetKind = Literal["olt", "pole", "splice", "cto", "splitter", "ont", "odf", "router", "switch"]
+AssetKind = Literal[
+    "olt",
+    "pole",
+    "splice",
+    "cto",
+    "splitter",
+    "ont",
+    "odf",
+    "router",
+    "switch",
+    "rack",
+    "dio",
+    "server",
+    "patch_cord",
+    "optical_module",
+]
 Strands = Annotated[int, Field(ge=1, le=864)]
 Reserve = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
 
@@ -43,6 +61,9 @@ class AssetCreate(InventoryModel):
     vendor: Name | None = None
     model: Name | None = None
     cto_capacity: Capacity | None = None
+    capacity: Capacity | None = None
+    slot_count: Annotated[int, Field(ge=1, le=60)] | None = None
+    slot: Annotated[int, Field(ge=1, le=60)] | None = None
     template_id: Key | None = None
     serial_number: Code | None = None
     notes: Notes = ""
@@ -50,15 +71,48 @@ class AssetCreate(InventoryModel):
     @model_validator(mode="after")
     def check_cto(self):
         if (self.kind != "cto" and self.cto_capacity is not None) or (
-            self.kind == "cto" and self.cto_capacity is None and self.template_id is None
+            self.kind == "cto"
+            and self.cto_capacity is None
+            and self.template_id is None
         ):
-            raise ValueError("Informe capacidade somente para CTOs. A capacidade da CTO é obrigatória.")
+            raise ValueError(
+                "Informe capacidade somente para CTOs. A capacidade da CTO é obrigatória."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def check_layout(self):
+        if self.kind == "rack" and self.template_id is None and self.slot_count is None:
+            raise ValueError("Um rack deve informar o número de posições (U).")
+        if (
+            self.kind == "rack"
+            and self.capacity is not None
+            and self.slot_count is not None
+            and self.capacity != self.slot_count
+        ):
+            raise ValueError("A capacidade do rack é igual ao número de posições.")
+        if self.kind == "rack" and self.mount_id is not None:
+            raise ValueError("Um rack não pode ser montado em outro equipamento.")
+        if self.slot is not None and self.mount_id is None:
+            raise ValueError("Informe o rack ao definir o slot.")
+        if (
+            self.slot_count is not None
+            and self.capacity is not None
+            and self.slot_count > self.capacity
+        ):
+            raise ValueError("O número de posições não pode exceder a capacidade.")
+        if (
+            self.template_id is None
+            and self.kind in ("dio", "server", "patch_cord", "optical_module")
+            and self.capacity is None
+        ):
+            raise ValueError("Informe a capacidade deste equipamento.")
         return self
 
 
 class PortTemplate(InventoryModel):
     label: Code
-    kind: Literal["pon", "optical"]
+    kind: Literal["pon", "optical", "ethernet"]
     direction: Literal["in", "out"]
 
 
@@ -73,16 +127,36 @@ class EquipmentTemplateCreate(InventoryModel):
     vendor: Name | None = None
     model: Name | None = None
     cto_capacity: Capacity | None = None
+    capacity: Capacity | None = None
+    slot_count: Annotated[int, Field(ge=1, le=60)] | None = None
     ports: Annotated[list[PortTemplate], Field(max_length=256)]
 
     @model_validator(mode="after")
     def validate_capacity_and_names(self):
         if self.kind == "pole":
-            raise ValueError("Selecione uma categoria de equipamento óptico ou de rede.")
+            raise ValueError(
+                "Selecione uma categoria de equipamento óptico ou de rede."
+            )
         if (self.kind == "cto") != (self.cto_capacity is not None):
             raise ValueError("A capacidade é obrigatória somente no modelo de CTO.")
-        if self.cto_capacity is not None and sum(port.direction == "out" for port in self.ports) > self.cto_capacity:
+        if self.kind == "rack":
+            if self.slot_count is None or self.capacity != self.slot_count:
+                raise ValueError(
+                    "O modelo de rack precisa de capacidade igual ao número de posições."
+                )
+            if self.ports:
+                raise ValueError("Um modelo de rack não deve definir portas.")
+        if (
+            self.cto_capacity is not None
+            and sum(port.direction == "out" for port in self.ports) > self.cto_capacity
+        ):
             raise ValueError("A lista de saídas excede a capacidade do modelo de CTO.")
+        if (
+            self.slot_count is not None
+            and self.capacity is not None
+            and self.slot_count > self.capacity
+        ):
+            raise ValueError("O número de posições não pode exceder a capacidade.")
         if len({port.label.casefold() for port in self.ports}) != len(self.ports):
             raise ValueError("Use rótulos de portas distintos no modelo.")
         return self
@@ -98,8 +172,13 @@ class CableTemplateCreate(InventoryModel):
 
     @model_validator(mode="after")
     def validate_tubes(self):
-        if self.fibers_per_tube is not None and self.strand_count % self.fibers_per_tube:
-            raise ValueError("A quantidade de fibras deve ser divisível pelo número de fibras por tubo.")
+        if (
+            self.fibers_per_tube is not None
+            and self.strand_count % self.fibers_per_tube
+        ):
+            raise ValueError(
+                "A quantidade de fibras deve ser divisível pelo número de fibras por tubo."
+            )
         return self
 
 
@@ -117,13 +196,17 @@ class CableCreate(InventoryModel):
     @model_validator(mode="after")
     def validate_strand_count(self):
         if self.template_id is None and self.strand_count is None:
-            raise ValueError("Escolha um modelo de cabo ou informe a quantidade de fibras.")
+            raise ValueError(
+                "Escolha um modelo de cabo ou informe a quantidade de fibras."
+            )
         return self
 
 
 class ServiceCreate(InventoryModel):
     code: Code
-    pppoe_login: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
+    pppoe_login: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)
+    ]
     ont_port_id: Key
 
 
@@ -154,6 +237,11 @@ class RecordEdit(InventoryModel):
     point: Point | None = None
     line: Line | None = None
     cto_capacity: Capacity | None = None
+    capacity: Capacity | None = None
+    slot_count: Annotated[int, Field(ge=1, le=60)] | None = None
+    slot: Annotated[int, Field(ge=1, le=60)] | None = None
+    mount_id: Key | None = None
+    site_id: Key | None = None
     serial_number: Code | None = None
     vendor: Name | None = None
     model: Name | None = None

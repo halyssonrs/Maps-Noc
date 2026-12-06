@@ -30,7 +30,7 @@ def validate_link(db, data):
     internal = up["asset_id"] == down["asset_id"]
     direction = (up["direction"], down["direction"])
     if data.kind == "split":
-        valid = internal and up["asset_kind"] == "splitter" and direction == ("in", "out")
+        valid = internal and up["asset_kind"] in ("splitter", "dio") and direction == ("in", "out")
     elif internal:
         valid = data.kind == "patch" and up["asset_kind"] in ("cto", "splice", "odf") and direction == ("in", "out")
     else:

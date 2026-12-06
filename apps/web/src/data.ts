@@ -2,7 +2,7 @@ import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { MapState } from './noc';
 
 export type Coordinate = [number, number];
-export type PointKind = 'pop' | 'splitter' | 'ont' | 'pole' | 'cto' | 'splice' | 'customer';
+export type PointKind = 'pop' | 'splitter' | 'ont' | 'pole' | 'cto' | 'splice' | 'customer' | 'equipment';
 export type NetworkKind = PointKind | 'fiber' | 'backbone';
 
 export interface NetworkInfo {
@@ -23,6 +23,7 @@ export const center: Coordinate = [-46.6108, -23.5512];
 
 export const categories = [
   { id: 'pop', name: 'POPs e OLTs', color: '#48d8ef' },
+  { id: 'equipment', name: 'Equipamentos do POP', color: '#7ee0b0' },
   { id: 'splitter', name: 'Splitters', color: '#f5b65e' },
   { id: 'ont', name: 'Terminais ONT', color: '#66e3ab' },
   { id: 'fiber', name: 'Cabos ópticos', color: '#44d7ea' },

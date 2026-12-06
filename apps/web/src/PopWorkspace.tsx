@@ -1,0 +1,628 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  ArrowLeft, Box, Cable, Cpu, GitFork, HardDrive, Network, Plus, RefreshCw, Save, Server,
+  SquareTerminal, Trash2, X,
+} from 'lucide-react';
+import { portLabel, requestInventory, type Asset, type AssetKind, type Inventory, type InventoryLink, type Port } from './inventory';
+
+interface Props {
+  data: Inventory;
+  siteId: number;
+  onClose: () => void;
+  onReload: () => Promise<void>;
+}
+
+type Tab = 'visao' | 'equipamentos' | 'portas' | 'conexoes' | 'caminho';
+
+const KINDS: { kind: AssetKind; label: string; icon: typeof Server }[] = [
+  { kind: 'olt', label: 'OLT', icon: Server },
+  { kind: 'switch', label: 'Switch', icon: Network },
+  { kind: 'router', label: 'Roteador NE8000', icon: Cpu },
+  { kind: 'dio', label: 'DIO', icon: GitFork },
+  { kind: 'server', label: 'Servidor', icon: HardDrive },
+  { kind: 'patch_cord', label: 'Patch cord', icon: Cable },
+  { kind: 'optical_module', label: 'Módulo óptico', icon: Box },
+  { kind: 'rack', label: 'Rack', icon: HardDrive },
+  { kind: 'splitter', label: 'Splitter', icon: GitFork },
+  { kind: 'cto', label: 'CTO', icon: SquareTerminal },
+  { kind: 'ont', label: 'ONU', icon: Box },
+];
+
+interface EquipmentForm {
+  code: string;
+  name: string;
+  kind: AssetKind;
+  vendor: string;
+  model: string;
+  serial: string;
+  capacity: string;
+  slotCount: string;
+  ctoCapacity: string;
+  mountId: string;
+  slot: string;
+  templateId: string;
+  notes: string;
+}
+
+const emptyEquipment: EquipmentForm = {
+  code: '', name: '', kind: 'olt', vendor: '', model: '', serial: '',
+  capacity: '32', slotCount: '', ctoCapacity: '8', mountId: '', slot: '', templateId: '', notes: '',
+};
+
+interface LinkForm {
+  upstream_port_id: string;
+  downstream_port_id: string;
+  kind: 'fiber' | 'split' | 'patch';
+  fiber_id: string;
+  notes: string;
+}
+
+interface PathStep {
+  port: Port;
+  asset: Asset;
+  link?: InventoryLink;
+  cable?: { id: number; code: string };
+}
+
+function findPath(data: Inventory, startId: number): { steps: PathStep[]; complete: boolean } {
+  const ports = new Map(data.ports.map((port) => [port.id, port]));
+  const assets = new Map(data.assets.map((asset) => [asset.id, asset]));
+  const fibers = new Map(data.fibers.map((fiber) => [fiber.id, fiber]));
+  const cables = new Map(data.cables.map((cable) => [cable.id, cable]));
+  const steps: PathStep[] = [];
+  let current = startId;
+  const visited = new Set<number>();
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    const port = ports.get(current);
+    const asset = port ? assets.get(port.asset_id) : undefined;
+    if (!port || !asset) break;
+    const link = data.links.find((edge) => edge.upstream_port_id === current && !visited.has(edge.downstream_port_id));
+    const fiber = link?.fiber_id ? fibers.get(link.fiber_id) : undefined;
+    steps.push({ port, asset, link, cable: fiber ? cables.get(fiber.cable_id) : undefined });
+    if (asset.kind === 'ont') break;
+    if (!link) break;
+    current = link.downstream_port_id;
+  }
+  return { steps, complete: steps.length > 0 && steps[steps.length - 1].asset.kind === 'ont' };
+}
+
+function portAsset(data: Inventory, portId: number): Asset | undefined {
+  const port = data.ports.find(({ id }) => id === portId);
+  return port ? data.assets.find(({ id }) => id === port.asset_id) : undefined;
+}
+
+export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
+  const [tab, setTab] = useState<Tab>('visao');
+  const [query, setQuery] = useState('');
+  const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
+  const [activeRackId, setActiveRackId] = useState<number | null>(null);
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
+  const [portOpen, setPortOpen] = useState(false);
+  const [traceStart, setTraceStart] = useState('');
+  const [equipment, setEquipment] = useState<EquipmentForm>(emptyEquipment);
+  const [portForm, setPortForm] = useState({ asset_id: '', label: '', kind: 'optical' as Port['kind'], direction: 'out' as 'in' | 'out', notes: '' });
+  const [linkForm, setLinkForm] = useState<LinkForm>({ upstream_port_id: '', downstream_port_id: '', kind: 'fiber', fiber_id: '', notes: '' });
+  const [failure, setFailure] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pending, setPending] = useState(false);
+
+  const pop = data.sites.find(({ id }) => id === siteId);
+  const popAssets = useMemo(() => data.assets.filter((asset) => asset.site_id === siteId), [data, siteId]);
+  const racks = useMemo(() => popAssets.filter((asset) => asset.kind === 'rack'), [popAssets]);
+  const activeRack = racks.find(({ id }) => id === activeRackId) ?? racks[0] ?? null;
+  const selectedAsset = popAssets.find(({ id }) => id === selectedAssetId) ?? popAssets[0] ?? null;
+  const filteredAssets = popAssets.filter((asset) => {
+    const term = query.trim().toLowerCase();
+    return !term || `${asset.code} ${asset.name ?? ''} ${asset.vendor ?? ''} ${asset.model ?? ''}`.toLowerCase().includes(term);
+  });
+  const portsOf = (assetId: number | null | undefined): Port[] => assetId ? data.ports.filter((port) => port.asset_id === assetId) : [];
+  const portKindOptions = (kind: Asset['kind']): Port['kind'][] => {
+    switch (kind) {
+      case 'olt': return ['pon', 'optical', 'ethernet'];
+      case 'switch': case 'router': case 'server': return ['ethernet'];
+      case 'dio': case 'splitter': case 'cto': case 'splice': case 'odf': case 'optical_module': return ['optical'];
+      case 'patch_cord': return ['optical', 'ethernet'];
+      case 'ont': return ['optical'];
+      default: return [];
+    }
+  };
+  const allowedPortKinds = selectedAsset ? portKindOptions(selectedAsset.kind) : [];
+  const selectedPorts = portsOf(selectedAsset?.id);
+  const mountAssets = popAssets.filter((asset) => {
+    if (equipment.kind === 'rack') return false;
+    if (equipment.kind === 'dio') return asset.kind === 'rack' || asset.kind === 'cto' || asset.kind === 'pole';
+    if (equipment.kind === 'splitter') return asset.kind === 'cto' || asset.kind === 'pole';
+    if (equipment.kind === 'olt' || equipment.kind === 'switch' || equipment.kind === 'router' || equipment.kind === 'server' || equipment.kind === 'optical_module') return asset.kind === 'rack' || asset.kind === 'pole';
+    return asset.kind === 'pole';
+  });
+  const usedFibers = new Set(data.links.map((link) => link.fiber_id).filter((id): id is number => id !== null));
+  const freeFibers = data.fibers.filter((fiber) => !usedFibers.has(fiber.id));
+  const popAssetIds = new Set(popAssets.map(({ id }) => id));
+  const popLinks = data.links.filter((link) => {
+    const upstream = portAsset(data, link.upstream_port_id);
+    const downstream = portAsset(data, link.downstream_port_id);
+    return (upstream && popAssetIds.has(upstream.id)) || (downstream && popAssetIds.has(downstream.id));
+  });
+  const mountAsset = equipment.mountId ? popAssets.find(({ id }) => id === Number(equipment.mountId)) : null;
+  const selectedUpstreamAsset = linkForm.upstream_port_id ? portAsset(data, Number(linkForm.upstream_port_id)) : null;
+  const isSplitAsset = (asset: Asset | undefined) => asset?.kind === 'splitter' || asset?.kind === 'dio';
+  const isPatchAsset = (asset: Asset | undefined) => asset?.kind === 'cto' || asset?.kind === 'splice' || asset?.kind === 'odf';
+  const fiberUpstream = data.ports
+    .filter((port) => port.direction === 'out' && (port.kind === 'pon' || port.kind === 'optical') && portAsset(data, port.id)?.kind !== 'ont')
+    .map((port) => ({ port, asset: portAsset(data, port.id) }));
+  const fiberDownstream = data.ports
+    .filter((port) => port.direction === 'in' && port.kind === 'optical' && portAsset(data, port.id)?.kind !== 'olt')
+    .map((port) => ({ port, asset: portAsset(data, port.id) }));
+  const splitUpstream = data.ports.filter((port) => port.direction === 'in' && port.kind === 'optical' && isSplitAsset(portAsset(data, port.id)));
+  const splitDownstream = selectedUpstreamAsset && isSplitAsset(selectedUpstreamAsset)
+    ? data.ports.filter((port) => port.asset_id === selectedUpstreamAsset.id && port.direction === 'out' && port.kind === 'optical')
+    : [];
+  const patchUpstream = data.ports.filter((port) => port.direction === 'in' && port.kind === 'optical' && isPatchAsset(portAsset(data, port.id)));
+  const patchDownstream = selectedUpstreamAsset && isPatchAsset(selectedUpstreamAsset)
+    ? data.ports.filter((port) => port.asset_id === selectedUpstreamAsset.id && port.direction === 'out' && port.kind === 'optical')
+    : [];
+  const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
+  const rackSlots = activeRack ? Array.from({ length: Math.max(1, activeRack.slot_count ?? activeRack.capacity ?? 24) }, (_, index) => index + 1) : [];
+  const assetsBySlot = new Map(
+    data.assets.filter((asset) => asset.mount_id === activeRack?.id && asset.slot != null)
+      .map((asset) => [asset.slot, asset]),
+  );
+
+  if (!pop) {
+    return <section className="pop-workspace"><div className="pop-modal"><p>POP não encontrado.</p><button type="button" onClick={onClose}>Fechar</button></div></section>;
+  }
+
+  async function reload() {
+    setNotice('');
+    await onReload();
+  }
+
+  function defaultCapacity(kind: AssetKind): string {
+    if (kind === 'rack') return '24';
+    if (kind === 'dio' || kind === 'server' || kind === 'patch_cord' || kind === 'optical_module') return '1';
+    return '32';
+  }
+
+  function openEquipment(kind: AssetKind = 'olt') {
+    setFailure('');
+    setNotice('');
+    setEquipment({
+      ...emptyEquipment,
+      kind,
+      capacity: defaultCapacity(kind),
+      slotCount: kind === 'rack' ? '24' : '',
+      mountId: kind === 'rack' ? '' : '',
+      templateId: '',
+    });
+    setEquipmentOpen(true);
+  }
+
+  function chooseKind(kind: AssetKind) {
+    setEquipment((current) => ({
+      ...current,
+      kind,
+      capacity: kind === 'rack' ? '24' : current.capacity || defaultCapacity(kind),
+      slotCount: kind === 'rack' ? '24' : '',
+      mountId: '',
+      slot: '',
+      templateId: '',
+    }));
+  }
+
+  function chooseTemplate(templateId: string) {
+    const template = data.equipment_templates.find(({ id }) => id === Number(templateId));
+    setEquipment((current) => ({
+      ...current,
+      templateId,
+      vendor: template?.vendor ?? current.vendor,
+      model: template?.model ?? current.model,
+      capacity: template?.capacity?.toString() ?? current.capacity,
+      slotCount: template?.slot_count?.toString() ?? current.slotCount,
+      ctoCapacity: template?.cto_capacity?.toString() ?? current.ctoCapacity,
+    }));
+  }
+
+  async function submitEquipment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setFailure('');
+    setPending(true);
+    try {
+      const form = new FormData(event.currentTarget);
+      const values = (key: string) => String(form.get(key) ?? '').trim();
+      const mountId = values('mount') ? Number(values('mount')) : null;
+      const slot = values('slot') ? Number(values('slot')) : null;
+      if (equipment.kind === 'rack' && (!values('slotCount') || !values('code'))) throw new Error('Informe o código e o número de posições do rack.');
+      if (mountId !== null && data.assets.find(({ id }) => id === mountId)?.kind === 'rack' && (slot === null || slot < 1)) {
+        throw new Error('Informe a posição (slot) dentro do rack.');
+      }
+      if (mountId !== null && data.assets.find(({ id }) => id === mountId)?.kind !== 'rack' && slot !== null) {
+        throw new Error('Este suporte não aceita posições de rack.');
+      }
+      if (equipment.kind === 'dio' || equipment.kind === 'server' || equipment.kind === 'patch_cord' || equipment.kind === 'optical_module') {
+        if (!equipment.templateId && !values('capacity')) throw new Error('Informe a capacidade deste equipamento.');
+      }
+      const payload: Record<string, unknown> = {
+        code: values('code'), name: values('name'), kind: equipment.kind,
+        site_id: pop!.id, vendor: values('vendor') || null, model: values('model') || null,
+        serial_number: values('serial') || null, notes: values('notes'),
+        point: pop!.geometry.coordinates,
+        mount_id: mountId, slot,
+      };
+      if (equipment.templateId) payload.template_id = Number(equipment.templateId);
+      if (equipment.kind === 'rack') {
+        const slots = Number(values('slotCount'));
+        payload.capacity = slots;
+        payload.slot_count = slots;
+        payload.mount_id = null;
+        payload.slot = null;
+      } else if (equipment.kind === 'cto') {
+        payload.cto_capacity = Number(values('ctoCapacity') || 8);
+        payload.capacity = null;
+        payload.slot_count = null;
+      } else {
+        payload.capacity = equipment.templateId ? null : (values('capacity') ? Number(values('capacity')) : null);
+        payload.slot_count = null;
+      }
+      const result = await requestInventory<{ id: number }>('/assets', { method: 'POST', body: JSON.stringify(payload) });
+      setEquipmentOpen(false);
+      setSelectedAssetId(result.id);
+      setActiveRackId(null);
+      await reload();
+      setNotice(`${values('code')} cadastrado no POP.`);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível cadastrar o equipamento.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function submitPort(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setFailure('');
+    setPending(true);
+    try {
+      const form = new FormData(event.currentTarget);
+      const assetId = Number(form.get('asset_id'));
+      const kind = String(form.get('kind'));
+      const asset = data.assets.find(({ id }) => id === assetId);
+      const direction = kind === 'pon' ? 'out' : asset?.kind === 'ont' ? 'in' : String(form.get('direction') || 'out');
+      const payload = {
+        asset_id: assetId, label: String(form.get('label') ?? '').trim(), kind,
+        direction,
+        notes: String(form.get('notes') ?? ''),
+      };
+      if (!payload.label) throw new Error('Informe o rótulo da porta.');
+      await requestInventory('/ports', { method: 'POST', body: JSON.stringify(payload) });
+      setPortOpen(false);
+      setSelectedAssetId(assetId);
+      await reload();
+      setNotice(`Porta ${payload.label} criada.`);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível criar a porta.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function removeLink(linkId: number) {
+    if (pending) return;
+    setFailure('');
+    setPending(true);
+    try {
+      await requestInventory(`/links/${linkId}`, { method: 'DELETE' });
+      await reload();
+      setNotice('Conexão removida.');
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível remover a conexão.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function submitLink() {
+    if (pending) return;
+    setFailure('');
+    setPending(true);
+    try {
+      const kind = linkForm.kind;
+      const payload = {
+        upstream_port_id: Number(linkForm.upstream_port_id),
+        downstream_port_id: Number(linkForm.downstream_port_id),
+        kind,
+        fiber_id: kind === 'fiber' ? Number(linkForm.fiber_id) : null,
+        notes: linkForm.notes,
+      };
+      if (!linkForm.upstream_port_id || !linkForm.downstream_port_id) throw new Error('Selecione as portas upstream e downstream.');
+      if (kind === 'fiber' && !linkForm.fiber_id) throw new Error('Escolha uma fibra livre para a conexão por cabo.');
+      await requestInventory('/links', { method: 'POST', body: JSON.stringify(payload) });
+      await reload();
+      setNotice('Conexão óptica registrada.');
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível criar a conexão.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="pop-workspace" aria-label={`Ambiente do POP ${pop.code}`}>
+      <header className="pop-header">
+        <button type="button" className="pop-back" onClick={onClose}><ArrowLeft size={18} /> Voltar ao mapa</button>
+        <div className="pop-title">
+          <span className="pop-title-icon"><Server size={22} /></span>
+          <div><span className="pop-kicker">POP / ambiente interno</span><h1>{pop.code}</h1><p>{pop.name}{pop.city ? ` · ${pop.city}` : ''}</p></div>
+        </div>
+        <div className="pop-header-actions">
+          <span className="pop-stat"><strong>{popAssets.length}</strong><span>equipamentos</span></span>
+          <button type="button" className="inv-secondary" onClick={() => void reload()}><RefreshCw size={15} /> Atualizar</button>
+          <button type="button" className="inv-primary" onClick={() => openEquipment('olt')}><Plus size={16} /> Novo equipamento</button>
+          <button type="button" className="plain-button pop-close" onClick={onClose} aria-label="Fechar ambiente do POP"><X size={20} /></button>
+        </div>
+      </header>
+
+      <div className="pop-layout">
+        <aside className="pop-sidebar">
+          <div className="pop-sidebar-title"><span>Racks</span><strong>{racks.length}</strong></div>
+          <div className="pop-rack-list">
+            {racks.map((rack) => <button key={rack.id} type="button" className={activeRack?.id === rack.id ? 'pop-rack-item active' : 'pop-rack-item'}
+              onClick={() => { setActiveRackId(rack.id); setSelectedAssetId(rack.id); }}>
+              <strong>{rack.code}</strong><small>{rack.slot_count ?? rack.capacity ?? 0} U · {portsOf(rack.id).length} portas</small>
+            </button>)}
+            {!racks.length && <p className="pop-muted">Nenhum rack cadastrado.</p>}
+          </div>
+          <div className="pop-sidebar-title"><span>Equipamentos</span><strong>{popAssets.length}</strong></div>
+          <label className="pop-search">Filtrar<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Código, modelo ou fabricante" /></label>
+          <div className="pop-equipment-list">
+            {filteredAssets.map((asset) => {
+              const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
+              return <button key={asset.id} type="button" className={selectedAsset?.id === asset.id ? 'pop-equipment-item active' : 'pop-equipment-item'}
+                onClick={() => { setSelectedAssetId(asset.id); if (asset.kind !== 'rack') setTab('portas'); }}>
+                <span className="pop-equipment-icon"><Icon size={16} /></span>
+                <span><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''}</small><small>{asset.kind === 'rack' ? `${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO ${asset.cto_capacity ?? '—'} saídas` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small></span>
+                <Plus size={14} />
+              </button>;
+            })}
+            {!filteredAssets.length && <p className="pop-muted">Nenhum equipamento encontrado.</p>}
+          </div>
+        </aside>
+
+        <main className="pop-main">
+          <nav className="pop-tabs" aria-label="Seções do POP">
+            <button type="button" className={tab === 'visao' ? 'active' : ''} onClick={() => setTab('visao')}>Visão do rack</button>
+            <button type="button" className={tab === 'equipamentos' ? 'active' : ''} onClick={() => setTab('equipamentos')}>Equipamentos</button>
+            <button type="button" className={tab === 'portas' ? 'active' : ''} onClick={() => setTab('portas')}>Portas</button>
+            <button type="button" className={tab === 'conexoes' ? 'active' : ''} onClick={() => setTab('conexoes')}>Conexões</button>
+            <button type="button" className={tab === 'caminho' ? 'active' : ''} onClick={() => setTab('caminho')}>Caminho</button>
+          </nav>
+
+          {tab === 'visao' && <div className="pop-overview">
+            <section className="pop-rack-panel">
+              <div className="pop-section-head">
+                <div><h2>{activeRack ? activeRack.code : 'Rack'}</h2><p>{activeRack ? `${activeRack.slot_count ?? activeRack.capacity ?? 0} posições · ${assetsBySlot.size} ocupadas` : 'Cadastre um rack para visualizar as posições.'}</p></div>
+                {activeRack && <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Equipamento no rack</button>}
+              </div>
+              {activeRack ? <div className="rack-scroll"><div className="rack-visual">
+                {rackSlots.map((slot) => {
+                  const asset = assetsBySlot.get(slot);
+                  return asset ? <button key={slot} type="button" className="rack-row used" onClick={() => setSelectedAssetId(asset.id)}>
+                    <span className="rack-slot">{String(slot).padStart(2, '0')}</span>
+                    <span className="rack-row-body"><strong>{asset.code}</strong><small>{asset.kind}{asset.model ? ` · ${asset.model}` : ''}</small></span>
+                    <span className="rack-row-meta">{portsOf(asset.id).length} portas</span>
+                  </button> : <div key={slot} className="rack-row empty"><span className="rack-slot">{String(slot).padStart(2, '0')}</span><span className="rack-row-body"><em>Livre</em></span></div>;
+                })}
+              </div></div> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
+            </section>
+
+            <section className="pop-equipment-grid">
+              <div className="pop-section-head"><div><h2>Equipamentos do POP</h2><p>{popAssets.length} registros · clique para abrir portas e conexões</p></div>
+                <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Novo</button></div>
+              <div className="pop-card-grid">
+                {filteredAssets.map((asset) => {
+                  const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
+                  return <button key={asset.id} type="button" className={selectedAsset?.id === asset.id ? 'pop-card active' : 'pop-card'} onClick={() => { setSelectedAssetId(asset.id); setTab(asset.kind === 'rack' ? 'visao' : 'portas'); }}>
+                    <span className="pop-card-icon"><Icon size={20} /></span>
+                    <div><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''}</small>
+                      <small>{asset.kind === 'rack' ? `Rack · ${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO · ${asset.cto_capacity ?? 0} saídas` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small>
+                      <small>{portsOf(asset.id).length} portas</small></div>
+                    <span className="pop-card-arrow">→</span>
+                  </button>;
+                })}
+                {!filteredAssets.length && <p className="pop-muted">Nenhum equipamento no filtro.</p>}
+              </div>
+            </section>
+          </div>}
+
+          {tab === 'equipamentos' && <div className="pop-panel">
+            <div className="pop-section-head"><div><h2>Cadastro de equipamentos</h2><p>Fabricante, modelo, slots, capacidade e portas.</p></div>
+              <button type="button" className="inv-primary" onClick={() => openEquipment('olt')}><Plus size={16} /> Novo equipamento</button></div>
+            <div className="pop-kind-grid">
+              {KINDS.map(({ kind, label, icon: Icon }) => <button key={kind} type="button" className="pop-kind" onClick={() => openEquipment(kind)}><Icon size={18} />{label}</button>)}
+            </div>
+            <div className="pop-record-list">
+              {filteredAssets.map((asset) => {
+                const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
+                return <article key={asset.id} className="pop-record">
+                  <span className="pop-card-icon"><Icon size={18} /></span>
+                  <div><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''} · {asset.kind}</small>
+                    <small>{asset.kind === 'rack' ? `${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO ${asset.cto_capacity ?? 0}` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small></div>
+                  <span className="pop-port-count">{portsOf(asset.id).length} portas</span>
+                  <button type="button" className="inv-secondary" onClick={() => { setSelectedAssetId(asset.id); setTab('portas'); }}>Ver portas</button>
+                </article>;
+              })}
+              {!filteredAssets.length && <p className="pop-muted">Nenhum equipamento para exibir.</p>}
+            </div>
+          </div>}
+
+          {tab === 'portas' && <div className="pop-panel">
+            <div className="pop-section-head"><div><h2>Portas de {selectedAsset?.code ?? 'equipamento'}</h2><p>{selectedAsset ? `${selectedAsset.vendor ?? ''} ${selectedAsset.model ?? ''} · ${selectedPorts.length} portas` : 'Selecione um equipamento.'}</p></div>
+              <button type="button" className="inv-primary" onClick={() => {
+                if (!selectedAsset || allowedPortKinds.length === 0) return;
+                const first = allowedPortKinds[0] ?? 'optical';
+                setPortForm({ asset_id: String(selectedAsset.id), label: '', kind: first, direction: selectedAsset.kind === 'ont' ? 'in' : first === 'pon' ? 'out' : 'in', notes: '' });
+                setPortOpen(true);
+              }} disabled={!selectedAsset || allowedPortKinds.length === 0}><Plus size={16} /> Nova porta</button></div>
+            {selectedAsset && <div className="pop-detail-grid">
+              <div className="pop-detail"><span>Fabricante</span><strong>{selectedAsset.vendor ?? '—'}</strong></div>
+              <div className="pop-detail"><span>Modelo</span><strong>{selectedAsset.model ?? '—'}</strong></div>
+              <div className="pop-detail"><span>Capacidade</span><strong>{selectedAsset.kind === 'rack' ? `${selectedAsset.slot_count ?? selectedAsset.capacity ?? 0} U` : selectedAsset.kind === 'cto' ? `${selectedAsset.cto_capacity ?? 0} saídas` : `${selectedAsset.capacity ?? '—'}`}</strong></div>
+              <div className="pop-detail"><span>Posição</span><strong>{selectedAsset.slot ? `Slot ${selectedAsset.slot}` : selectedAsset.mount_id ? 'Montado' : 'Sem suporte'}</strong></div>
+            </div>}
+            <div className="pop-port-table">
+              <div className="pop-table-head"><span>Rótulo</span><span>Tipo</span><span>Direção</span><span>Estado</span><span /></div>
+              {selectedPorts.map((port) => {
+                const connected = data.links.some((link) => link.upstream_port_id === port.id || link.downstream_port_id === port.id);
+                const served = data.services.some((service) => service.ont_port_id === port.id && service.active);
+                return <div className="pop-table-row" key={port.id}><span>{port.label}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
+                  <span>{port.direction === 'in' ? 'Entrada' : port.direction === 'out' ? 'Saída' : '—'}</span>
+                  <span className={served ? 'tech-in-use' : connected ? 'tech-connected' : ''}>{served ? 'Serviço ativo' : connected ? 'Conectada' : 'Livre'}</span>
+                  {port.kind === 'ethernet' ? <span className="pop-muted">Ethernet</span>
+                                      : port.direction === 'out' || port.kind === 'pon'
+                                        ? <button type="button" className="plain-button" onClick={() => {
+                                            setLinkForm({ upstream_port_id: String(port.id), downstream_port_id: '', kind: 'fiber', fiber_id: '', notes: '' });
+                                            setTab('conexoes');
+                                          }}>Vincular</button>
+                                        : <span className="pop-muted">Entrada</span>}</div>;
+              })}
+              {!selectedPorts.length && <p className="pop-muted">Este equipamento não possui portas cadastradas.</p>}
+            </div>
+            {portOpen && selectedAsset && <form className="pop-modal" onSubmit={submitPort}>
+              <div className="pop-modal-head"><div><h3>Nova porta</h3><p>{selectedAsset.code}</p></div><button type="button" className="plain-button" onClick={() => setPortOpen(false)} aria-label="Fechar"><X size={18} /></button></div>
+              <div className="pop-form-grid">
+                <label>Equipamento<select name="asset_id" value={portForm.asset_id} onChange={(event) => setPortForm({ ...portForm, asset_id: event.target.value })}>
+                  {popAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code}</option>)}
+                </select></label>
+                <label>Rótulo<input name="label" required maxLength={80} placeholder="0/1/0, IN 1, ETH 1" /></label>
+                <label>Tipo<select name="kind" value={portForm.kind} onChange={(event) => setPortForm({ ...portForm, kind: event.target.value as Port['kind'], direction: event.target.value === 'pon' ? 'out' : selectedAsset?.kind === 'ont' ? 'in' : portForm.direction })}>
+                  {allowedPortKinds.map((kind) => <option key={kind} value={kind}>{kind === 'pon' ? 'PON (OLT)' : kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</option>)}
+                </select></label>
+                <label>Direção<select name="direction" value={portForm.direction} onChange={(event) => setPortForm({ ...portForm, direction: event.target.value as 'in' | 'out' })} disabled={selectedAsset?.kind === 'ont' || portForm.kind === 'pon'}>
+                  <option value="out">Saída</option><option value="in">Entrada</option>
+                </select></label>
+              </div>
+              <label>Documentação<textarea name="notes" rows={2} value={portForm.notes} onChange={(event) => setPortForm({ ...portForm, notes: event.target.value })} /></label>
+              {failure && <p className="pop-error" role="alert">{failure}</p>}
+              <div className="pop-form-actions"><button type="button" className="inv-secondary" onClick={() => setPortOpen(false)}>Cancelar</button>
+                <button className="inv-primary" type="submit" disabled={pending}><Save size={16} /> {pending ? 'Salvando…' : 'Criar porta'}</button></div>
+            </form>}
+          </div>}
+
+          {tab === 'conexoes' && <div className="pop-panel">
+            <div className="pop-section-head"><div><h2>Conexões ópticas e Ethernet</h2><p>Vincule portas da OLT ao DIO e do DIO às fibras, CTOs, splitters e ONUs.</p></div>
+              <button type="button" className="inv-primary" onClick={() => setLinkForm({ upstream_port_id: '', downstream_port_id: '', kind: 'fiber', fiber_id: '', notes: '' })}><Plus size={16} /> Nova conexão</button></div>
+            <div className="pop-link-builder">
+              <div className="pop-field"><span>Tipo de ligação</span><select value={linkForm.kind} onChange={(event) => setLinkForm({ ...linkForm, kind: event.target.value as LinkForm['kind'], upstream_port_id: '', downstream_port_id: '', fiber_id: '' })}>
+                <option value="fiber">Fibra / cabo</option><option value="patch">Emenda / jumper</option><option value="split">Divisão interna</option>
+              </select></div>
+              <div className="pop-field"><span>Porta upstream<small>Saída / PON</small></span><select name="upstream_port_id" value={linkForm.upstream_port_id} onChange={(event) => setLinkForm({ ...linkForm, upstream_port_id: event.target.value, downstream_port_id: '' })}>
+                <option value="">Selecione</option>{linkForm.kind === 'split'
+                  ? splitUpstream.map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)
+                  : linkForm.kind === 'patch'
+                    ? patchUpstream.map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)
+                    : fiberUpstream.map(({ port, asset }) => <option key={port.id} value={port.id}>{portLabel(port, data)} · {asset?.code}</option>)}
+              </select></div>
+              <div className="pop-field"><span>Porta downstream<small>Entrada / PON</small></span><select name="downstream_port_id" value={linkForm.downstream_port_id} onChange={(event) => setLinkForm({ ...linkForm, downstream_port_id: event.target.value })}>
+                <option value="">Selecione</option>{linkForm.kind === 'split'
+                  ? splitDownstream.map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)
+                  : linkForm.kind === 'patch'
+                    ? patchDownstream.map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)
+                    : fiberDownstream.map(({ port, asset }) => <option key={port.id} value={port.id}>{portLabel(port, data)} · {asset?.code}</option>)}
+              </select></div>
+              <div className="pop-field"><span>Fibra<small>Obrigatória para fibra</small></span><select name="fiber_id" value={linkForm.fiber_id} onChange={(event) => setLinkForm({ ...linkForm, fiber_id: event.target.value })} disabled={linkForm.kind !== 'fiber'}>
+                <option value="">Sem fibra</option>{freeFibers.map((fiber) => { const cable = data.cables.find(({ id }) => id === fiber.cable_id); return <option key={fiber.id} value={fiber.id}>{cable?.code ?? `Cabo ${fiber.cable_id}`} · fibra {fiber.strand}</option>; })}
+              </select></div>
+            </div>
+            <label>Documentação<textarea name="notes" rows={2} value={linkForm.notes} onChange={(event) => setLinkForm({ ...linkForm, notes: event.target.value })} /></label>
+            {failure && <p className="pop-error" role="alert">{failure}</p>}
+            <div className="pop-form-actions"><button type="button" className="inv-secondary" onClick={() => setLinkForm({ upstream_port_id: '', downstream_port_id: '', kind: 'fiber', fiber_id: '', notes: '' })}>Limpar</button>
+              <button className="inv-primary" type="button" disabled={pending} onClick={() => { void submitLink(); }}><Save size={16} /> {pending ? 'Salvando…' : 'Registrar conexão'}</button></div>
+            <div className="pop-section-head"><div><h2>Conexões registradas</h2><p>{popLinks.length} {popLinks.length === 1 ? 'ligação' : 'ligações'} neste POP</p></div></div>
+            <div className="pop-links-list">
+              {popLinks.map((link) => {
+                const upstreamPort = data.ports.find((port) => port.id === link.upstream_port_id);
+                const downstreamPort = data.ports.find((port) => port.id === link.downstream_port_id);
+                const upstream = portAsset(data, link.upstream_port_id);
+                const downstream = portAsset(data, link.downstream_port_id);
+                const fiber = link.fiber_id ? data.fibers.find((item) => item.id === link.fiber_id) : null;
+                const cable = fiber ? data.cables.find((item) => item.id === fiber.cable_id) : null;
+                const detail = link.kind === 'fiber'
+                  ? `Fibra · ${cable?.code ?? 'cabo'}${fiber ? ` · fibra ${fiber.strand}` : ''}`
+                  : link.kind === 'split' ? 'Divisão interna' : 'Emenda / jumper';
+                return <div className="pop-link-row" key={link.id}>
+                  <span className="pop-link-end"><strong>{upstreamPort?.label ?? '—'}</strong><small>{upstream?.code ?? '—'}</small></span>
+                  <span className="pop-link-arrow">{link.kind === 'split' ? '↳' : '→'}</span>
+                  <span className="pop-link-end"><strong>{downstreamPort?.label ?? '—'}</strong><small>{downstream?.code ?? '—'}</small></span>
+                  <span className="pop-link-kind">{detail}</span>
+                  <button type="button" className="plain-button" aria-label="Remover conexão" onClick={() => { void removeLink(link.id); }}><Trash2 size={15} /></button>
+                </div>;
+              })}
+              {!popLinks.length && <p className="pop-muted">Nenhuma conexão registrada neste POP.</p>}
+            </div>
+          </div>}
+
+          {tab === 'caminho' && <div className="pop-panel">
+            <div className="pop-section-head"><div><h2>Rastreamento do caminho</h2><p>Da porta PON da OLT até a ONU do cliente, incluindo divisões internas.</p></div></div>
+            <div className="pop-field pop-field-inline"><span>Porta inicial</span><select value={traceStart} onChange={(event) => setTraceStart(event.target.value)}>
+              <option value="">Selecione uma porta PON</option>{data.ports.filter((port) => port.kind === 'pon').map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)}
+            </select></div>
+            {path && <>
+              <p className={path.complete ? 'pop-success' : 'pop-warning'} role="status">{path.complete ? 'Caminho completo até a ONU.' : 'Caminho parcial: a porta PON ainda não alcançou uma ONU.'}</p>
+              <ol className="pop-path">
+                {path.steps.map((step, index) => <li key={`${step.port.id}-${index}`}>
+                  <span className="pop-path-node">{index + 1}</span>
+                  <div><strong>{step.asset.code}</strong><small>{step.asset.vendor ?? '—'} {step.asset.model ?? ''} · {step.port.label}</small>
+                    {step.link && <small>{step.link.kind === 'fiber' ? `Fibra · ${step.cable?.code ?? 'cabo'}` : step.link.kind === 'split' ? 'Divisão interna' : 'Emenda / jumper'}</small>}</div>
+                </li>)}
+              </ol>
+            </>}
+          </div>}
+        </main>
+      </div>
+
+      {equipmentOpen && <div className="pop-modal" role="dialog" aria-label="Novo equipamento">
+        <div className="pop-modal-head"><div><h3>Novo equipamento</h3><p>Cadastre fabricante, modelo, slots, capacidade e suporte.</p></div>
+          <button type="button" className="plain-button" onClick={() => setEquipmentOpen(false)} aria-label="Fechar"><X size={18} /></button></div>
+        <form onSubmit={submitEquipment}>
+          <div className="pop-form-grid">
+            <label>Código<input name="code" required maxLength={80} defaultValue={equipment.code} placeholder="OLT-NOVO" /></label>
+            <label>Nome<input name="name" required maxLength={180} defaultValue={equipment.name} placeholder="Descrição técnica" /></label>
+            <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
+              {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
+            </select></label>
+            <label>Modelo do catálogo<select value={equipment.templateId} onChange={(event) => chooseTemplate(event.target.value)}>
+              <option value="">Cadastro manual</option>
+              {data.equipment_templates.filter((template) => template.kind === equipment.kind).map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+            </select></label>
+            <label>Fabricante<input name="vendor" maxLength={180} value={equipment.vendor} onChange={(event) => setEquipment({ ...equipment, vendor: event.target.value })} /></label>
+            <label>Modelo<input name="model" maxLength={180} value={equipment.model} onChange={(event) => setEquipment({ ...equipment, model: event.target.value })} /></label>
+            <label>Número de série<input name="serial" maxLength={80} defaultValue={equipment.serial} /></label>
+            {equipment.kind === 'rack' ? <>
+              <label>Nº de posições (U)<input name="slotCount" type="number" min={1} max={60} required value={equipment.slotCount} onChange={(event) => setEquipment({ ...equipment, slotCount: event.target.value, capacity: event.target.value })} /></label>
+              <label>Capacidade<input value={equipment.capacity} readOnly /></label>
+            </> : equipment.kind === 'cto' ? <>
+              <label>Capacidade de saídas (CTO)<input name="ctoCapacity" type="number" min={1} max={256} required value={equipment.ctoCapacity} onChange={(event) => setEquipment({ ...equipment, ctoCapacity: event.target.value })} /></label>
+              <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
+                <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
+              </select></label>
+            </> : <>
+              <label>Capacidade<input name="capacity" type="number" min={1} max={256} value={equipment.capacity} onChange={(event) => setEquipment({ ...equipment, capacity: event.target.value })} /></label>
+              <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
+                <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
+              </select></label>
+              {equipment.mountId && data.assets.find(({ id }) => id === Number(equipment.mountId))?.kind === 'rack'
+                ? <label>Slot no rack<input name="slot" type="number" min={1} max={mountAsset?.slot_count ?? mountAsset?.capacity ?? 24} required value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} /></label>
+                : <label>Slot<input name="slot" type="number" min={1} max={60} value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} disabled /></label>}
+            </>}
+          </div>
+          {equipment.kind !== 'rack' && equipment.kind !== 'cto' && <p className="pop-muted">Escolha o suporte compatível com a categoria: rack, CTO ou poste.</p>}
+          <label>Documentação<textarea name="notes" rows={2} defaultValue={equipment.notes} /></label>
+          {failure && <p className="pop-error" role="alert">{failure}</p>}
+          <div className="pop-form-actions"><button type="button" className="inv-secondary" onClick={() => setEquipmentOpen(false)}>Cancelar</button>
+            <button className="inv-primary" type="submit" disabled={pending}><Save size={16} /> {pending ? 'Salvando…' : 'Cadastrar equipamento'}</button></div>
+        </form>
+      </div>}
+    </section>
+  );
+}

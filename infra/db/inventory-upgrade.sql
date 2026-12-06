@@ -62,6 +62,23 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 9) AS optical_po
     \ir /opt/soul/migrations/009_optical_port.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 10) AS pop_upgraded \gset
+
+\if :pop_upgraded
+\else
+    \ir /opt/soul/migrations/010_pop_racks.sql
+    \if :load_demo
+        \ir /opt/soul/fixtures/pop_demo.sql
+    \endif
+\fi
+
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 11) AS legacy_capacity_upgraded \gset
+
+\if :legacy_capacity_upgraded
+\else
+    \ir /opt/soul/migrations/011_drop_legacy_slot_capacity.sql
+\fi
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

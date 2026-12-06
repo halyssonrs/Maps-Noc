@@ -95,3 +95,19 @@ Passaram 28 testes de backend, os testes de evidências, filtros e reconexão no
 | GIS 3. Intercâmbio geográfico | Importação e exportação KML, KMZ e GeoJSON, com validação de conteúdo e opção de persistência no projeto. |
 
 A GIS 1 passou em 29 testes de backend, três testes no Chromium, regressão SQL, build e validação do Compose. A migração foi aplicada sobre o inventário anterior em PostgreSQL/PostGIS via PGlite. Os testes usaram dados fictícios. A execução da migração na VM Linux e as subetapas GIS 2 e GIS 3 permanecem pendentes.
+
+## Editor de infraestrutura FTTH — Módulo 1
+
+O Módulo 1 entrega o ambiente interno de POP com visão de racks, cadastro de equipamentos, portas PON/ópticas/Ethernet, ligações com fibra, emenda/divisão e patch cord e rastreamento até a ONU. O escopo inclui racks, OLTs, switches, roteadores Huawei NE8000, DIOs, servidores, patch cords, módulos ópticos, splitters, CTOs e ONUs, com fabricante, modelo, série, capacidade, posições em rack e suporte em rack/poste/CTO.
+
+| Entregável | Estado |
+| --- | --- |
+| Cadastro de POP diretamente no mapa e abrir o workspace por clique | Implementado |
+| Equipamentos, racks, suportes, slots e capacidade | Implementado |
+| Portas PON, ópticas e Ethernet com validação de tipo | Implementado |
+| Ligações fibra/emenda/divisão/patch e rastreamento | Implementado |
+| Migrações 010/011 e `inventory-upgrade.sql` | Implementado |
+| Testes de API, build e documentação | Implementado |
+| Smoke test visual em navegador | Pendente no ambiente: dependências system do Chromium ausentes |
+
+A validação usou PostgreSQL 18.6 + PostGIS 3.6.4, o banco de teste descartável e a demo `POP-FTTH`. A suíte de API passou em 38/38; o build de TypeScript/Vite passou. A próxima etapa é o smoke test visual e a documentação do fluxo de homologação em Linux.

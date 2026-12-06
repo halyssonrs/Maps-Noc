@@ -31,8 +31,10 @@ def database(request: Request):
         raise HTTPException(422, "Os dados não atendem às regras do inventário.") from error
     except (psycopg.errors.InvalidSchemaName, psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn) as error:
         raise HTTPException(503, "O esquema do inventário ainda não foi atualizado.") from error
-    except (psycopg.OperationalError, FileNotFoundError) as error:
+    except (psycopg.errors.OperationalError, FileNotFoundError) as error:
         raise HTTPException(503, "Banco de dados do inventário indisponível.") from error
+    except psycopg.errors.DatabaseError as error:
+        raise HTTPException(422, "Os dados não atendem às regras do inventário.") from error
 
 
 def point_json(point):
