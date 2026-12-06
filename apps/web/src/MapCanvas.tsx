@@ -3,7 +3,7 @@ import {
   AttributionControl, Map as LibreMap, ScaleControl, type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
 } from 'maplibre-gl';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { defaultStyle, schematicStyle } from './basemap';
+import { BASE_STYLES, baseUrlFor, schematicStyle, styleAttribution, type BaseId, type BaseStyleId } from './basemap';
 import { center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
 import {
@@ -27,6 +27,9 @@ export interface MapActions {
 
 interface MapCanvasProps extends MapLayers {
   ref: Ref<MapActions>;
+  base: BaseId;
+  onBaseChange: (base: BaseId) => void;
+  onNotice: (text: string, error?: boolean) => void;
   onBaseStatus: (status: BaseStatus) => void;
   onZoom: (zoom: number) => void;
   onSelect: (selection: Selection | null) => void;
@@ -39,10 +42,15 @@ function initialZoom(): number {
   return window.matchMedia('(max-width: 700px)').matches ? 12.75 : 13.55;
 }
 
-export function MapCanvas({ ref, ...props }: MapCanvasProps) {
+export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   const target = useRef<HTMLDivElement>(null);
   const instance = useRef<LibreMap | null>(null);
   const zoomTarget = useRef<number | null>(null);
+  const baseRef = useRef(base);
+  baseRef.current = base;
+  const currentBaseRef = useRef<BaseId | null>(null);
+  const statusRef = useRef<BaseStatus>('loading');
+  const applyBaseRef = useRef<(next: BaseId) => Promise<void>>(async () => {});
   const latest = useRef(props);
   latest.current = props;
   const [unavailable, setUnavailable] = useState(false);
@@ -83,6 +91,7 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
       });
     } catch {
       setUnavailable(true);
+      statusRef.current = 'unavailable';
       latest.current.onBaseStatus('unavailable');
       return;
     }
@@ -93,19 +102,31 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
     map.addControl(new ScaleControl({ unit: 'metric', maxWidth: 95 }), 'bottom-left');
     map.getCanvas().setAttribute('aria-label', 'Mapa interativo da rede FTTH');
     latest.current.onZoom(map.getZoom());
+    if (import.meta.env.DEV) {
+      (window as unknown as { __soulMap?: LibreMap }).__soulMap = map;
+    }
 
-    const styleUrl = import.meta.env.VITE_BASEMAP_STYLE?.trim() || defaultStyle;
-    const abort = new AbortController();
     let external = false;
     let externalTiles = false;
     let stopped = false;
     let tileDeadline: number | undefined;
+    let epoch = 0;
+    const cache = new Map<BaseId, StyleSpecification>();
+    const styleAbort = new AbortController();
+
+    function setStatus(status: BaseStatus) {
+      statusRef.current = status;
+      latest.current.onBaseStatus(status);
+    }
 
     function showSchematic() {
       external = false;
       window.clearTimeout(tileDeadline);
+      const fallbackBase = currentBaseRef.current;
+      currentBaseRef.current = null;
       map.setStyle(schematicStyle(), { diff: false });
-      latest.current.onBaseStatus('offline');
+      setStatus('offline');
+      if (fallbackBase) latest.current.onBaseChange('schematic');
     }
 
     map.on('style.load', () => {
@@ -123,7 +144,7 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
       if (external && event.source?.type === 'vector' && event.tile && !externalTiles) {
         externalTiles = true;
         window.clearTimeout(tileDeadline);
-        latest.current.onBaseStatus('online');
+        setStatus('online');
       }
     });
 
@@ -183,35 +204,84 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
     }
 
     map.on('click', onMapClick);
-    if (styleUrl === 'offline') {
-      latest.current.onBaseStatus('offline');
-    } else {
-      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(6500)]);
-      void (async () => {
-        try {
-          const response = await fetch(styleUrl, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
-          if (!response.ok) throw new Error('Estilo indisponível');
-          const style: StyleSpecification = await response.json();
-          if (style.version !== 8 || !style.sources || !Array.isArray(style.layers)) throw new Error('Estilo inválido');
-          if (stopped) return;
-          external = true;
-          map.setStyle(style, { diff: false });
-          if (external && !externalTiles) tileDeadline = window.setTimeout(showSchematic, 9000);
-        } catch {
-          if (!stopped) latest.current.onBaseStatus('offline');
-        }
-      })();
+
+    async function loadStyle(id: BaseId): Promise<StyleSpecification> {
+      const cached = cache.get(id);
+      if (cached) return cached;
+      const url = baseUrlFor(id);
+      if (!url) throw new Error('Estilo indisponível');
+      const response = await fetch(url, {
+        signal: AbortSignal.any([styleAbort.signal, AbortSignal.timeout(8000)]),
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!response.ok) throw new Error('Estilo indisponível');
+      const style = await response.json() as StyleSpecification & { attribution?: string };
+      if (style.version !== 8 || !style.sources || !Array.isArray(style.layers)) throw new Error('Estilo inválido');
+      style.attribution = styleAttribution;
+      cache.set(id, style);
+      return style;
     }
+
+    async function applyBase(next: BaseId) {
+      if (next === 'schematic') {
+        if (currentBaseRef.current !== null) showSchematic();
+        return;
+      }
+      if (next === currentBaseRef.current) return;
+      const previousStatus = statusRef.current;
+      const generation = ++epoch;
+      setStatus('loading');
+      try {
+        const style = await loadStyle(next);
+        if (stopped || generation !== epoch || next !== baseRef.current) return;
+        external = true;
+        externalTiles = false;
+        window.clearTimeout(tileDeadline);
+        map.setStyle(structuredClone(style), { diff: false });
+        currentBaseRef.current = next;
+        tileDeadline = window.setTimeout(() => {
+          if (!stopped && generation === epoch && external && !externalTiles) showSchematic();
+        }, 9000);
+      } catch {
+        if (stopped || generation !== epoch || next !== baseRef.current) return;
+        const fallback = currentBaseRef.current ?? 'schematic';
+        const label = next === 'custom' ? 'personalizada' : (BASE_STYLES.find((style) => style.id === next as BaseStyleId)?.label ?? 'base');
+        latest.current.onBaseChange(fallback);
+        if (currentBaseRef.current === null) {
+          setStatus('offline');
+          latest.current.onNotice(`Não foi possível carregar a base ${label}. Mantida a base esquemática.`, true);
+        } else {
+          setStatus(previousStatus === 'loading' ? 'offline' : previousStatus);
+          latest.current.onNotice(`Não foi possível carregar a base ${label}. Mantida a base atual.`, true);
+        }
+      }
+    }
+
+    applyBaseRef.current = applyBase;
+
+    setStatus(baseRef.current === 'schematic' ? 'offline' : 'loading');
 
     return () => {
       stopped = true;
       window.clearTimeout(tileDeadline);
-      abort.abort();
+      styleAbort.abort();
       map.remove();
       instance.current = null;
       zoomTarget.current = null;
+      currentBaseRef.current = null;
+      applyBaseRef.current = async () => {};
+      if (import.meta.env.DEV) {
+        const targetWindow = window as unknown as { __soulMap?: LibreMap };
+        if (targetWindow.__soulMap === map) delete targetWindow.__soulMap;
+      }
     };
   }, []);
+
+  useEffect(() => {
+    if (!instance.current) return;
+    void applyBaseRef.current(base);
+  }, [base]);
 
   useEffect(() => {
     const map = instance.current;
@@ -254,7 +324,7 @@ export function MapCanvas({ ref, ...props }: MapCanvasProps) {
 
   return (
     <>
-      <div className="map-canvas" data-testid="map-canvas" aria-busy={!ready && !unavailable} ref={target} />
+      <div className="map-canvas" data-testid="map-canvas" data-base={base} aria-busy={!ready && !unavailable} ref={target} />
       {unavailable && <p className="webgl-error" role="alert">O navegador precisa de WebGL para exibir o mapa.</p>}
     </>
   );

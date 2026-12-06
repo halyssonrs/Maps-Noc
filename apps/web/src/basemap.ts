@@ -2,7 +2,78 @@ import type { Feature, LineString } from 'geojson';
 import type { StyleSpecification } from 'maplibre-gl';
 import { center, featureCollection, type Coordinate } from './data';
 
-export const defaultStyle = 'https://tiles.openfreemap.org/styles/dark';
+export type BaseStyleId = 'liberty' | 'bright' | 'positron' | 'dark' | 'fiord';
+export type BaseId = BaseStyleId | 'schematic' | 'custom';
+
+export interface BaseStyle {
+  id: BaseStyleId;
+  label: string;
+  description: string;
+  url: string;
+  /** Cores de referência lidas no estilo servido, usadas apenas no seletor. */
+  preview: [string, string];
+}
+
+export const BASE_STYLES: readonly BaseStyle[] = [
+  {
+    id: 'liberty',
+    label: 'Liberty',
+    description: 'Ruas detalhadas e legíveis em dia.',
+    url: 'https://tiles.openfreemap.org/styles/liberty',
+    preview: ['#f8f4f0', '#9ebdff'],
+  },
+  {
+    id: 'bright',
+    label: 'Bright',
+    description: 'Tons claros e cores vivas para áreas densas.',
+    url: 'https://tiles.openfreemap.org/styles/bright',
+    preview: ['#f8f4f0', '#aecfe2'],
+  },
+  {
+    id: 'positron',
+    label: 'Positron',
+    description: 'Minimalista e clara, com pouca ornamentação.',
+    url: 'https://tiles.openfreemap.org/styles/positron',
+    preview: ['#f2f3f0', '#c2c8ca'],
+  },
+  {
+    id: 'dark',
+    label: 'Dark',
+    description: 'Escura, com alto contraste para NOC noturno.',
+    url: 'https://tiles.openfreemap.org/styles/dark',
+    preview: ['#0c0c0c', '#1b1b1d'],
+  },
+  {
+    id: 'fiord',
+    label: 'Fiord',
+    description: 'Azul-frio e contornos ricos, em modo noturno.',
+    url: 'https://tiles.openfreemap.org/styles/fiord',
+    preview: ['#45516e', '#38435c'],
+  },
+];
+
+export const baseById = new Map<BaseStyleId, BaseStyle>(BASE_STYLES.map((style) => [style.id, style]));
+const baseByUrl = new Map(BASE_STYLES.map((style) => [style.url, style.id] as const));
+
+export const defaultBase: BaseStyleId = 'dark';
+export const styleAttribution = '© OpenStreetMap contributors · OpenFreeMap';
+
+export function initialBase(): BaseId {
+  const configured = import.meta.env.VITE_BASEMAP_STYLE?.trim();
+  if (!configured) return defaultBase;
+  if (configured === 'offline') return 'schematic';
+  return baseByUrl.get(configured) ?? 'custom';
+}
+
+export function baseUrlFor(base: BaseId): string {
+  if (base === 'custom') return import.meta.env.VITE_BASEMAP_STYLE?.trim() ?? '';
+  if (base === 'schematic') return '';
+  return styleUrlFor(base);
+}
+
+export function styleUrlFor(base: BaseStyleId): string {
+  return baseById.get(base)?.url ?? `https://tiles.openfreemap.org/styles/${base}`;
+}
 
 function road(coordinates: Coordinate[], major: boolean): Feature<LineString, { major: boolean }> {
   return { type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: { major } };

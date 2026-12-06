@@ -48,7 +48,7 @@ Use os controles à direita para ampliar, afastar, voltar à área de demonstra�
 
 O botão de importação aceita GeoJSON WGS 84 e KML de até 5 MB por arquivo e 10.000 feições ativas no conjunto de camadas importadas. A leitura é feita no navegador. Links de rede do KML ficam inativos.
 
-A cartografia padrão é o estilo Dark do OpenFreeMap, com os créditos no mapa. Se o estilo ou os primeiros tiles estiverem indisponíveis, a aplicação mantém uma base esquemática sintética identificada na barra inferior. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Licença dos dados do OpenStreetMap](https://www.openstreetmap.org/copyright)
+A cartografia usa MapLibre GL JS com os estilos gratuitos e sem chave do OpenFreeMap: Liberty, Bright, Positron, Dark e Fiord. O seletor ao lado dos controles do mapa troca a base sem recarregar a página, preservando equipamentos, cabos, clientes, traçados, filtros e a visão; as camadas NOC são reinstaladas sobre o novo estilo e a atribuição © OpenStreetMap contributors · OpenFreeMap fica no mapa. O padrão é Dark; `VITE_BASEMAP_STYLE` aceita as cinco URLs, uma URL customizada (exibida como Personalizada) ou `offline` para iniciar na base esquemática. Se o estilo ou os primeiros tiles estiverem indisponíveis, a aplicação mantém uma base esquemática sintética identificada na barra inferior. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Licença dos dados do OpenStreetMap](https://www.openstreetmap.org/copyright)
 
 ### Testes do mapa
 

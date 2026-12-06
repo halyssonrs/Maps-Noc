@@ -16,6 +16,10 @@ O módulo inclui navegação, pesquisa, camadas, marcadores, agrupamento, desenh
 
 O build de produção e os oito testes da suíte passaram no Chromium com cartografia externa habilitada. A suíte verificou a atribuição do OpenStreetMap e a troca para o esquema local quando a base pública falhou. O contrato de busca Photon foi exercitado com resposta simulada.
 
+### Bases cartográficas
+
+O seletor oferece Liberty, Bright, Positron, Dark e Fiord via OpenFreeMap, sem chave de API. A troca reinstala as camadas NOC e preserva dados, traçados, filtros e câmera; o controle funciona com teclado e há fallback esquemático quando uma base falha. A suíte de mapas passou 12/12 no Chromium com cartografia externa habilitada; em execução offline, os três testes que dependem do OpenFreeMap são ignorados e os nove demais passam.
+
 ## Entrega do inventário georreferenciado
 
 O perfil `inventory` integra FastAPI, PostgreSQL/PostGIS e o mapa. A migração 002 acrescenta cadastro, documentação, relacionamentos, ocupação de CTO e rastreamento óptico de inventário. A correlação de alarmes e a estimativa operacional de impacto continuam em etapas posteriores.

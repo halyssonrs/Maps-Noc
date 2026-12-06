@@ -7,6 +7,8 @@ import type { FeatureCollection } from 'geojson';
 import { assets, categories, connections, type Coordinate, type NetworkKind, type SearchResult } from './data';
 import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
+import { BaseSwitcher } from './BaseSwitcher';
+import { initialBase, type BaseId } from './basemap';
 import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
 import { CorrelationPanel } from './CorrelationPanel';
@@ -55,6 +57,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [selection, setSelection] = useState<Selection | null>(emptySelection);
   const [searchPoint, setSearchPoint] = useState<Coordinate | null>(null);
   const [baseStatus, setBaseStatus] = useState<BaseStatus>('loading');
+  const [base, setBase] = useState<BaseId>(() => initialBase());
   const [zoom, setZoom] = useState(13.55);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
@@ -407,11 +410,13 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         </aside>
 
         <main className="map-panel" aria-label="Mapa da rede">
-          <MapCanvas ref={map} visible={visible} clustering={clustering} imports={imports} paths={paths}
+          <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={imports} paths={paths}
             draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
             network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
             searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={setSelection}
-            onVertex={vertex} onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })} />
+            onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
+            onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })} />
+          <BaseSwitcher value={base} onChange={setBase} disabled={baseStatus === 'unavailable'} />
 
           <div className="map-heading">
             <div className="breadcrumbs">Operações <ChevronRight size={13} /> <span>Mapa</span></div>

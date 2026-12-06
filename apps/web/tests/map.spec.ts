@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { BASE_STYLES } from '../src/basemap';
 import { routeLength } from '../src/geography';
 
 async function openMap(page: Page) {
@@ -7,6 +8,42 @@ async function openMap(page: Page) {
   await expect(map).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Mapa da rede', exact: true })).toBeVisible();
   return map.locator('canvas');
+}
+
+interface MapSnapshot {
+  zoom: number;
+  center: [number, number];
+  layers: string[];
+  nodeCount: number;
+  linkCount: number;
+  nodeKinds: Record<string, number>;
+  linkKinds: Record<string, number>;
+  pathCount: number;
+}
+
+async function snapshotMap(page: Page): Promise<MapSnapshot> {
+  return page.evaluate(async () => {
+    const map = (window as any).__soulMap;
+    if (!map) throw new Error('Mapa de depuração indisponível');
+    const data = async (id: string) => (await map.getSource(id)?.getData()) ?? { features: [] };
+    const [nodes, links, paths] = await Promise.all([data('noc-nodes'), data('noc-links'), data('noc-paths')]);
+    const countByKind = (features: any[]) => features.reduce<Record<string, number>>((acc, feature) => {
+      const kind = feature.properties?.kind;
+      acc[kind] = (acc[kind] ?? 0) + 1;
+      return acc;
+    }, {});
+    const center = map.getCenter();
+    return {
+      zoom: map.getZoom(),
+      center: [center.lng, center.lat],
+      layers: map.getStyle().layers.map((layer: any) => layer.id),
+      nodeCount: nodes.features.length,
+      linkCount: links.features.length,
+      nodeKinds: countByKind(nodes.features),
+      linkKinds: countByKind(links.features),
+      pathCount: paths.features.filter((feature: any) => feature.geometry?.type === 'LineString').length,
+    };
+  });
 }
 
 test('navega, controla as camadas, expande grupos e localiza um endereço', async ({ page }) => {
@@ -79,6 +116,134 @@ test('desenha, desfaz, mede e remove traçados', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Distância medida' })).toBeVisible();
   await page.getByRole('button', { name: 'Apagar último traçado' }).click();
   await expect(page.getByRole('heading', { name: 'Rota desenhada' })).toBeVisible();
+});
+
+test('alterna as cinco bases preservando equipamentos, cabos e traçados', async ({ page }) => {
+  const colors: Record<string, string> = {
+    liberty: '#123456', bright: '#234567', positron: '#345678', dark: '#456789', fiord: '#567890',
+  };
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/(liberty|bright|positron|dark|fiord)$/, (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').pop()!;
+    route.fulfill({ json: {
+      version: 8,
+      name: `Base de teste ${id}`,
+      sources: {},
+      layers: [{ id: 'background', type: 'background', paint: { 'background-color': colors[id] } }],
+    } });
+  });
+
+  const canvas = await openMap(page);
+
+  await page.getByRole('button', { name: 'Desenhar rota' }).click();
+  const box = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: box.width * 0.34, y: box.height * 0.54 } });
+  await canvas.click({ position: { x: box.width * 0.6, y: box.height * 0.6 } });
+  await page.getByRole('button', { name: 'Concluir' }).click();
+  await expect(page.getByRole('heading', { name: 'Rota desenhada' })).toBeVisible();
+
+  const before = await snapshotMap(page);
+  expect(before.nodeCount).toBeGreaterThan(0);
+  expect(before.linkCount).toBeGreaterThan(0);
+  expect(before.pathCount).toBe(1);
+  expect(before.nodeKinds.pop).toBeGreaterThan(0);
+  expect(before.nodeKinds.splitter).toBeGreaterThan(0);
+  expect(before.nodeKinds.ont).toBeGreaterThan(0);
+  expect(before.linkKinds.fiber).toBeGreaterThan(0);
+  expect(before.linkKinds.backbone).toBeGreaterThan(0);
+  const nocLayers = before.layers.filter((id) => id.startsWith('noc-'));
+
+  for (const style of BASE_STYLES) {
+    await page.getByRole('button', { name: /^Base/ }).click();
+    await page.getByRole('option', { name: new RegExp(style.label) }).click();
+    await page.waitForFunction(({ color }) => {
+      const map = (window as any).__soulMap;
+      const style = map?.getStyle();
+      if (!map || !style) return false;
+      const background = style.layers?.find((layer: any) => layer.id === 'background')?.paint?.['background-color'];
+      return background === color && style.layers?.some((layer: any) => layer.id === 'noc-link-aura');
+    }, { color: colors[style.id] }, { timeout: 15_000 });
+
+    const after = await snapshotMap(page);
+    expect(after.layers.filter((id) => id.startsWith('noc-'))).toEqual(nocLayers);
+    expect(after.nodeCount).toBe(before.nodeCount);
+    expect(after.linkCount).toBe(before.linkCount);
+    expect(after.nodeKinds).toEqual(before.nodeKinds);
+    expect(after.linkKinds).toEqual(before.linkKinds);
+    expect(after.pathCount).toBe(before.pathCount);
+    expect(after.zoom).toBeCloseTo(before.zoom, 2);
+    expect(after.center[0]).toBeCloseTo(before.center[0], 5);
+    expect(after.center[1]).toBeCloseTo(before.center[1], 5);
+    await expect(page.locator('.base-switcher-value')).toHaveText(style.label);
+  }
+});
+
+test('mantém a base atual quando a base escolhida falha', async ({ page }) => {
+  await page.route('**/styles/fiord', (route) => route.abort());
+  await openMap(page);
+  const initialLabel = (await page.locator('.base-switcher-value').textContent())?.trim();
+  const initialBase = await page.locator('[data-testid="map-canvas"]').getAttribute('data-base');
+
+  await page.getByRole('button', { name: /^Base/ }).click();
+  await page.getByRole('option', { name: /Fiord/ }).click();
+
+  await expect(page.locator('.base-switcher-value')).toHaveText(initialLabel ?? '');
+  await expect(page.locator('[data-testid="map-canvas"]')).toHaveAttribute('data-base', initialBase ?? 'schematic');
+  await expect(page.getByRole('alert')).toContainText('Não foi possível carregar a base Fiord');
+});
+
+test('navega pelo seletor de bases com teclado', async ({ page }) => {
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/(liberty|bright|positron|dark|fiord)$/, (route) => {
+    route.fulfill({ json: {
+      version: 8,
+      sources: {},
+      layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#101010' } }],
+    } });
+  });
+  await openMap(page);
+  const initialLabel = (await page.locator('.base-switcher-value').textContent())?.trim();
+  const startIndex = initialLabel === 'Esquemática'
+    ? 0
+    : BASE_STYLES.findIndex((style) => style.label === initialLabel);
+  const option = (index: number) => page.getByRole('option', { name: new RegExp(BASE_STYLES[index].label) });
+  const trigger = page.getByRole('button', { name: /^Base/ });
+
+  await trigger.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(option(startIndex)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(option((startIndex + 1) % BASE_STYLES.length)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('option', { name: /Bright/ })).toHaveCount(0);
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Home');
+  await expect(option(0)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(option(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.base-switcher-value')).toHaveText('Bright');
+  await expect(page.locator('[data-testid="map-canvas"]')).toHaveAttribute('data-base', 'bright');
+});
+
+test('carrega as cinco bases reais preservando a camada de rede', async ({ page }) => {
+  test.skip(!process.env.SOUL_TEST_ONLINE, 'Requer acesso externo ao OpenFreeMap.');
+  await openMap(page);
+  await expect(page.locator('.base-indicator')).toHaveText('OpenFreeMap', { timeout: 25_000 });
+  const before = await snapshotMap(page);
+  expect(before.nodeCount).toBeGreaterThan(0);
+  expect(before.linkCount).toBeGreaterThan(0);
+
+  for (const style of BASE_STYLES) {
+    await page.getByRole('button', { name: /^Base/ }).click();
+    await page.getByRole('option', { name: new RegExp(style.label) }).click();
+    await expect(page.locator('.base-switcher-value')).toHaveText(style.label);
+    await expect(page.locator('.base-indicator')).toHaveText('OpenFreeMap', { timeout: 25_000 });
+    const after = await snapshotMap(page);
+    expect(after.nodeCount).toBe(before.nodeCount);
+    expect(after.linkCount).toBe(before.linkCount);
+    expect(after.layers.filter((id) => id.startsWith('noc-'))).toEqual(before.layers.filter((id) => id.startsWith('noc-')));
+  }
 });
 
 test('calcula geodesia em metros, inclusive ao cruzar o antimeridiano', () => {
