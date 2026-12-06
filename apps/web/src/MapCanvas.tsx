@@ -252,7 +252,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
           setStatus('offline');
           latest.current.onNotice(`Não foi possível carregar a base ${label}. Mantida a base esquemática.`, true);
         } else {
-          setStatus(previousStatus === 'loading' ? 'offline' : previousStatus);
+          setStatus(previousStatus === 'offline' || previousStatus === 'unavailable' ? previousStatus : 'online');
           latest.current.onNotice(`Não foi possível carregar a base ${label}. Mantida a base atual.`, true);
         }
       }

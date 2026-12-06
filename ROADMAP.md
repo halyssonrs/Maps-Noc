@@ -18,7 +18,7 @@ O build de produção e os oito testes da suíte passaram no Chromium com cartog
 
 ### Bases cartográficas
 
-O seletor oferece Liberty, Bright, Positron, Dark e Fiord via OpenFreeMap, sem chave de API. A troca reinstala as camadas NOC e preserva dados, traçados, filtros e câmera; o controle funciona com teclado e há fallback esquemático quando uma base falha. A suíte de mapas passou 12/12 no Chromium com cartografia externa habilitada; em execução offline, os três testes que dependem do OpenFreeMap são ignorados e os nove demais passam.
+O seletor oferece Liberty, Bright, Positron, Dark e Fiord via OpenFreeMap, sem chave de API. A troca reinstala as camadas NOC e preserva dados, traçados, filtros e câmera; o controle funciona com teclado e há fallback esquemático quando uma base falha. A suíte de mapas passou 13/13 no Chromium com cartografia externa habilitada; em execução offline, os quatro testes que dependem do OpenFreeMap são ignorados e os nove demais passam.
 
 ## Entrega do inventário georreferenciado
 

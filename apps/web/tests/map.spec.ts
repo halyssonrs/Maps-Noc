@@ -191,6 +191,26 @@ test('mantém a base atual quando a base escolhida falha', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Não foi possível carregar a base Fiord');
 });
 
+test('mantém a base online quando uma base falha', async ({ page }) => {
+  test.skip(!process.env.SOUL_TEST_ONLINE, 'Requer acesso externo ao OpenFreeMap.');
+  await openMap(page);
+  await expect(page.locator('.base-indicator')).toHaveText('OpenFreeMap', { timeout: 25_000 });
+
+  await page.getByRole('button', { name: /^Base/ }).click();
+  await page.getByRole('option', { name: /Liberty/ }).click();
+  await expect(page.locator('.base-switcher-value')).toHaveText('Liberty');
+  await expect(page.locator('.base-indicator')).toHaveText('OpenFreeMap', { timeout: 25_000 });
+
+  await page.route('**/styles/fiord', (route) => route.abort());
+  await page.getByRole('button', { name: /^Base/ }).click();
+  await page.getByRole('option', { name: /Fiord/ }).click();
+
+  await expect(page.locator('.base-switcher-value')).toHaveText('Liberty');
+  await expect(page.locator('[data-testid="map-canvas"]')).toHaveAttribute('data-base', 'liberty');
+  await expect(page.locator('.base-indicator')).toHaveText('OpenFreeMap');
+  await expect(page.getByRole('alert')).toContainText('Não foi possível carregar a base Fiord');
+});
+
 test('navega pelo seletor de bases com teclado', async ({ page }) => {
   await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/(liberty|bright|positron|dark|fiord)$/, (route) => {
     route.fulfill({ json: {
