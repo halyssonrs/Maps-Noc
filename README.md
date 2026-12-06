@@ -72,8 +72,8 @@ docker compose --profile inventory ps
 
 Execute o frontend conforme [Módulo de mapas](#módulo-de-mapas). O Vite encaminha `/api/v1` para a API local na porta 8000. O contrato OpenAPI está disponível em `http://127.0.0.1:8000/docs`. O perfil oferece um ambiente de desenvolvimento com dados fictícios. Para aplicar a migração de inventário sem sua carga de demonstração, defina `SOUL_INVENTORY_DEMO=false` antes da primeira execução do perfil. O bootstrap da etapa 1 mantém sua própria carga fictícia.
 
-1. Abra **Inventário → Cadastro**. Crie POPs, OLTs, postes, caixas de emenda, CTOs, splitters, ONUs, cabos ou clientes. Digite as coordenadas ou selecione a posição no mapa. Para cabos, adicione os vértices em sequência e indique as fibras e os postes do traçado.
-2. Cadastre as **portas PON** em OLTs e as **portas ópticas** de entrada e saída dos demais elementos aplicáveis.
+1. Abra **Inventário → Cadastro**. Crie POPs, OLTs, DIOs, switches, postes, caixas de emenda, CTOs, splitters, ONUs, cabos ou clientes. Digite as coordenadas ou selecione a posição no mapa. Para cabos, adicione os vértices em sequência e indique as fibras e os postes do traçado.
+2. Cadastre as **portas PON** em OLTs e as **portas ópticas** de entrada e saída de DIOs, switches e demais elementos aplicáveis.
 3. Em **Conexões**, relacione as portas de montante e jusante. Selecione uma fibra para um trecho de cabo, divisão para a passagem interna de um splitter ou emenda/jumper para continuidade óptica.
 4. No cadastro do cliente, vincule um código de serviço e um login PPPoE à entrada da ONU. Em **Caminho óptico**, escolha o cliente e o serviço e veja o percurso no mapa e em ordem de portas.
 5. Consulte a ocupação na categoria **CTO**. O indicador considera saídas com uma ligação externa. A capacidade é editável e fica limitada pelo número de saídas já cadastradas.
