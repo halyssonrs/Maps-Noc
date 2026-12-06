@@ -24,6 +24,8 @@ def demo_snapshot(now):
             (f"pon.onu.online[{port}]", f"ONUs online na PON {port}", "", "0" if vendor == "Parks" else "30"),
             (f"pon.onu.offline[{port}]", f"ONUs offline na PON {port}", "", "32" if vendor == "Parks" else "2"),
         ]
+        if vendor == "Huawei":
+            samples.append(("onu.rx[0/1/0,0]", "Potência RX da ONU fictícia", "dBm", "-17.4"))
         if vendor == "Intelbras":
             samples = [(f"pon.state[{port}]", f"Estado da PON {port}", "", None)]
         for index, (key, name, units, value) in enumerate(samples, start=1):

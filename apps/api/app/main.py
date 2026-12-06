@@ -12,6 +12,7 @@ from .db import database, line_json, point_json
 from .radius import router as radius_router
 from .monitoring import router as monitoring_router
 from .noc_dashboard import router as noc_router
+from .optical_sandbox import router as optical_sandbox_router
 from .operations import observe, router as operations_router
 from .security import enabled, router as auth_router
 from .schemas import (
@@ -323,3 +324,4 @@ app.include_router(correlation_router)
 app.include_router(operations_router)
 app.include_router(auth_router)
 app.include_router(noc_router)
+app.include_router(optical_sandbox_router)

@@ -140,7 +140,7 @@ def audit_log(db: Database, before: Annotated[int, Query(gt=0)] = 2**63 - 1):
 
 
 def category(path):
-    for name in ("inventory", "monitoring", "radius", "correlation", "noc", "auth"):
+    for name in ("inventory", "monitoring", "radius", "correlation", "noc", "optical-sandbox", "auth"):
         root = "/api/v1/" + name
         if path == root or path.startswith(root + "/"):
             return name
@@ -156,7 +156,7 @@ def can_access(role, method, path):
     if role == "viewer":
         return False
     section = category(path)
-    if section in ("inventory", "radius", "correlation"):
+    if section in ("inventory", "radius", "correlation", "optical-sandbox"):
         return True
     return section == "monitoring" and method == "GET" and path != "/api/v1/monitoring/config"
 

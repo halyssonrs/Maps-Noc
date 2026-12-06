@@ -1,5 +1,5 @@
 import {
-  Activity, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
+  Activity, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
   Minus, Network, Radio, Plus, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
@@ -12,6 +12,7 @@ import { SearchBox } from './SearchBox';
 import { CorrelationPanel } from './CorrelationPanel';
 import { RadiusPanel } from './RadiusPanel';
 import { NocPanel } from './NocPanel';
+import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
 import { InventoryPanel } from './InventoryPanel';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
@@ -44,6 +45,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [zoom, setZoom] = useState(13.55);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
+  const [sandboxOpen, setSandboxOpen] = useState(false);
   const [nocOpen, setNocOpen] = useState(false);
   const [nocFilters, setNocFilters] = useState(noFilters);
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -216,7 +218,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   }
 
   function openMonitoring(host: string | null) {
-    setNocOpen(false); setNocFilters(noFilters); setCorrelationOpen(false); setRadiusOpen(false); setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
+    setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setCorrelationOpen(false); setRadiusOpen(false); setInitialHost(host); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(true);
     reloadMonitoring();
   }
 
@@ -266,26 +268,30 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
             if (!inventoryOpen && !inventory) void reloadInventory();
-            setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
+            setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
           }}><ClipboardList size={16} /> Inventário</button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
             onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="RADIUS" aria-expanded={radiusOpen} onClick={() => {
-            setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setCorrelationOpen(false); setRadiusOpen(!radiusOpen);
+            setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setCorrelationOpen(false); setRadiusOpen(!radiusOpen);
           }}><Radio size={16} /><span>RADIUS</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Correlação" title="Correlação" aria-expanded={correlationOpen} onClick={() => {
-            setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(!correlationOpen);
+            setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(!correlationOpen);
           }}><GitFork size={16} /><span>Correlação</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Painel NOC" title="Painel NOC" aria-expanded={nocOpen} onClick={() => {
             setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false);
             if (nocOpen) setNocFilters(noFilters);
-            setNocOpen(!nocOpen);
+            setSandboxOpen(false); setNocOpen(!nocOpen);
           }}><Gauge size={16} /><span>Painel NOC</span></button>
+          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Sandbox óptico" title="Sandbox óptico" aria-expanded={sandboxOpen} onClick={() => {
+            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
+            setCorrelationOpen(false); setNocOpen(false); setNocFilters(noFilters); setSandboxOpen(!sandboxOpen);
+          }}><FlaskConical size={16} /><span>Sandbox</span></button>
           {!role && <div className="environment"><span />Dados fictícios</div>}
         </div>
       </header>
 
-      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen || correlationOpen || nocOpen ? 'inventory-open' : ''}`}>
+      <div className={`workspace ${(inventoryOpen && !picker) || monitoringOpen || radiusOpen || correlationOpen || nocOpen || sandboxOpen ? 'inventory-open' : ''}`}>
         {drawer && <button type="button" className="drawer-shade" aria-label="Fechar painel de camadas" onClick={() => setDrawer(false)} />}
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
@@ -455,8 +461,9 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
           setCorrelationOpen(false);
           map.current?.locate(point);
         }} />}
+        {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
-          canConfigure={role !== 'operator'} onFilters={setNocFilters} onClose={() => { setNocOpen(false); setNocFilters(noFilters); }} />}
+          canConfigure={role !== 'operator'} onFilters={setNocFilters} onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}

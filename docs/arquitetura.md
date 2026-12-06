@@ -136,3 +136,9 @@ A migração 007 adiciona cidade ao POP e configuração local de itens RX/TX po
 Cidade e POP vêm do cadastro. O recorte por OLT e PON usa as arestas da rede de acesso, com alarmes de host mantidos no nível em que foram observados. O mapa usa as mesmas regras do painel. Tráfego dos enlaces é avaliado por direção e requer chaves Zabbix explícitas. A estimativa óptica não usa ausência de sessão PPPoE. Em múltiplos caminhos cadastrados, a ONU só é inferida como afetada quando todos os caminhos identificados estão indisponíveis, salvo leitura direta de ONU offline.
 
 No ambiente de produção, o Caddy encaminha o upgrade do WebSocket e o backend confere cookie, Origin e perfil. O stream registra a abertura e revalida a sessão antes de cada mensagem. Referências a serviços no stream usam IDs internos de clientes. Os adaptadores externos operam somente em leitura. Para implantação com vários processos, cada processo mantém seu retrato independente. O dimensionamento com grandes volumes permanece uma validação operacional. [WebSockets no FastAPI](https://fastapi.tiangolo.com/advanced/websockets/)
+
+## Simulação do orçamento óptico
+
+O painel mantém os cenários em memória no navegador. O cálculo usa uma função sem persistência. A importação e a leitura Zabbix usam transações somente leitura. O cenário inicial copia o caminho óptico do serviço, a distância geodésica dos cabos e suas reservas técnicas, com parâmetros editáveis por componente. A reserva de engenharia reduz a margem disponível, enquanto a reserva técnica do cabo contribui para a distância.
+
+A leitura em dBm aceita uma chave explícita num host vinculado à ONU ou uma chave parametrizada num host vinculado à OLT, com ONU ID e PON obtidos de uma correlação revisada. Medições ausentes, ambíguas, inválidas ou desatualizadas têm indicação própria. O cálculo não depende da leitura Zabbix. A diferença significa leitura menos estimativa.

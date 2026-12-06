@@ -63,3 +63,9 @@ Passaram 20 testes de backend com PostgreSQL/PostGIS via PGlite, a regressão SQ
 A migração 007 acrescenta cidade aos POPs e mapeamento de tráfego por enlace. O painel atualiza indicadores PPPoE e ópticos, alarmes Zabbix, utilização do backbone e cores do mapa. Cidade, POP, OLT e PON recortam a visualização. O WebSocket revalida origem e sessão em produção e recupera a leitura após reconexão.
 
 Foram validados 23 testes de backend, integração do painel e reconexão no Chromium, regressões do mapa e dos módulos integrados, build de produção, SQL e configuração do Compose e Caddy. A validação usou PostgreSQL/PostGIS via PGlite e dados fictícios. Permanecem pendentes a execução do perfil em um Docker Engine Linux, a homologação com fontes reais e a medição de carga.
+
+## Sandbox de orçamento óptico FTTH
+
+O simulador usa um cenário fictício ou uma cópia do caminho cadastrado para estimar distância, perdas e margem de recepção downstream. Há parâmetros por componente, suporte a divisões balanceadas e desbalanceadas e comparação com leituras RX em dBm do Zabbix. [Guia de uso](README.md#sandbox-óptico-ftth)
+
+Passaram 25 testes de backend, o recálculo no Chromium, a regressão SQL, o build e a validação do Compose. A comparação foi validada com telemetria fictícia de um host de OLT. A calibração com medições de campo permanece pendente.
