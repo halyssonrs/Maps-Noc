@@ -218,3 +218,31 @@ Ao copiar um caminho, o comprimento vem do traçado geográfico mais a reserva d
 Para um splitter balanceado, informe o número de saídas. Para um desbalanceado, informe a porcentagem de potência da saída percorrida. A perda por divisão é −10 × log10 da fração de potência. Some a perda excedente ou informe a perda total de inserção do datasheet para substituir ambas. A potência estimada é a transmissão menos as perdas. A margem disponível é a potência recebida estimada menos a sensibilidade e a reserva. Este orçamento cobre o sentido OLT → ONU. [Referência sobre orçamento óptico](https://www.foa.org/tech/lossbudg.htm) · [Perdas em splitters](https://foa.org/tech/ref/install/Optical_splitter.html)
 
 Na comparação, informe uma chave exata de potência RX da ONU em dBm num host vinculado à ONU. Para medição coletada pelo host da OLT, use uma correlação revisada e uma chave parametrizada com `{pon}` e `{onu_id}`, por exemplo `onu.rx[{pon},{onu_id}]`. Use um item que represente a recepção na ONU na mesma direção. O painel mostra fonte, horário, potência e a diferença em dB quando a amostra tem até 300 segundos. Leituras antigas e fictícias têm rótulos próprios. No cenário fictício, use a associação de `CLI-DEMO-01` e a chave parametrizada acima no host da OLT.
+
+## Diagnóstico por correlação de eventos
+
+Em **Painel NOC → Hipóteses de diagnóstico**, consulte a hipótese, o nível de confiança e o horário de cada evidência. O painel atualiza as hipóteses pelo WebSocket e aplica o recorte do mapa. Os horários representam amostras ou encerramentos observados.
+
+| Hipótese | Evidência mínima |
+| --- | --- |
+| OLT indisponível | Estado explícito e recente no Zabbix. Confiança alta. |
+| PON indisponível | Estado explícito recente da porta, com confiança alta. Uma OLT offline permite estimar impacto na porta com confiança média. Encerramentos PPPoE da mesma PON em uma janela próxima podem corroborar a hipótese. |
+| Impacto coletivo em CTO | Todas as ONUs cadastradas no caminho estão afetadas e há pelo menos duas. A confiança é média quando há dois sinais diretos recentes na janela e baixa quando o impacto vem principalmente de uma falha a montante. |
+| Encerramentos PPPoE simultâneos | Três clientes distintos com encerramentos observados em até 120 segundos na mesma PON ou no mesmo NAS, dentro dos últimos 15 minutos. Confiança média. |
+| Falha de uplink | Item explícito de estado do enlace indica falha em uma das pontas cadastradas. Confiança alta. |
+| Nível óptico abaixo do limite | Item RX da ONU em dBm abaixo do limite configurado. Confiança média. |
+
+Use o ambiente fictício para conferir o fluxo. Para analisar uplinks e níveis ópticos com fontes reais, crie `.secrets/radius/diagnostics.json` e defina `SOUL_DIAGNOSTIC_RULES_FILE=/run/soul-radius/diagnostics.json` no Compose. Essa pasta já é montada somente para leitura na API e o arquivo é relido na próxima coleta. Use as permissões de segredo descritas no manual Linux. O exemplo tem apenas códigos fictícios.
+
+```json
+{
+  "uplinks": [
+    { "link": "BB-DEMO-100G", "key": "if.status[100G-1]", "down_value": 2, "max_age": 180 }
+  ],
+  "optical": [
+    { "onu": "ONT-DEMO-01", "key": "onu.rx[{pon},{onu_id}]", "minimum_dbm": -26, "via_olt": true, "max_age": 300 }
+  ]
+}
+```
+
+O uplink reutiliza o host Zabbix associado ao enlace no mapeamento de backbone. Use a chave exata do estado da interface. A regra óptica pode usar uma chave exata com `via_olt: false` para um host vinculado à ONU. Para `via_olt: true`, a chave exige `{pon}` e `{onu_id}`, uma correlação revisada e concordância com o caminho atual. Coletas antigas, itens ambíguos e tráfego zerado não confirmam falhas de uplink. A ausência de sessão PPPoE não confirma falha óptica.

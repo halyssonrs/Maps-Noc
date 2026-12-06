@@ -9,6 +9,7 @@ const labels: Record<MapState, string> = {
 };
 
 const first = 40;
+const confidence = { high: 'Alta', medium: 'Média', low: 'Baixa' };
 
 function BackboneSettings({ link }: { link: Backbone }) {
   const [note, setNote] = useState('');
@@ -66,6 +67,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
   live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean;
   onFilters: (filters: Filters) => void; onClose: () => void;
 }) {
+  const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
   const cities = [...new Map(data?.sites.flatMap(site => site.city ? [[site.city.trim().toLocaleLowerCase('pt-BR'), site.city.trim()] as const] : [])).values()]
     .sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -133,6 +135,23 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           {ponProblems.map(port => <p className="inv-record" key={port.id}>{oltNames.get(port.olt_id)} · PON {port.label} · {labels[port.state]}</p>)}
           {collective.map(cto => <p className="inv-record" key={cto.id}>{cto.code} · {cto.affected}/{cto.onus.length} ONUs afetadas</p>)}
           <p className="inv-muted">O impacto usa o caminho óptico cadastrado e as leituras do Zabbix.</p>
+        </section>
+        <section className="inv-stack" aria-label="Hipóteses de diagnóstico">
+          <h3>Hipóteses de diagnóstico · {view.diagnoses.length}</h3>
+          {data.diagnostic_rules_valid === false && <p className="inv-error" role="alert">Revise a configuração de uplinks e limites ópticos.</p>}
+          {view.diagnoses.length === 0 && <p className="inv-muted">Nenhuma hipótese sustentada pelas evidências disponíveis neste recorte.</p>}
+          {view.diagnoses.slice(0, diagnosticLimit).map(row => <article className="inv-record" key={row.id}>
+            <div className="inv-record-title"><strong>{row.title}</strong><span>Confiança {confidence[row.confidence]}</span></div>
+            <p>Última evidência · {sampleTime(row.at)}</p>
+            <details>
+              <summary>Ver evidências</summary>
+              <ul>{row.evidence.map((item, index) => <li key={index}>
+                <small>{item.source} · {sampleTime(item.at)}</small><p>{item.detail}</p>
+              </li>)}</ul>
+            </details>
+          </article>)}
+          {view.diagnoses.length > diagnosticLimit && <button type="button" className="inv-secondary"
+            onClick={() => setDiagnosticLimit(diagnosticLimit + first)}>Mais hipóteses</button>}
         </section>
         <section className="inv-stack" aria-label="Alarmes ativos do Zabbix">
           <h3>Alarmes ativos do Zabbix · {view.alarms.length}</h3>

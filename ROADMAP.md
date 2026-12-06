@@ -69,3 +69,9 @@ Foram validados 23 testes de backend, integração do painel e reconexão no Chr
 O simulador usa um cenário fictício ou uma cópia do caminho cadastrado para estimar distância, perdas e margem de recepção downstream. Há parâmetros por componente, suporte a divisões balanceadas e desbalanceadas e comparação com leituras RX em dBm do Zabbix. [Guia de uso](README.md#sandbox-óptico-ftth)
 
 Passaram 25 testes de backend, o recálculo no Chromium, a regressão SQL, o build e a validação do Compose. A comparação foi validada com telemetria fictícia de um host de OLT. A calibração com medições de campo permanece pendente.
+
+## Motor de correlação de eventos
+
+O painel NOC apresenta hipóteses sobre OLTs, PONs, CTOs, sessões PPPoE, uplinks e níveis ópticos, com horário e confiança. A configuração de itens específicos e os critérios de evidência estão no [guia de diagnóstico](README.md#diagnóstico-por-correlação-de-eventos).
+
+Passaram 28 testes de backend, os testes de evidências, filtros e reconexão no Chromium, a regressão SQL, o build e a validação do Compose. A validação usou fontes fictícias. A homologação de chaves e limites com os equipamentos monitorados permanece pendente.

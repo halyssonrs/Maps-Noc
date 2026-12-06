@@ -10,6 +10,11 @@ test('recebe indicadores pelo WebSocket e filtra por cidade, POP, OLT e PON', as
   await expect(panel.getByText('Clientes offline').locator('..')).toContainText('1');
   await expect(panel.getByText('OLT Parks sem resposta SNMP')).toBeVisible();
   await expect(panel.getByText('BB-DEMO-100G')).toBeVisible();
+  const diagnoses = panel.getByRole('region', { name: 'Hipóteses de diagnóstico' });
+  const oltHypothesis = diagnoses.getByRole('article').filter({ hasText: 'Indisponibilidade de OLT · OLT-PKS-01' });
+  await expect(oltHypothesis).toContainText('Confiança Alta');
+  await oltHypothesis.getByText('Ver evidências').click();
+  await expect(oltHypothesis.getByText(/Zabbix ·/)).toBeVisible();
   await panel.getByRole('combobox', { name: 'Cidade', exact: true }).selectOption({ label: 'São Paulo' });
   await panel.getByRole('combobox', { name: 'POP', exact: true }).selectOption({ label: 'POP-DEMO' });
   await panel.getByRole('combobox', { name: 'OLT', exact: true }).selectOption({ label: 'OLT-PKS-01' });

@@ -64,6 +64,11 @@ def sessions(query: SessionQuery, response: Response):
 
 
 def subscriber_states(usernames):
+    records, quality = subscriber_observations(usernames)
+    return {username: row["state"] for username, row in records.items()}, quality
+
+
+def subscriber_observations(usernames):
     from .radius_sources import SUMMARIES
 
     mode = os.getenv("SOUL_RADIUS_SOURCE", "demo")
@@ -88,7 +93,8 @@ def subscriber_states(usernames):
                 "stale": "stale",
                 "closed": "offline" if record["last_seen"] >= closed_cutoff else "stale",
             }[record["state"]]
-            output[record["username"]] = state
+            output[record["username"]] = {"state": state, "observed_at": int(record["last_seen"].timestamp()),
+                                          "nas": record["nas"]}
         return output, "ok"
     except Exception:
         return {}, "unavailable"

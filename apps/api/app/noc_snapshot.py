@@ -2,7 +2,8 @@ from collections import defaultdict
 from time import time
 
 from .monitoring import BINDINGS, all_rules, checkpoint, consistent_read
-from .radius import subscriber_states
+from .diagnostics import WINDOW, configured_signals, load_rules, optical_hypotheses, pppoe_hypotheses
+from .radius import subscriber_observations
 from .zabbix_metrics import equipment_state, matching_templates, quality, scaled_value, series, vendor_name
 
 
@@ -38,7 +39,7 @@ ORDER BY l.code
 """.format(bindings=BINDINGS)
 
 
-def telemetry(db, now, backbone_config):
+def telemetry(db, now):
     hosts = db.execute(
         f"""SELECT b.asset_id, b.vendor, h.* FROM ({BINDINGS}) b
             JOIN noc.zabbix_host h ON h.id = b.host_id ORDER BY h.id"""
@@ -60,16 +61,14 @@ def telemetry(db, now, backbone_config):
             continue
         matched = matching_templates(host, rules, vendor_name(host["vendor"]))[1]
         state, observed = equipment_state(host, items[host["id"]], matched, now)
-        by_asset[asset] = (state, observed, host["id"])
+        by_asset[asset] = (state, observed, host["id"] if host["monitored"] else None)
         if host["monitored"]:
             pon_samples[asset] = {row["target"]: row for row in series(
                 items[host["id"]], [rule for rule in matched if rule["metric"] == "pon_state"], now
             )}
-    # Retain only exact keys required by configured backbone interfaces.
-    expected = {(row["host_id"], row[key]) for row in backbone_config for key in ("rx_key", "tx_key") if row["bound"]}
-    backbone_items = {(host, item["key"]): item for host, rows in items.items() for item in rows
-                      if (host, item["key"]) in expected}
-    return by_asset, pon_samples, host_assets, backbone_items
+    return by_asset, pon_samples, host_assets, {
+        (host, item["key"]): item for host, rows in items.items() for item in rows
+    }
 
 
 def backbone_sample(row, items, now, sync):
@@ -102,7 +101,7 @@ def snapshot(db, now=None):
     now = int(time()) if now is None else now
     sync = checkpoint(db)
     links = db.execute(BACKBONE).fetchall()
-    equipment, samples, host_assets, link_items = telemetry(db, now, links)
+    equipment, samples, host_assets, link_items = telemetry(db, now)
     sites = db.execute("SELECT id, code, name, city FROM noc.site ORDER BY code").fetchall()
     asset_sites = {row["id"]: row["site_id"] for row in db.execute(
         "SELECT id, site_id FROM noc.asset WHERE site_id IS NOT NULL"
@@ -166,9 +165,13 @@ def snapshot(db, now=None):
            FROM noc.zabbix_problem p JOIN noc.zabbix_host h ON h.id = p.host_id
            ORDER BY p.severity DESC, p.opened_at DESC, p.id"""
     ).fetchall()
+    rules, rules_valid = load_rules(sync["mode"])
+    diagnoses = optical_hypotheses(olts, ports, onus.values(), ctos.values(), equipment, samples)
+    diagnoses.extend(configured_signals(db, rules, links, equipment, link_items,
+                                        {asset: onu["pon_ids"] for asset, onu in onus.items()}, now))
     # The external Accounting query runs after the local consistent snapshot transaction.
     return {
-        "generated_at": now, "sites": sites, "olts": olts, "ports": ports, "onus": list(onus.values()),
+        "generated_at": now, "diagnoses": diagnoses, "diagnostic_rules_valid": rules_valid, "sites": sites, "olts": olts, "ports": ports, "onus": list(onus.values()),
         "ctos": list(ctos.values()), "asset_states": asset_states, "asset_sites": asset_sites, "scope_assets": scope_assets,
         "scope_cables": scope_cables, "zabbix": {
             "last_success": sync["last_success"],
@@ -183,13 +186,23 @@ def snapshot(db, now=None):
 def collect(connection):
     with connection() as db:
         data, services, onu_by_port = snapshot(db)
-    states, quality = subscriber_states({row["pppoe_login"] for row in services})
+    states, quality = subscriber_observations({row["pppoe_login"] for row in services})
     data["radius"] = quality
-    data["sessions"] = [
-        {"customer_id": row["customer_id"], "pon_id": onu_by_port.get(row["ont_port_id"]),
-         "state": states.get(row["pppoe_login"], "unavailable")}
-        for row in services
-    ]
+    observations = []
+    for row in services:
+        observed = states.get(row["pppoe_login"], {"state": "unavailable", "observed_at": None, "nas": None})
+        observations.append({"customer_id": row["customer_id"], "pon_id": onu_by_port.get(row["ont_port_id"]), **observed})
+    closures = list(pppoe_hypotheses(observations, data["generated_at"]))
+    by_pon = {row["pon_id"]: row for row in closures if row["pon_id"] is not None}
+    for diagnosis in data["diagnoses"]:
+        corroboration = by_pon.get(diagnosis["pon_id"])
+        if diagnosis["kind"] == "pon" and corroboration and abs(corroboration["at"] - diagnosis["at"]) <= WINDOW:
+            diagnosis["evidence"].append(corroboration["evidence"][-1])
+            diagnosis["at"] = max(diagnosis["at"], corroboration["at"])
+    data["diagnoses"].extend(closures)
+    priority = {"high": 0, "medium": 1, "low": 2}
+    data["diagnoses"].sort(key=lambda row: (priority[row["confidence"]], -row["at"], row["id"]))
+    data["sessions"] = [{key: row[key] for key in ("customer_id", "pon_id", "state")} for row in observations]
     data["scope_assets"] = {asset: sorted(ports) for asset, ports in data["scope_assets"].items()}
     data["scope_cables"] = {cable: sorted(ports) for cable, ports in data["scope_cables"].items()}
     return data

@@ -11,7 +11,15 @@ export type Backbone = {
   rx_bps: number | null; tx_bps: number | null; state: MapState; mapping: Mapping | null;
 };
 
+export type Hypothesis = {
+  id: string; title: string; kind: string; confidence: 'high' | 'medium' | 'low'; at: number;
+  asset_id: number | null; pon_id: number | null; link_id: number | null; related_pon_ids?: number[];
+  evidence: { source: string; at: number; detail: string }[];
+};
+
 export interface Snapshot {
+  diagnoses?: Hypothesis[];
+  diagnostic_rules_valid?: boolean;
   type: 'snapshot';
   generated_at: number;
   sites: { id: number; code: string; name: string; city: string | null }[];
@@ -133,6 +141,14 @@ export function sliceNoc(data: Snapshot, filters: Filters) {
   for (const state of customers.values()) clientCounts[state]++;
   const backbone = data.backbone.filter(link => !scoped || [link.site_a, link.site_z].some(id => id !== null && selectedSites.has(id)));
   const alarms = data.alarms.filter(alarm => !scoped || (alarm.asset_id !== null && assets.has(alarm.asset_id)));
+  const links = new Set(backbone.map(link => link.id));
+  const diagnoses = (data.diagnoses ?? []).filter(row => {
+    if (!scoped) return true;
+    if (row.related_pon_ids?.length) return row.related_pon_ids.some(id => ponIds.has(id));
+    if (row.pon_id !== null) return ponIds.has(row.pon_id);
+    if (row.link_id !== null) return links.has(row.link_id);
+    return row.asset_id !== null && assets.has(row.asset_id);
+  });
   return { scoped, sites: selectedSites, assets, cables, olts: olts.filter(olt => selectedOlts.has(olt.id)), ports, onus, ctos,
-    customers, clientCounts, sessionCounts, backbone, alarms };
+    customers, clientCounts, sessionCounts, backbone, alarms, diagnoses };
 }

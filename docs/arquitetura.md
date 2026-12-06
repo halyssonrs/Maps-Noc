@@ -142,3 +142,9 @@ No ambiente de produção, o Caddy encaminha o upgrade do WebSocket e o backend 
 O painel mantém os cenários em memória no navegador. O cálculo usa uma função sem persistência. A importação e a leitura Zabbix usam transações somente leitura. O cenário inicial copia o caminho óptico do serviço, a distância geodésica dos cabos e suas reservas técnicas, com parâmetros editáveis por componente. A reserva de engenharia reduz a margem disponível, enquanto a reserva técnica do cabo contribui para a distância.
 
 A leitura em dBm aceita uma chave explícita num host vinculado à ONU ou uma chave parametrizada num host vinculado à OLT, com ONU ID e PON obtidos de uma correlação revisada. Medições ausentes, ambíguas, inválidas ou desatualizadas têm indicação própria. O cálculo não depende da leitura Zabbix. A diferença significa leitura menos estimativa.
+
+## Correlação de eventos para diagnóstico
+
+As regras são avaliadas sobre o retrato já produzido pelo NOC. O motor usa amostras recentes, vínculos explícitos de equipamento e topologia, além de encerramentos observados no Accounting. Mantém o contrato original dos estados PPPoE e acrescenta hipóteses ao WebSocket. Agrupamentos por NAS são calculados no servidor e os usernames PPPoE não são enviados no diagnóstico.
+
+Os níveis de confiança representam a força das evidências, sem equivaler a probabilidades. Sinais diretos confirmam o estado reportado. Evidências indiretas descrevem impacto possível, principalmente a jusante de OLTs e PONs. As hipóteses são reavaliadas a cada retrato e desaparecem quando deixam de ter evidência vigente. A avaliação não grava incidentes e não executa ações corretivas.
