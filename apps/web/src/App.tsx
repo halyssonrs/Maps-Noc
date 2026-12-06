@@ -1,12 +1,13 @@
 import {
-  Activity, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
-  Minus, Network, Radio, Plus, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
+  Activity, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
+  Minus, MoveRight, Network, Pencil, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { assets, categories, connections, type Coordinate, type NetworkKind, type SearchResult } from './data';
 import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
+import { ArchiveDialog, TrashPanel, type DeletionTarget, type DeletableEntity } from './deletionUi';
 import { BaseSwitcher } from './BaseSwitcher';
 import { initialBase, type BaseId } from './basemap';
 import type { ImportLayer, Path } from './mapLayers';
@@ -22,7 +23,7 @@ import { inventoryScopeOptions, scopeInventory, wholeInventory } from './invento
 import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
-import type { MapPick } from './InventoryForm';
+import type { EditableRecord, MapPick } from './InventoryForm';
 import { networkFrom, nearestPole, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type Trace } from './inventory';
 
 const icons = {
@@ -57,7 +58,7 @@ const baseLabels: Record<BaseStatus, string> = {
 };
 const emptySelection: Selection | null = null;
 
-export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
+export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
     pop: true, equipment: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: true,
   });
@@ -81,6 +82,9 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [editLocation, setEditLocation] = useState(false);
   const [registration, setRegistration] = useState<MapRegistration>();
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: Selection } | null>(null);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
@@ -207,6 +211,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         setPicker(null);
         setPopWorkspaceId(null);
         setEditLocation(false);
+        setContextMenu(null);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -310,6 +315,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   }
 
   function handleSelection(next: Selection | null) {
+    setContextMenu(null);
     setSelection(next);
     if (!next || !inventory) return;
     if (editLocation) {
@@ -375,6 +381,80 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const selectedState = selection && operational.get(selection.assetId ??
     inventory?.assets.find(({ code }) => code === selection.name)?.id ?? -1);
 
+  function selectionTarget(selection: Selection): {
+    entity: DeletableEntity; kind: InventoryKind; record: EditableRecord; id: number; code: string; name: string;
+  } | null {
+    if (!inventory) return null;
+    if (selection.assetId !== undefined) {
+      const asset = inventory.assets.find(({ id }) => id === selection.assetId);
+      if (asset) return { entity: 'assets', kind: asset.kind, record: asset, id: asset.id, code: asset.code, name: asset.name };
+    }
+    if (selection.kind === 'pop') {
+      const site = inventory.sites.find(({ code }) => code === selection.name);
+      if (site) return { entity: 'sites', kind: 'pop', record: site, id: site.id, code: site.code, name: site.name };
+    }
+    if (selection.kind === 'customer') {
+      const customer = inventory.customers.find(({ code }) => code === selection.name);
+      if (customer) return { entity: 'customers', kind: 'customer', record: customer, id: customer.id, code: customer.code, name: customer.name };
+    }
+    if (selection.kind === 'fiber') {
+      const cable = inventory.cables.find(({ code }) => code === selection.name);
+      if (cable) return { entity: 'cables', kind: 'cable', record: cable, id: cable.id, code: cable.code, name: cable.name };
+    }
+    return null;
+  }
+
+  function targetGeometry(record: EditableRecord) {
+    if (!('geometry' in record)) return { point: undefined, line: undefined };
+    if (record.geometry.type === 'LineString') return { point: undefined, line: record.geometry.coordinates };
+    return { point: record.geometry.coordinates, line: undefined };
+  }
+
+  function visualizeTarget(selection: Selection) {
+    setContextMenu(null);
+    const target = selectionTarget(selection);
+    if (target?.kind === 'pop') openPop(target.id);
+    else {
+      setSelection(selection);
+      setInventoryOpen(false);
+      setDrawer(false);
+    }
+  }
+
+  function editTarget(selection: Selection, mode: 'edit' | 'move') {
+    const target = selectionTarget(selection);
+    if (!target) {
+      setNotice({ text: 'Selecione um elemento editável no mapa.', error: true });
+      return;
+    }
+    setContextMenu(null);
+    if (mode === 'move') {
+      setEditLocation(true);
+      setSelection(selection);
+      return;
+    }
+    const geometry = targetGeometry(target.record);
+    setRegistration({
+      kind: target.kind,
+      record: target.record,
+      point: geometry.point,
+      line: geometry.line,
+      mountId: 'mount_id' in target.record ? target.record.mount_id ?? undefined : undefined,
+    });
+    setInventoryOpen(true);
+    if (window.matchMedia('(max-width: 900px)').matches) setDrawer(true);
+  }
+
+  function deleteTarget(selection: Selection) {
+    const target = selectionTarget(selection);
+    if (!target) {
+      setNotice({ text: 'Selecione um elemento do inventário para arquivar.', error: true });
+      return;
+    }
+    setContextMenu(null);
+    setArchiveTarget(target);
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -390,6 +470,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
             if (!inventoryOpen && !inventory) void reloadInventory();
             setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
           }}><ClipboardList size={16} /> Inventário</button>
+          <button type="button" className="inventory-toggle" aria-label="Lixeira do inventário" aria-expanded={trashOpen}
+            onClick={() => setTrashOpen(true)}><Trash2 size={16} /><span>Lixeira</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
             onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="RADIUS" aria-expanded={radiusOpen} onClick={() => {
@@ -547,7 +629,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
               network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
               searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
               onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
-              onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })} />
+              onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })}
+              onContextMenu={(payload) => { if (!picker) setContextMenu(payload); }} />
 
             {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
               {!notice.error && <Check size={16} />}<span>{notice.text}</span>
@@ -588,6 +671,13 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
               </div>
             </section>}
 
+            {contextMenu && <section className="context-menu" role="menu" aria-label="Menu do elemento"
+              style={{ left: Math.min(contextMenu.x, window.innerWidth - 220), top: Math.min(contextMenu.y, window.innerHeight - 260) }}>
+              <button type="button" role="menuitem" onClick={() => visualizeTarget(contextMenu.selection)}><Eye size={15} /> Visualizar</button>
+              <button type="button" role="menuitem" onClick={() => editTarget(contextMenu.selection, 'edit')}><Pencil size={15} /> Editar</button>
+              <button type="button" role="menuitem" onClick={() => editTarget(contextMenu.selection, 'move')}><MoveRight size={15} /> Mover</button>
+              <button type="button" role="menuitem" className="context-menu-danger" onClick={() => deleteTarget(contextMenu.selection)}><Trash2 size={15} /> Excluir</button>
+            </section>}
             {!draft && selection && (
               <section className="selection-view" aria-label="Detalhes do elemento">
                 <span className="selection-icon" style={{ color: selectionColor }}><MapPin size={18} /></span>
@@ -643,6 +733,10 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
         {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
+        {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)}
+          onArchived={() => { void reloadInventory(); setNotice({ text: 'Registro arquivado na lixeira.' }); }} />}
+        {trashOpen && <TrashPanel role={role} onClose={() => setTrashOpen(false)}
+          onChanged={() => void reloadInventory()} />}
       </div>
     </div>
   );

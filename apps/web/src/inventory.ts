@@ -353,7 +353,8 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
     type: 'Feature', geometry: record.geometry,
     properties: {
       kind, name: record.code, detail: [description, record.name === record.code ? '' : record.name].filter(Boolean).join(' · '),
-      ...(status ? { asset_id: assetId, operational_status: status } : {}),
+      ...(assetId !== undefined ? { asset_id: assetId } : {}),
+      ...(status ? { operational_status: status } : {}),
     },
   }));
   const lines: Feature<LineString, NetworkInfo>[] = [

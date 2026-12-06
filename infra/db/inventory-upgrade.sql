@@ -109,6 +109,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 16) AS cable_cat
     \ir /opt/soul/migrations/016_cable_catalog.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 17) AS deletion_upgraded \gset
+\if :deletion_upgraded
+\else
+    \ir /opt/soul/migrations/017_element_deletion.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -122,7 +128,7 @@ GRANT SELECT, INSERT, UPDATE ON noc.site, noc.asset, noc.port, noc.cable,
     noc.customer, noc.access_service TO soul_api;
 GRANT SELECT, INSERT ON noc.fiber TO soul_api;
 GRANT UPDATE (inventory_state) ON noc.fiber TO soul_api;
-GRANT SELECT, INSERT ON noc.equipment_template, noc.cable_template TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.equipment_template, noc.cable_template TO soul_api;
 GRANT UPDATE (fiber_colors, tube_colors, color_standard, fiber_marks, tube_marks, fiber_type, attenuation_db_km)
     ON noc.cable_template TO soul_api;
 GRANT SELECT, INSERT, DELETE ON noc.cable_pole TO soul_api;

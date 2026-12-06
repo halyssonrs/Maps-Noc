@@ -136,10 +136,11 @@ class CatalogMetadata(InventoryModel):
     code: Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")] | None = None
     dimensions_mm: CatalogDimensions | None = None
     image_data: Annotated[str, Field(min_length=1, max_length=700_000)] | None = None
+    allow_auto_code: bool = False
 
     @model_validator(mode="after")
     def check_metadata(self):
-        if self.code and self.code.upper().startswith("AUTO-"):
+        if self.code and self.code.upper().startswith("AUTO-") and not self.allow_auto_code:
             raise ValueError("O prefixo AUTO- é reservado aos códigos gerados.")
         if self.image_data:
             decode_catalog_image(self.image_data)
@@ -203,6 +204,10 @@ class EquipmentTemplateCreate(CatalogMetadata):
         return self
 
 
+class EquipmentTemplateUpdate(EquipmentTemplateCreate):
+    allow_auto_code: bool = True
+
+
 Construction = Literal["asu", "as", "duct", "drop", "other"]
 Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 TubeCount = Annotated[int, Field(ge=1, le=864)]
@@ -246,6 +251,10 @@ class CableTemplateCreate(CatalogMetadata, CableSpecification):
             if per_tube > self.strand_count or self.tube_count not in (None, tubes):
                 raise ValueError("Confira a quantidade de tubos e de fibras por tubo. O último tubo pode ficar incompleto.")
         return self
+
+
+class CableTemplateUpdate(CableTemplateCreate):
+    allow_auto_code: bool = True
 
 
 class FiberStateChange(InventoryModel):
@@ -319,6 +328,7 @@ class LinkCreate(InventoryModel):
 
 class RecordEdit(CableDetails):
     city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
+    name: Name | None = None
     notes: Notes | None = None
     point: Point | None = None
     line: Line | None = None
