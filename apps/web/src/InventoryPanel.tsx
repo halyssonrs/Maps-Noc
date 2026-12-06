@@ -10,7 +10,7 @@ import type { Coordinate } from './data';
 import { CableSheet, EquipmentSheet } from './InventoryTechnicalSheet';
 import {
   inventoryTable, inventoryTitles, linkTitles, portLabel, requestInventory, traceGeometry, types,
-  type Inventory, type InventoryKind, type Trace,
+  type Inventory, type InventoryKind, type Port, type Trace,
 } from './inventory';
 
 export type MapRegistration = { kind: InventoryKind; point?: Coordinate; line?: Coordinate[] };
@@ -29,6 +29,7 @@ interface Props {
   onPick: PickLocation;
   onCenter: (collection: FeatureCollection) => void;
   onTrace: (trace: Trace | null) => void;
+  onOpenPort: (port: Port) => void;
 }
 
 function entries(data: Inventory, kind: InventoryKind): EditableRecord[] {
@@ -99,7 +100,7 @@ function CustomerServiceForm({ customerId, data, onSaved }: { customerId: number
   </details>;
 }
 
-export function InventoryPanel({ data, loading, loadError, picking, trace, onClose, onReload, onPick, onTrace, onCenter, registration, projectId, onProject }: Props) {
+export function InventoryPanel({ data, loading, loadError, picking, trace, onClose, onReload, onPick, onTrace, onCenter, onOpenPort, registration, projectId, onProject }: Props) {
   const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history'>('register');
   const [kind, setKind] = useState<InventoryKind>(registration?.kind ?? 'pop');
   const [query, setQuery] = useState('');
@@ -199,7 +200,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
                 </div>}
                 {record.notes && <small className="inv-notes">{record.notes}</small>}
                 {'pole_ids' in record && <CableSheet data={data} record={record} />}
-                {'site_id' in record && <EquipmentSheet data={data} record={record} />}
+                {'site_id' in record && <EquipmentSheet data={data} record={record} onOpenPort={onOpenPort} />}
                 {Boolean(data.projects?.length) && !['pop', 'pon', 'optical'].includes(kind) &&
                   <AssignProject key={record.id} record={record} projects={data.projects ?? []} onSaved={refresh}
                     kind={inventoryTable(kind) as 'assets' | 'cables' | 'customers'} />}

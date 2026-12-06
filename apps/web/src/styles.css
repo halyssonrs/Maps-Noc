@@ -397,3 +397,13 @@ h3.inv-section-title { justify-content: flex-start; }
 .gis-tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .gis-tool-grid button { justify-content: flex-start; min-width: 0; font-size: 11px; padding-inline: 5px; }
 .inventory-panel .inv-tabs { flex-wrap: wrap; }
+
+.spin { animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.port-detail .inventory-body { gap: 10px; }
+.port-detail .inv-record p { margin: 4px 0; }
+.state-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #a9bdd0; }
+.state-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #71e4ab; }
+.state-dot.stale::before { background: #ffd075; }
+.state-dot.unavailable::before { background: #a7b5c8; }
+.state-dot.fresh::before { background: #71e4ab; }

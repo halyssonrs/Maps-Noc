@@ -153,4 +153,6 @@ Os níveis de confiança representam a força das evidências, sem equivaler a p
 
 A migração 008 acrescenta projetos com cidade, região, POP e estado de arquivamento. Equipamentos, cabos e clientes podem pertencer a um projeto por chave estrangeira opcional. As geometrias continuam nas tabelas atuais do PostGIS. Um equipamento novo sem POP explícito recebe o POP do projeto. O recorte GIS usa os vínculos de projeto, enquanto as consultas de telemetria e rastreamento continuam sobre o inventário completo.
 
+A migração 009 acrescenta aos portos a classificação óptica (tipo, mídia, conector, classe, potências, limites e perda), a ligação opcional a um item do Zabbix, a `revision` de concorrência e o `updated_at`. Cria a tabela `noc.port_history` com auditoria de campos e o gatilho de revisão; a API expõe leitura/detalhe e atualização parcial de porta óptica sem renumerar a tabela nem duplicar histórico.
+
 O histórico usa triggers do PostgreSQL na mesma transação que a alteração. Registra operação, identidade interna, horário, operador autenticado, requisição e nomes dos campos alterados. Valores de login, coordenadas, anotações e outros conteúdos ficam fora do histórico. Atualizações sem diferenças não criam registros. O perfil da API pode consultar o histórico, e a função do banco tem a responsabilidade de acrescentar os registros.

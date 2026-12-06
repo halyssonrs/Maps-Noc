@@ -1,0 +1,190 @@
+import { useEffect, useState } from 'react';
+import { History, Loader2, Save, Signal, X } from 'lucide-react';
+import { requestPortDetail, updatePortOptical, type PortDetail, type PortOpticalUpdate } from './inventory';
+
+const fmt = (value: number | null, digits = 2) => value === null
+  ? '—'
+  : value.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+function valueText(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+function numberValue(value: string): number | null {
+  if (value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function PortDetail({ portId, onClose, onSaved }: {
+  portId: number;
+  onClose: () => void;
+  onSaved: (detail: PortDetail) => void;
+}) {
+  const [detail, setDetail] = useState<PortDetail | null>(null);
+  const [form, setForm] = useState<PortOpticalUpdate | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    requestPortDetail(portId).then((data) => {
+      if (!active) return;
+      setDetail(data);
+      setForm({
+        technology: data.port.technology,
+        media: data.port.media,
+        connector: data.port.connector,
+        tx_class: data.port.tx_class,
+        tx_power_dbm: data.port.tx_power_dbm,
+        rx_power_dbm: data.port.rx_power_dbm,
+        min_rx_dbm: data.port.min_rx_dbm,
+        max_loss_db: data.port.max_loss_db,
+        zabbix_item_key: data.port.zabbix_item_key,
+        zabbix_metric_role: data.port.zabbix_metric_role,
+        zabbix_max_age_seconds: data.port.zabbix_max_age_seconds,
+        revision: data.port.revision,
+        note: data.port.notes,
+      });
+    }).catch((failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : 'Não foi possível carregar a porta.');
+    });
+    return () => { active = false; };
+  }, [portId]);
+
+  function update<K extends keyof PortOpticalUpdate>(field: K, value: PortOpticalUpdate[K]) {
+    setForm((current) => current ? { ...current, [field]: value } : current);
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!detail || !form) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const next = await updatePortOptical(detail.port.id, form);
+      setDetail(next);
+      setForm({ ...form, revision: next.port.revision, note: next.port.notes });
+      setNotice('Configuração óptica salva.');
+      onSaved(next);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Não foi possível salvar a porta.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!detail || !form) {
+    return <aside className="inventory-panel" aria-label="Carregando porta">
+      <div className="inventory-head">
+        <div className="inventory-heading-icon"><Signal size={20} /></div>
+        <div><h2>Porta óptica</h2><p>Carregando dados…</p></div>
+        <button type="button" className="plain-button" aria-label="Fechar detalhes" onClick={onClose}><X size={20} /></button>
+      </div>
+      <div className="inventory-body inv-stack"><Loader2 className="spin" size={18} /> Carregando…</div>
+    </aside>;
+  }
+
+  const { port, asset, site, service, zabbix, history } = detail;
+
+  return <aside className="inventory-panel port-detail" aria-label="Informações da porta">
+    <div className="inventory-head">
+      <div className="inventory-heading-icon"><Signal size={20} /></div>
+      <div>
+        <h2>Informações da porta</h2>
+        <p>{asset?.code ?? 'Equipamento'} · {port.label}{site ? ` · ${site.code}` : ''}</p>
+      </div>
+      <button type="button" className="plain-button" aria-label="Fechar detalhes" onClick={onClose}><X size={20} /></button>
+    </div>
+    <div className="inventory-body inv-stack">
+      {error && <p className="inv-error" role="alert">{error}</p>}
+      {notice && <p className="inv-success" role="status">{notice}</p>}
+
+      <section className="inv-record" aria-label="Resumo óptico">
+        <div className="inv-record-title"><strong>{port.technology.toUpperCase()} · {port.media.toUpperCase()}</strong></div>
+        <p>Conector <strong>{port.connector ?? '—'}</strong> · classe <strong>{port.tx_class ?? '—'}</strong></p>
+        <p>TX <strong>{fmt(port.tx_power_dbm)} dBm</strong> · RX configurado <strong>{fmt(port.rx_power_dbm)} dBm</strong></p>
+        <p>Mínimo RX <strong>{fmt(port.min_rx_dbm)} dBm</strong> · perda máxima <strong>{fmt(port.max_loss_db)} dB</strong></p>
+        {service && <p>Serviço <strong>{service.code}</strong> · {service.customer_code ?? 'sem cliente'}</p>}
+        {!asset && <p className="inv-muted">Equipamento não encontrado.</p>}
+      </section>
+
+      <section className="inv-record" aria-label="Leitura do Zabbix">
+        <div className="inv-record-title"><strong>Zabbix</strong>
+          {zabbix && <span className={`state-dot ${zabbix.quality}`}>{zabbix.available ? 'fresh' : zabbix.quality}</span>}
+        </div>
+        {!zabbix && <p className="inv-muted">Nenhuma chave do Zabbix configurada para esta porta.</p>}
+        {zabbix && !zabbix.available && <p className="inv-muted">{zabbix.reason ?? 'Leitura indisponível.'}</p>}
+        {zabbix && zabbix.value !== null && zabbix.value !== undefined && <p>
+          {fmt(zabbix.value)} {zabbix.units ?? ''} · {zabbix.host ?? 'host desconhecido'}
+          {zabbix.sample_at ? ` · ${new Date(zabbix.sample_at * 1000).toLocaleString('pt-BR')}` : ''}
+        </p>}
+        {zabbix?.item_key && <p className="inv-muted">Item: <code>{zabbix.item_key}</code> · papel: {zabbix.role ?? '—'}</p>}
+      </section>
+
+      <form className="inv-stack" onSubmit={save}>
+        <div className="inv-form">
+          <div className="inv-grid">
+            <label>Tecnologia<input required maxLength={80} value={form.technology ?? ''} onChange={e => update('technology', e.target.value)} /></label>
+            <label>Mídia<input required maxLength={80} value={form.media ?? ''} onChange={e => update('media', e.target.value)} /></label>
+            <label>Conector<input maxLength={80} value={form.connector ?? ''} onChange={e => update('connector', e.target.value)} /></label>
+            <label>Classe TX<input maxLength={80} value={form.tx_class ?? ''} onChange={e => update('tx_class', e.target.value)} /></label>
+          </div>
+          <div className="inv-grid">
+            <label>TX (dBm)<input type="number" step="0.01" value={form.tx_power_dbm ?? ''} onChange={e => update('tx_power_dbm', numberValue(e.target.value))} /></label>
+            <label>RX configurado (dBm)<input type="number" step="0.01" value={form.rx_power_dbm ?? ''} onChange={e => update('rx_power_dbm', numberValue(e.target.value))} /></label>
+            <label>Mínimo RX (dBm)<input type="number" step="0.01" value={form.min_rx_dbm ?? ''} onChange={e => update('min_rx_dbm', numberValue(e.target.value))} /></label>
+            <label>Perda máxima (dB)<input type="number" step="0.01" value={form.max_loss_db ?? ''} onChange={e => update('max_loss_db', numberValue(e.target.value))} /></label>
+          </div>
+        </div>
+
+        <div className="inv-form">
+          <h3 className="inv-section-title"><History size={16} /> Zabbix</h3>
+          <div className="inv-grid">
+            <label>Chave do item<input maxLength={512} value={form.zabbix_item_key ?? ''} onChange={e => update('zabbix_item_key', e.target.value)} placeholder="optical.rx" /></label>
+            <label>Papel da métrica<select value={form.zabbix_metric_role ?? ''} onChange={e => update('zabbix_metric_role', e.target.value || null)}>
+              <option value="">Selecione</option>
+              <option value="tx_power">Potência de transmissão</option>
+              <option value="rx_power">Potência recebida</option>
+              <option value="pon_state">Estado PON</option>
+              <option value="availability">Disponibilidade</option>
+            </select></label>
+            <label>Validade (s)<input type="number" min={30} max={86400} value={form.zabbix_max_age_seconds ?? 300}
+              onChange={e => update('zabbix_max_age_seconds', Number(e.target.value))} /></label>
+          </div>
+        </div>
+
+        <div className="inv-form">
+          <label className="inv-section-title">Comentário<textarea rows={3} maxLength={8000} value={form.note ?? ''}
+            onChange={e => update('note', e.target.value)} /></label>
+        </div>
+
+        {error && <p className="inv-error" role="alert">{error}</p>}
+        <div className="inv-actions">
+          <button type="button" className="inv-secondary" onClick={onClose}>Cancelar</button>
+          <button className="inv-primary" type="submit" disabled={busy}>
+            {busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+            {busy ? 'Salvando…' : 'Salvar'}
+          </button>
+        </div>
+      </form>
+
+      <section className="inv-stack" aria-label="Histórico da porta">
+        <h3 className="inv-section-title"><History size={16} /> Histórico</h3>
+        {!history.length && <p className="inv-muted">Nenhuma alteração registrada.</p>}
+        {history.map((item) => <article className="inv-record" key={item.id}>
+          <div className="inv-record-title">
+            <strong>{item.action === 'comment' ? 'Comentário' : 'Alteração'}</strong>
+            <small>{new Date(item.changed_at).toLocaleString('pt-BR')}</small>
+          </div>
+          <p>{item.field ? `Campo ${item.field}: ${valueText(item.old_value)} → ${valueText(item.new_value)}` : 'Registro de alteração.'}</p>
+          {item.note && <p className="inv-notes">{item.note}</p>}
+        </article>)}
+      </section>
+    </div>
+  </aside>;
+}

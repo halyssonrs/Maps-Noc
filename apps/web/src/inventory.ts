@@ -38,6 +38,96 @@ export interface Port {
   kind: 'pon' | 'optical' | 'ethernet';
   direction: 'in' | 'out' | null;
   notes: string;
+  technology: string;
+  media: string;
+  connector: string | null;
+  tx_class: string | null;
+  tx_power_dbm: number | null;
+  rx_power_dbm: number | null;
+  min_rx_dbm: number | null;
+  max_loss_db: number | null;
+  zabbix_item_key: string | null;
+  zabbix_metric_role: string | null;
+  zabbix_max_age_seconds: number;
+  revision: number;
+  updated_at: string | null;
+}
+
+export interface PortAsset {
+  id: number;
+  code: string;
+  name: string;
+  kind: AssetKind;
+  vendor: string | null;
+  model: string | null;
+  serial_number: string | null;
+}
+
+export interface PortSite {
+  id: number;
+  code: string;
+  name: string;
+  city: string | null;
+}
+
+export interface PortService {
+  id: number;
+  code: string;
+  pppoe_login: string;
+  active: boolean;
+  customer_id: number | null;
+  customer_code: string | null;
+  customer_name: string | null;
+}
+
+export interface PortHistoryItem {
+  id: number;
+  changed_at: string;
+  actor_id: number | null;
+  action: 'update' | 'comment';
+  field: string | null;
+  old_value: unknown;
+  new_value: unknown;
+  note: string;
+}
+
+export interface PortZabbix {
+  available: boolean;
+  quality: string;
+  mode: string | null;
+  host: string | null;
+  host_id: number | null;
+  item_key: string | null;
+  role: string | null;
+  value: number | null;
+  units: string | null;
+  sample_at: number | null;
+  reason: string | null;
+}
+
+export interface PortDetail {
+  port: Port;
+  asset: PortAsset | null;
+  site: PortSite | null;
+  service: PortService | null;
+  zabbix: PortZabbix | null;
+  history: PortHistoryItem[];
+}
+
+export interface PortOpticalUpdate {
+  technology?: string;
+  media?: string;
+  connector?: string | null;
+  tx_class?: string | null;
+  tx_power_dbm?: number | null;
+  rx_power_dbm?: number | null;
+  min_rx_dbm?: number | null;
+  max_loss_db?: number | null;
+  zabbix_item_key?: string | null;
+  zabbix_metric_role?: string | null;
+  zabbix_max_age_seconds?: number;
+  revision: number;
+  note?: string;
 }
 
 export interface CableRecord extends Omit<LocationRecord, 'geometry'> {
@@ -139,8 +229,8 @@ export function inventoryTable(kind: InventoryKind): InventoryTable {
   return 'assets';
 }
 
-export async function requestInventory<T>(path = '', options: RequestInit = {}): Promise<T> {
-  const response = await fetch('/api/v1/inventory' + path, {
+async function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, {
     ...options,
     headers: { 'Content-Type': 'application/json', ...options.headers },
   });
@@ -158,6 +248,18 @@ export async function requestInventory<T>(path = '', options: RequestInit = {}):
     throw new Error('Não foi possível concluir a operação.');
   }
   return body as T;
+}
+
+export async function requestInventory<T>(path = '', options: RequestInit = {}): Promise<T> {
+  return requestJson(`/api/v1/inventory${path}`, options);
+}
+
+export function requestPortDetail(portId: number): Promise<PortDetail> {
+  return requestJson(`/api/v1/ports/${portId}/detail`);
+}
+
+export function updatePortOptical(portId: number, data: PortOpticalUpdate): Promise<PortDetail> {
+  return requestJson(`/api/v1/ports/${portId}/optical`, { method: 'PATCH', body: JSON.stringify(data) });
 }
 
 export function portLabel(port: Port, data: Inventory): string {
