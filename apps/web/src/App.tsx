@@ -18,6 +18,7 @@ import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
 import { InventoryPanel, type MapRegistration } from './InventoryPanel';
 import { PopWorkspace } from './PopWorkspace';
+import { inventoryScopeOptions, scopeInventory, wholeInventory } from './inventoryScope';
 import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
@@ -76,6 +77,8 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   const [nocOpen, setNocOpen] = useState(false);
   const [nocFilters, setNocFilters] = useState(noFilters);
   const [projectId, setProjectId] = useState<number | null>(null);
+  const [gisScope, setGisScope] = useState(wholeInventory);
+  const [editLocation, setEditLocation] = useState(false);
   const [registration, setRegistration] = useState<MapRegistration>();
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
@@ -141,7 +144,10 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
 
   const operational = useMemo(() => new Map(monitoring?.assets.map((item) => [item.asset_id, item])), [monitoring]);
   const project = inventory?.projects?.find(row => row.id === projectId);
+  const filterOptions = useMemo(() => inventory ? inventoryScopeOptions(inventory, gisScope) : null, [inventory, gisScope]);
+  const scopedInventory = useMemo(() => inventory ? scopeInventory(inventory, gisScope) : inventory, [inventory, gisScope]);
   const inventoryForMap = useMemo(() => {
+    const inventory = scopedInventory;
     if (!inventory || !project) return inventory;
     return {
       ...inventory,
@@ -151,7 +157,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
       customers: inventory.customers.filter(row => row.project_id === project.id),
       backbone: [],
     };
-  }, [inventory, project]);
+  }, [scopedInventory, project]);
   const network = useMemo(() => {
     const inventory = inventoryForMap;
     if (!inventory) return role ? { nodes: [], lines: [] } : undefined;
@@ -200,6 +206,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         setDrawer(false);
         setPicker(null);
         setPopWorkspaceId(null);
+        setEditLocation(false);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -268,6 +275,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   }
 
   function registerOnMap(kind: InventoryKind, options: { focusReserve?: boolean } = {}) {
+    setEditLocation(false);
     setSelection(null);
     setDrawer(false);
     setDraft(null);
@@ -304,6 +312,24 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
   function handleSelection(next: Selection | null) {
     setSelection(next);
     if (!next || !inventory) return;
+    if (editLocation) {
+      if (!next.kind) return;
+      const asset = inventory.assets.find(row => row.code === next.name &&
+        (next.assetId === undefined || row.id === next.assetId));
+      const site = next.kind === 'pop' ? inventory.sites.find(row => row.code === next.name) : undefined;
+      const cable = next.kind === 'fiber' ? inventory.cables.find(row => row.code === next.name) : undefined;
+      const customer = next.kind === 'customer' ? inventory.customers.find(row => row.code === next.name) : undefined;
+      const record = site ?? cable ?? customer ?? (next.kind !== 'fiber' && next.kind !== 'customer' ? asset : undefined);
+      if (!record) return;
+      const kind = site ? 'pop' : cable ? 'cable' : customer ? 'customer' : asset?.kind;
+      if (!kind) return;
+      setSelection(null);
+      setTrace(null);
+      setRegistration({ kind, record });
+      setEditLocation(false);
+      setInventoryOpen(true);
+      return;
+    }
     const site = next.kind === 'pop'
       ? inventory.sites.find(({ code }) => code === next.name)
       : next.assetId !== undefined
@@ -327,7 +353,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
         return { ...current, points: [...current.points, point] };
       });
     }
-  }, [picker]);
+  }, [picker, inventory]);
 
   function showGeometry(collection: FeatureCollection) {
     const wide = window.matchMedia('(min-width: 1120px)').matches;
@@ -357,7 +383,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
           <span className="brand-word">SOUL <span>Maps</span></span>
           <span className="brand-tag">NOC</span>
         </div>
-        <SearchBox onSelect={locate} inventoryResults={inventoryResults} />
+        <SearchBox onSelect={locate} inventoryResults={inventoryResults} inventoryOnly={Boolean(project || gisScope.site || gisScope.olt || gisScope.pon)} />
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
             setRegistration(undefined);
@@ -418,8 +444,27 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
               {nocData && <><span className="noc-state" data-state="affected"><i />Impacto óptico</span>
                 <span className="noc-state" data-state="high"><i />Backbone ≥ 80%</span></>}</div>
           </section>}
+          {inventory && filterOptions && <section className="inv-form" aria-label="Filtros do mapa">
+            <label>POP no mapa<select value={gisScope.site} onChange={e => { setTrace(null); setGisScope({ ...wholeInventory, site: e.target.value }); }}>
+              <option value="">Todos</option>{inventory.sites.map(site => <option key={site.id} value={site.id}>{site.code}</option>)}
+            </select></label>
+            <label>OLT no mapa<select value={gisScope.olt} onChange={e => { setTrace(null); setGisScope({ ...gisScope, olt: e.target.value, pon: '' }); }}>
+              <option value="">Todas</option>{filterOptions.olts.map(olt => <option key={olt.id} value={olt.id}>{olt.code}</option>)}
+            </select></label>
+            <label>PON no mapa<select value={gisScope.pon} onChange={e => { setTrace(null); setGisScope({ ...gisScope, pon: e.target.value }); }}>
+              <option value="">Todas</option>{filterOptions.ports.map(port => <option key={port.id} value={port.id}>
+                {filterOptions.olts.find(olt => olt.id === port.asset_id)?.code} · {port.label}
+              </option>)}
+            </select></label>
+          </section>}
           {inventory && <section className="gis-map-tools" aria-label="Cadastro direto no mapa">
             <h2>Editor GIS</h2>
+            <button type="button" className="inv-secondary" aria-pressed={editLocation} onClick={() => {
+              setEditLocation(!editLocation);
+              setDrawer(false); setSelection(null); setDraft(null); setPicker(null); setInventoryOpen(false);
+              setPopWorkspaceId(null); setNocOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
+              setSandboxOpen(false); setCorrelationOpen(false);
+            }}>Editar localização</button>
             {project && <div className="inv-record-title">
               <strong>{project.code}</strong><button className="plain-button" aria-label="Limpar projeto do mapa" onClick={() => setProjectId(null)}><X size={14} /></button>
             </div>}
@@ -506,6 +551,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
             {!notice.error && <Check size={16} />}<span>{notice.text}</span>
             <button type="button" className="plain-button" aria-label="Fechar mensagem" onClick={() => setNotice(null)}><X size={16} /></button>
           </div>}
+          {editLocation && !picker && <p className="pick-message" role="status">Selecione um elemento no mapa para editar sua localização.</p>}
           {picker?.kind === 'point' && <div className="pick-message" role="status">
             <Crosshair size={17} /> Selecione a posição no mapa
             <button type="button" className="plain-button" onClick={() => setPicker(null)} aria-label="Cancelar seleção no mapa"><X size={16} /></button>

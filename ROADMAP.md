@@ -127,3 +127,10 @@ O Módulo 2 entrega a barra **Cadastro no mapa** para postes, CTOs, caixas de em
 | Smoke test visual em navegador | Pendente no ambiente: dependências system do Chromium ausentes |
 
 A migração 012 adiciona o gatilho de validação de suporte aéreo e é aplicada pelo perfil de instalação. A validação usou o banco de teste descartável e a demo `POP-FTTH`; a suíte passou em 40/40 e o build passou. O smoke test visual permanece pendente por dependências system do Chromium no ambiente.
+
+## Módulos 4 e 5 · Fusões e interface GIS
+
+- Módulo 4 entregue com seleção gráfica de portas, fibras por tubo e ocupação, identificação por cor e número, prévia e gravação de conexões pela API existente. O rastreamento da PON até a ONU permanece integrado.
+- Módulo 5 entregue com ferramentas laterais, cadastro por clique, encaixe em postes, edição de localização, fichas, filtros de POP/OLT/PON pelo inventário e seletor de bases existente.
+
+Passaram 40 testes de backend, seis testes Chromium de inventário e editor e nove regressões Chromium de mapa com fontes locais ou simuladas. Também passaram a regressão SQL, o build e a validação do Compose. A rodada usou dados fictícios com PostgreSQL/PostGIS via PGlite. A validação com provedores cartográficos ao vivo e a implantação da migração 013 na VM permanecem pendentes.

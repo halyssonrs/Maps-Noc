@@ -79,6 +79,18 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 11) AS legacy_ca
     \ir /opt/soul/migrations/011_drop_legacy_slot_capacity.sql
 \fi
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 12) AS aerial_upgraded \gset
+\if :aerial_upgraded
+\else
+    \ir /opt/soul/migrations/012_aerial_support.sql
+\endif
+
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 13) AS location_upgraded \gset
+\if :location_upgraded
+\else
+    \ir /opt/soul/migrations/013_aerial_location_compatibility.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

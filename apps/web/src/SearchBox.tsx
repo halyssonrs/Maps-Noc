@@ -5,7 +5,7 @@ import { searchDemo, searchPhoton } from './geography';
 
 const endpoint: string | undefined = import.meta.env.VITE_PHOTON_URL?.trim();
 
-export function SearchBox({ onSelect, inventoryResults }: { onSelect: (result: SearchResult) => void; inventoryResults?: SearchResult[] }) {
+export function SearchBox({ onSelect, inventoryResults, inventoryOnly = false }: { onSelect: (result: SearchResult) => void; inventoryResults?: SearchResult[]; inventoryOnly?: boolean }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [remote, setRemote] = useState<SearchResult[]>([]);
@@ -14,7 +14,7 @@ export function SearchBox({ onSelect, inventoryResults }: { onSelect: (result: S
   const input = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const request = useRef<AbortController | null>(null);
-  const local = searchDemo(query, inventoryResults);
+  const local = searchDemo(query, inventoryResults, !inventoryOnly);
   const results = remote.length ? remote : local;
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export function SearchBox({ onSelect, inventoryResults }: { onSelect: (result: S
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (results[0]) return choose(results[0]);
-    if (!endpoint || query.trim().length < 3 || pending) return;
+    if (inventoryOnly || !endpoint || query.trim().length < 3 || pending) return;
     const controller = new AbortController();
     request.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6500)]);

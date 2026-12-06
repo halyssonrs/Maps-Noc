@@ -1,6 +1,7 @@
 import { ArrowRight, Link2, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { InventoryPages } from './InventoryPages';
+import { OpticalConnectionEditor } from './OpticalConnectionEditor';
 import { linkTitles, requestInventory, type Inventory, type LinkKind, type Port } from './inventory';
 
 function PortOptions({ label, name, ports, code }: { label: string; name: string; ports: Port[]; code: (port: Port) => string }) {
@@ -24,6 +25,8 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
   const [failure, setFailure] = useState('');
   const [formKey, setFormKey] = useState(0);
   const [page, setPage] = useState(0);
+  const [visual, setVisual] = useState(true);
+  const [ready, setReady] = useState(false);
   const ports = new Map(data.ports.map((port) => [port.id, port]));
   const assetCodes = new Map(data.assets.map(({ id, code }) => [id, code]));
   const cables = new Map(data.cables.map((cable) => [cable.id, cable]));
@@ -34,6 +37,12 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
   const portCode = (port: Port) => `${assetCodes.get(port.asset_id) ?? 'Equipamento'} · ${port.label}`;
   const total = Math.max(1, Math.ceil(data.links.length / 25));
   const currentPage = Math.min(page, total - 1);
+  const upstreamPorts = data.ports.filter(({ direction, id }) => direction &&
+    (kind !== 'fiber' || direction === 'out') && (kind !== 'split' || direction === 'in') &&
+    (kind === 'split' || !outgoingPorts.has(id)));
+  const downstreamPorts = data.ports.filter(({ direction, id }) => direction && !incomingPorts.has(id) &&
+    (kind !== 'fiber' || direction === 'in') && (kind !== 'split' || direction === 'out'));
+  const availableFibers = data.fibers.filter(({ id }) => !occupiedFibers.has(id));
 
   async function run(operation: () => Promise<unknown>) {
     setPending(true);
@@ -42,6 +51,7 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
       await operation();
       setRemoving(null);
       await onSaved();
+      setReady(false);
       setFormKey((value) => value + 1);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'Não foi possível atualizar a ligação.');
@@ -52,6 +62,7 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
 
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (visual && !ready) return;
     const form = new FormData(event.currentTarget);
     void run(() => requestInventory('/links', { method: 'POST', body: JSON.stringify({
       kind, upstream_port_id: Number(form.get('upstream')), downstream_port_id: Number(form.get('downstream')),
@@ -62,24 +73,23 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
   return <div className="inv-stack">
     <form className="inv-form" onSubmit={create} key={formKey}>
       <h3 className="inv-section-title"><Link2 size={17} /> Nova ligação</h3>
-      <label>Tipo de ligação<select value={kind} onChange={(event) => setKind(event.target.value as LinkKind)}>
+      <div className="inv-actions"><button type="button" className="inv-secondary" onClick={() => { setVisual(value => !value); setReady(false); }}>{visual ? 'Usar formulário clássico' : 'Usar editor visual'}</button></div>
+      <label>Tipo de ligação<select value={kind} onChange={(event) => { setKind(event.target.value as LinkKind); setReady(false); }}>
         {Object.entries(linkTitles).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
       </select></label>
+      {visual ? <OpticalConnectionEditor key={kind} data={data} kind={kind} upstreamPorts={upstreamPorts} downstreamPorts={downstreamPorts} availableFibers={availableFibers} onChange={setReady} /> : <>
       <PortOptions key={`up-${kind}`} label="Porta a montante" name="upstream" code={portCode}
-        ports={data.ports.filter(({ direction, id }) => direction &&
-          (kind !== 'fiber' || direction === 'out') && (kind !== 'split' || direction === 'in') &&
-          (kind === 'split' || !outgoingPorts.has(id)))} />
+        ports={upstreamPorts} />
       <PortOptions key={`down-${kind}`} label="Porta a jusante" name="downstream" code={portCode}
-        ports={data.ports.filter(({ direction, id }) => direction && !incomingPorts.has(id) &&
-          (kind !== 'fiber' || direction === 'in') && (kind !== 'split' || direction === 'out'))} />
+        ports={downstreamPorts} />
       {kind === 'fiber' && <label>Fibra disponível<select name="fiber" required defaultValue="">
         <option value="" disabled>Selecione cabo e fibra</option>
-        {data.fibers.filter(({ id }) => !occupiedFibers.has(id)).map(({ id, cable_id, strand }) =>
+        {availableFibers.map(({ id, cable_id, strand }) =>
           <option key={id} value={id}>{cables.get(cable_id)?.code} · fibra {strand}</option>)}
-      </select></label>}
+      </select></label>}</>}
       <label>Documentação da ligação<textarea name="notes" rows={2} maxLength={8000} /></label>
       {failure && <p role="alert" className="inv-error">{failure}</p>}
-      <button className="inv-primary" type="submit" disabled={pending}><Plus size={16} /> Cadastrar ligação</button>
+      <button className="inv-primary" type="submit" disabled={pending || (visual && !ready)}><Plus size={16} /> Cadastrar ligação</button>
     </form>
     <section className="inv-stack">
       <h3 className="inv-section-title">Ligações cadastradas <span className="inv-count">{data.links.length}</span></h3>

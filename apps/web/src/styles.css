@@ -301,6 +301,21 @@ h3.inv-section-title { justify-content: flex-start; }
 }
 .technical-rows li small { margin-left: 4px; }
 .technical-rows .tech-in-use { color: #82dac2; }
+.optical-editor, .optical-picker { display: grid; gap: 9px; min-width: 0; }
+.optical-picker { border: 1px solid #334b60; border-radius: 7px; padding: 9px; background: #101925; }
+.optical-picker legend { padding: 0 5px; font-size: 12px; font-weight: 700; color: #a3eefa; }
+.optical-picker legend svg { display: inline; vertical-align: middle; }
+.optical-picker h4 { font-size: 11px; color: #a4c6d8; margin-bottom: 4px; }
+.optical-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; max-height: 220px; overflow: auto; }
+.optical-tiles button { border: 1px solid #3a5268; border-radius: 5px; background: #1b2c3d; padding: 7px; font-size: 11px; text-align: left; overflow-wrap: anywhere; }
+.optical-tiles button[aria-pressed=true] { outline: 2px solid #83deec; background: #245268; }
+.optical-tiles button:disabled { opacity: .45; cursor: not-allowed; }
+.optical-tiles small { display: block; color: #b2c2d3; font-size: 10px; }
+.fiber-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #afbac8; vertical-align: -1px; margin-right: 3px; }
+.optical-arrow { justify-self: center; color: #83deec; }
+.optical-preview { display: grid; gap: 5px; text-align: center; padding: 9px; border: 1px solid #334b60; border-radius: 7px; font-size: 12px; color: #bde4ea; overflow-wrap: anywhere; }
+.optical-preview svg { justify-self: center; }
+.optical-path { border-left: 3px solid #83deec; padding: 6px; background: #1b2c3d; }
 .cable-length { align-self: end; display: grid; color: #b6cbdc; gap: 2px; font-size: 11px; }
 .cable-length strong { color: #87dfed; }
 .inv-notes { white-space: pre-wrap; }

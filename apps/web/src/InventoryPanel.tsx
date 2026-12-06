@@ -15,6 +15,7 @@ import {
 
 export type MapRegistration = {
   kind: InventoryKind;
+  record?: EditableRecord;
   point?: Coordinate;
   line?: Coordinate[];
   mountId?: number;
@@ -110,7 +111,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
   const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history'>('register');
   const [kind, setKind] = useState<InventoryKind>(registration?.kind ?? 'pop');
   const [query, setQuery] = useState('');
-  const [form, setForm] = useState<{ record?: EditableRecord; geometry?: MapRegistration } | null>(registration ? { geometry: registration } : null);
+  const [form, setForm] = useState<{ record?: EditableRecord; geometry?: MapRegistration } | null>(registration ? { geometry: registration, record: registration.record } : null);
   const [customer, setCustomer] = useState('');
   const [service, setService] = useState('');
   const [pending, setPending] = useState(false);

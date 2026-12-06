@@ -284,3 +284,11 @@ A barra **Cadastro no mapa**, no topo do mapa, permite cadastrar postes, CTOs, c
 A migração 012 cria o gatilho `asset_aerial_support_bi` no PostgreSQL, que recusa CTO e splice sem `mount_id` de poste também em inserções diretas no banco. A API repete a regra com `422`, e a exclusão de poste com equipamentos ou cabos vinculados retorna `409` com os códigos das dependências. O front exibe o bloqueio e o botão de exclusão só aparece para postes.
 
 A validação: **40/40** testes de API em PostgreSQL 18.6 + PostGIS 3.6.4 (incluindo `test_aerial_support_and_pole_deletion_rules` e o teste de gatilho) e build TypeScript/Vite OK. O smoke test visual navegador ficou pendente por dependências system ausentes do Chromium no ambiente.
+
+## Módulos 4 e 5 · Fusões e interface GIS
+
+Em **Inventário → Conexões**, selecione origem, cabo e fibra, e destino. Confira o diagrama antes de salvar. A lista por cabo mostra tubos quando há modelo associado e diferencia fibras livres das ocupadas por número, cor e texto. As cores são ilustrativas. Use o formulário clássico quando precisar do fluxo anterior. Em **Caminho óptico**, selecione o cliente e o serviço para rastrear da PON da OLT à ONU no mapa.
+
+Na barra lateral, **Editor GIS** inicia cadastros por clique, oferece encaixe de CTOs e caixas aéreas em postes próximos e permite **Editar localização**. Selecione o elemento no mapa e, na ficha, digite as coordenadas ou selecione a posição no mapa. Salve para persistir a mudança. A ficha de cabo também permite editar o traçado. As fichas técnicas estão no inventário e nas portas do POP.
+
+**Filtros do mapa** recortam pelo POP, pela OLT e pela PON a partir dos vínculos e caminhos cadastrados no inventário. Com um recorte ativo, a busca local consulta apenas os elementos visíveis no recorte. Use **Bases** para alternar os estilos do OpenFreeMap quando habilitados e a base local. A troca preserva as camadas da rede e suas atribuições. A configuração de produção com cartografia local preserva o modo sem chamadas a serviços públicos.

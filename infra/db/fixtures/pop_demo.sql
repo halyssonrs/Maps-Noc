@@ -1,67 +1,58 @@
-BEGIN;
-
 INSERT INTO noc.site (code, name, geom, notes, city)
 VALUES (
     'POP-FTTH', 'POP FTTH Fortaleza',
     ST_SetSRID(ST_MakePoint(-46.633, -23.551), 4326),
     'POP de demonstração do editor de infraestrutura FTTH.',
     'Fortaleza/CE'
-)
-RETURNING id AS "pop" \gset
+);
 
 INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, capacity, slot_count, slot, geom, notes)
 VALUES (
-    'POSTE-FTTH-01', 'Poste FTTH 01', 'pole', :pop, NULL, 'Local', 'Poste 12 m',
+    'POSTE-FTTH-01', 'Poste FTTH 01', 'pole', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), NULL, 'Local', 'Poste 12 m',
     NULL, NULL, NULL, ST_SetSRID(ST_MakePoint(-46.630, -23.548), 4326),
     'Poste de suporte para DIO e CTO.'
-)
-RETURNING id AS "poste_id" \gset
+);
 
 INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, capacity, slot_count, slot, geom, notes)
 VALUES (
-    'RACK-FTTH-01', 'Rack 24U', 'rack', :pop, NULL, 'Ralco', 'Rack 24U',
+    'RACK-FTTH-01', 'Rack 24U', 'rack', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), NULL, 'Ralco', 'Rack 24U',
     24, 24, NULL, ST_SetSRID(ST_MakePoint(-46.633, -23.551), 4326),
     'Rack de equipamentos com 24 posições (U).'
-)
-RETURNING id AS "rack_id" \gset
+);
 
-WITH inserted AS (
 INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, capacity, slot_count, slot, geom, notes)
 VALUES
-    ('OLT-FTTH-01', 'OLT FTTH 01', 'olt', :pop, :rack_id, 'Huawei', 'MA5800T',
+    ('OLT-FTTH-01', 'OLT FTTH 01', 'olt', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'RACK-FTTH-01'), 'Huawei', 'MA5800T',
      32, NULL, 1, ST_SetSRID(ST_MakePoint(-46.633, -23.551), 4326),
      'OLT com 32 portas PON e 8 interfaces Ethernet, na posição 1 do rack.'),
-    ('SW-FTTH-01', 'Switch 24G', 'switch', :pop, :rack_id, 'Huawei', 'S5720S-28X-LI-24S',
+    ('SW-FTTH-01', 'Switch 24G', 'switch', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'RACK-FTTH-01'), 'Huawei', 'S5720S-28X-LI-24S',
      24, NULL, 2, ST_SetSRID(ST_MakePoint(-46.633, -23.551), 4326),
      'Switch de agregação na posição 2 do rack.'),
-    ('NE8000-FTTH-01', 'Roteador NE8000', 'router', :pop, :rack_id, 'Huawei', 'NE8000E',
+    ('NE8000-FTTH-01', 'Roteador NE8000', 'router', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'RACK-FTTH-01'), 'Huawei', 'NE8000E',
      16, NULL, 3, ST_SetSRID(ST_MakePoint(-46.633, -23.551), 4326),
      'Roteador Huawei NE8000 na posição 3 do rack.'),
-    ('SRV-FTTH-01', 'Servidor de monitoramento', 'server', :pop, :rack_id, 'Dell', 'PowerEdge R350',
+    ('SRV-FTTH-01', 'Servidor de monitoramento', 'server', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'RACK-FTTH-01'), 'Dell', 'PowerEdge R350',
      1, NULL, 4, ST_SetSRID(ST_MakePoint(-46.633, -23.551), 4326),
      'Servidor na posição 4 do rack.'),
-    ('MOD-FTTH-01', 'Módulo óptico SFP+', 'optical_module', :pop, :rack_id, 'Huawei', 'QUIDDPA1',
+    ('MOD-FTTH-01', 'Módulo óptico SFP+', 'optical_module', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'RACK-FTTH-01'), 'Huawei', 'QUIDDPA1',
      1, NULL, 5, ST_SetSRID(ST_MakePoint(-46.633, -23.551), 4326),
      'Módulo óptico na posição 5 do rack.'),
-    ('DIO-FTTH-01', 'DIO FTTH 01', 'dio', :pop, :poste_id, 'Huawei', 'DIO-24F',
+    ('DIO-FTTH-01', 'DIO FTTH 01', 'dio', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'POSTE-FTTH-01'), 'Huawei', 'DIO-24F',
      24, NULL, NULL, ST_SetSRID(ST_MakePoint(-46.630, -23.548), 4326),
      'DIO com 24 portas ópticas no poste.'),
-    ('PATCH-FTTH-01', 'Patch cord 2', 'patch_cord', :pop, :poste_id, 'Commscope', 'PC-2-LES',
+    ('PATCH-FTTH-01', 'Patch cord 2', 'patch_cord', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'POSTE-FTTH-01'), 'Commscope', 'PC-2-LES',
      2, NULL, NULL, ST_SetSRID(ST_MakePoint(-46.630, -23.548), 4326),
      'Patch cord de 2 portas Ethernet no poste.'),
-    ('ONU-FTTH-01', 'ONU FTTH 01', 'ont', :pop, NULL, 'FiberHome', 'HG8240',
+    ('ONU-FTTH-01', 'ONU FTTH 01', 'ont', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), NULL, 'FiberHome', 'HG8240',
      1, NULL, NULL, ST_SetSRID(ST_MakePoint(-46.630, -23.540), 4326),
      'ONU do cliente fictício.'),
-    ('CTO-FTTH-01', 'CTO FTTH 01', 'cto', :pop, :poste_id, 'Huawei', 'CTO-8F',
+    ('CTO-FTTH-01', 'CTO FTTH 01', 'cto', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'POSTE-FTTH-01'), 'Huawei', 'CTO-8F',
      NULL, NULL, NULL, ST_SetSRID(ST_MakePoint(-46.630, -23.548), 4326),
-     'CTO de 8 fibras no poste.')
-    RETURNING id, code
-)
-SELECT id AS "cto_id" FROM inserted WHERE code = 'CTO-FTTH-01' \gset
+     'CTO de 8 fibras no poste.');
 
 INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, capacity, slot_count, slot, geom, notes)
 VALUES (
-    'SPLIT-FTTH-01', 'Splitter 1X8', 'splitter', :pop, :cto_id, 'Commscope', 'DCF-8-12',
+    'SPLIT-FTTH-01', 'Splitter 1X8', 'splitter', (SELECT id FROM noc.site WHERE code = 'POP-FTTH'), (SELECT id FROM noc.asset WHERE code = 'CTO-FTTH-01'), 'Commscope', 'DCF-8-12',
     NULL, NULL, NULL, ST_SetSRID(ST_MakePoint(-46.630, -23.548), 4326),
     'Splitter 1x8 hospedado na CTO.'
 );
@@ -178,5 +169,3 @@ FROM noc.port ont
 JOIN noc.asset a ON a.id = ont.asset_id
 JOIN noc.customer customer ON customer.code = 'CLI-FTTH-01'
 WHERE a.code = 'ONU-FTTH-01' AND ont.label = 'GPON' AND ont.kind = 'optical' AND ont.direction = 'in';
-
-COMMIT;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { fiberColor } from './OpticalConnectionEditor';
 import { formatDistance, routeLength } from './geography';
 import { constructionNames, type Asset, type CableRecord, type Inventory, type Port } from './inventory';
 
@@ -71,7 +72,7 @@ export function CableSheet({ data, record }: { data: Inventory; record: CableRec
       {[...tubes.entries()].map(([tube, strands]) => <section key={tube}>
         <h4>{tube > 0 ? `Tubo ${tube}` : 'Fibras do cabo'}</h4>
         <ul className="technical-rows">
-          {strands.map(({ id, strand }) => <li key={id}><span>Fibra {strand}</span>
+          {strands.map(({ id, strand }) => <li key={id}><span><span className="fiber-dot" style={{ backgroundColor: fiberColor(strand) }} />Fibra {strand}</span>
             <span className={occupied.has(id) ? 'tech-in-use' : ''}>{occupied.has(id) ? 'Em uso' : 'Livre'}</span></li>)}
         </ul>
       </section>)}

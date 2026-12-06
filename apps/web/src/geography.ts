@@ -129,14 +129,14 @@ function searchable(value: string): string {
   return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-export function searchDemo(query: string, inventoryResults?: SearchResult[]): SearchResult[] {
+export function searchDemo(query: string, inventoryResults?: SearchResult[], includeDemoAddresses = true): SearchResult[] {
   const normalized = searchable(query);
   if (!normalized) return [];
   const terms = normalized.split(/\s+/);
   const assetResults = assets.map(({ properties, geometry }) => ({
     label: properties.name, detail: properties.detail, coordinate: geometry.coordinates as Coordinate,
   }));
-  return [...demoAddresses, ...(inventoryResults ?? assetResults)].flatMap((result) => {
+  return [...(includeDemoAddresses ? demoAddresses : []), ...(inventoryResults ?? assetResults)].flatMap((result) => {
     const label = searchable(result.label);
     const text = `${label} ${searchable(result.detail)}`;
     if (!terms.every((term) => text.includes(term))) return [];
