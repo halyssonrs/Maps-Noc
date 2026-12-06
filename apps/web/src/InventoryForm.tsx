@@ -139,7 +139,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           <label>Equipamento<select name="asset" required defaultValue="">
             <option value="" disabled>Selecione</option>
             {data.assets.filter(({ kind: assetKind }) => kind === 'pon' ? assetKind === 'olt' :
-              ['cto', 'splitter', 'splice', 'ont', 'odf'].includes(assetKind)).map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
+              ['cto', 'splitter', 'splice', 'ont', 'odf', 'switch'].includes(assetKind)).map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
           </select></label>
           {kind === 'optical' && <label>Direção<select name="direction"><option value="in">Entrada</option><option value="out">Saída</option></select></label>}
         </div>

@@ -127,7 +127,7 @@ export const inventoryTitles: Record<InventoryKind, string> = {
   customer: 'Cliente', optical: 'Porta óptica', odf: 'DIO', router: 'Roteador', switch: 'Switch',
 };
 
-export const types = ['pop', 'olt', 'pon', 'pole', 'cable', 'splice', 'cto', 'splitter', 'ont', 'customer', 'optical'] as const;
+export const types = ['pop', 'olt', 'pon', 'pole', 'cable', 'splice', 'cto', 'splitter', 'ont', 'odf', 'switch', 'customer', 'optical'] as const;
 
 export const linkTitles: Record<LinkKind, string> = { fiber: 'Fibra de cabo', split: 'Divisão em splitter', patch: 'Emenda ou jumper' };
 
