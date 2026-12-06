@@ -33,6 +33,7 @@ interface MapCanvasProps extends MapLayers {
   onBaseStatus: (status: BaseStatus) => void;
   onZoom: (zoom: number) => void;
   onSelect: (selection: Selection | null) => void;
+  onContextMenu?: (payload: { x: number; y: number; selection: Selection }) => void;
   onVertex: (point: Coordinate) => void;
   onPick: ((point: Coordinate) => void) | null;
   onCluster: () => void;
@@ -208,6 +209,28 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     }
 
     map.on('click', onMapClick);
+
+    function onMapContextMenu(event: MapMouseEvent) {
+      const state = latest.current;
+      if (state.draft || state.onPick) return;
+      const layers = selectableLayers.filter((id) => map.getLayer(id));
+      const hit = layers.length ? map.queryRenderedFeatures(event.point, { layers })[0] : undefined;
+      if (!hit || hit.properties?.cluster_id !== undefined) return;
+      const original = event.originalEvent as MouseEvent;
+      state.onContextMenu?.({
+        x: original.clientX,
+        y: original.clientY,
+        selection: {
+          name: String(hit.properties?.name ?? 'Feição importada'),
+          detail: String(hit.properties?.detail ?? ''),
+          kind: hit.properties?.kind as Selection['kind'],
+          assetId: typeof hit.properties?.asset_id === 'number' ? hit.properties.asset_id : undefined,
+        },
+      });
+      original.preventDefault();
+    }
+
+    map.on('contextmenu', onMapContextMenu);
 
     async function loadStyle(id: BaseId): Promise<StyleSpecification> {
       const cached = cache.get(id);

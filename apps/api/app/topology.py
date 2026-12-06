@@ -60,7 +60,7 @@ FROM noc.asset a
 LEFT JOIN noc.port p ON p.asset_id = a.id AND p.direction = 'out'
 LEFT JOIN noc.optical_edge e ON e.upstream_port_id = p.id AND e.kind IN ('fiber', 'patch')
 LEFT JOIN noc.port peer ON peer.id = e.downstream_port_id AND peer.asset_id <> a.id
-WHERE a.kind = 'cto'
+WHERE a.kind = 'cto' AND a.deleted_at IS NULL
 GROUP BY a.id
 ORDER BY a.id
 """

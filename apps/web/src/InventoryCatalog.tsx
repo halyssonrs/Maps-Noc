@@ -1,8 +1,9 @@
-import { BookOpen, Plus, X } from 'lucide-react';
+import { BookOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { CableInterior } from './CableInterior';
 import { colorStandards } from './cableLayout';
-import { constructionNames, inventoryTitles, matchesModel, requestInventory, type AssetKind, type CableTemplate, type Inventory } from './inventory';
+import { ArchiveDialog, Modal, type DeletionTarget } from './deletionUi';
+import { constructionNames, inventoryTitles, matchesModel, requestInventory, type AssetKind, type CableTemplate, type EquipmentTemplate, type Inventory } from './inventory';
 
 const equipmentKinds = ['olt', 'cto', 'splitter', 'ont', 'splice', 'odf', 'dio', 'optical_module', 'rack', 'router', 'switch', 'server', 'patch_cord'] as const;
 const ethernetKinds: AssetKind[] = ['olt', 'router', 'switch', 'server', 'patch_cord'];
@@ -104,6 +105,174 @@ function CableModelInterior({ item }: { item: CableTemplate }) {
   </details>;
 }
 
+interface PortDraft { label: string; kind: 'pon' | 'optical' | 'ethernet'; direction: 'in' | 'out' }
+
+interface EquipmentDraft {
+  code: string; name: string; vendor: string; model: string;
+  capacity: string; slotCount: string; ctoCapacity: string; ports: PortDraft[];
+}
+
+function equipmentDraft(item: EquipmentTemplate): EquipmentDraft {
+  return {
+    code: item.code ?? '', name: item.name, vendor: item.vendor ?? '', model: item.model ?? '',
+    capacity: item.kind === 'rack' ? '' : item.capacity?.toString() ?? '',
+    slotCount: item.kind === 'rack' ? (item.slot_count?.toString() ?? item.capacity?.toString() ?? '') : '',
+    ctoCapacity: item.kind === 'cto' ? (item.cto_capacity?.toString() ?? '') : '',
+    ports: item.ports.map(port => ({ label: port.label, kind: port.kind, direction: port.direction ?? 'out' })),
+  };
+}
+
+function EquipmentTemplateEditor({ item, onSaved, onClose }: {
+  item: EquipmentTemplate; onSaved: () => Promise<void>; onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<EquipmentDraft>(() => equipmentDraft(item));
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  function updatePort(index: number, change: Partial<PortDraft>) {
+    setDraft(current => ({ ...current, ports: current.ports.map((port, i) => i === index ? { ...port, ...change } : port) }));
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = draft.name.trim();
+    const vendor = draft.vendor.trim();
+    const model = draft.model.trim();
+    if (!name || !vendor || !model) { setMessage('Informe nome, fabricante e modelo.'); return; }
+    if (draft.ports.some(port => !port.label.trim())) { setMessage('Todas as portas precisam de rótulo.'); return; }
+    const labels = draft.ports.map(port => port.label.trim().toLocaleLowerCase('pt-BR'));
+    if (new Set(labels).size !== labels.length) { setMessage('Use rótulos de porta únicos.'); return; }
+    if (item.kind === 'rack' && !Number(draft.slotCount)) { setMessage('Informe o número de posições do rack.'); return; }
+    if (item.kind === 'cto' && !Number(draft.ctoCapacity)) { setMessage('Informe a capacidade de saídas da CTO.'); return; }
+    const ports = draft.ports.map(port => ({ label: port.label.trim(), kind: port.kind, direction: port.direction }));
+    const slotCount = item.kind === 'rack' ? Number(draft.slotCount) : null;
+    const ctoCapacity = item.kind === 'cto' ? Number(draft.ctoCapacity) : null;
+    const capacity = item.kind === 'rack' ? slotCount : item.kind === 'cto' ? null : draft.capacity ? Number(draft.capacity) : null;
+    setBusy(true); setMessage('');
+    try {
+      await requestInventory(`/equipment-templates/${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          code: draft.code || null, name, kind: item.kind, vendor, model,
+          cto_capacity: ctoCapacity, capacity, slot_count: slotCount, ports,
+        }),
+      });
+      await onSaved();
+      onClose();
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : 'Não foi possível salvar o modelo.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Modal title={`Editar ${item.name}`} onClose={onClose} wide>
+    <form className="modal-form" onSubmit={save}>
+    <div className="modal-body">
+      <div className="inv-grid">
+        <label>Código do modelo<input value={draft.code} maxLength={80} onChange={event => setDraft({ ...draft, code: event.target.value })} /></label>
+        <label>Nome no catálogo<input value={draft.name} maxLength={180} onChange={event => setDraft({ ...draft, name: event.target.value })} required /></label>
+      </div>
+      <div className="inv-grid">
+        <label>Fabricante<input value={draft.vendor} maxLength={180} onChange={event => setDraft({ ...draft, vendor: event.target.value })} required /></label>
+        <label>Modelo de fábrica<input value={draft.model} maxLength={180} onChange={event => setDraft({ ...draft, model: event.target.value })} required /></label>
+      </div>
+      <div className="inv-grid">
+        {item.kind === 'rack' && <label>Nº de posições (U)<input value={draft.slotCount} type="number" min={1} max={60} onChange={event => setDraft({ ...draft, slotCount: event.target.value })} required /></label>}
+        {item.kind === 'cto' && <label>Capacidade de saídas<input value={draft.ctoCapacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, ctoCapacity: event.target.value })} required /></label>}
+        {item.kind !== 'rack' && item.kind !== 'cto' && <label>Capacidade nominal<input value={draft.capacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, capacity: event.target.value })} /></label>}
+      </div>
+      <div className="modal-section-title">Portas do modelo</div>
+      <div className="template-ports">
+        {draft.ports.map((port, index) => <div className="template-port" key={`${port.label}-${index}`}>
+          <input value={port.label} maxLength={80} aria-label={`Rótulo da porta ${index + 1}`}
+            onChange={event => updatePort(index, { label: event.target.value })} />
+          <select value={port.kind} aria-label={`Tipo da porta ${index + 1}`}
+            onChange={event => updatePort(index, { kind: event.target.value as PortDraft['kind'] })}>
+            <option value="pon">PON</option><option value="optical">Óptica</option><option value="ethernet">Ethernet</option>
+          </select>
+          <select value={port.direction} aria-label={`Direção da porta ${index + 1}`}
+            onChange={event => updatePort(index, { direction: event.target.value as 'in' | 'out' })}>
+            <option value="in">Entrada</option><option value="out">Saída</option>
+          </select>
+          <button type="button" className="plain-button" aria-label={`Remover porta ${index + 1}`} onClick={() => setDraft({ ...draft, ports: draft.ports.filter((_, i) => i !== index) })}><X size={14} /></button>
+        </div>)}
+      </div>
+      <button type="button" className="inv-secondary" onClick={() => setDraft({ ...draft, ports: [...draft.ports, { label: `PORT-${draft.ports.length + 1}`, kind: 'ethernet', direction: 'out' }] })}>
+        <Plus size={14} /> Adicionar porta
+      </button>
+      {message && <p className="inv-error" role="alert">{message}</p>}
+    </div>
+      <footer className="modal-actions">
+        <button type="button" className="inv-secondary" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="inv-primary" disabled={busy}>Salvar modelo</button>
+      </footer>
+    </form>
+  </Modal>;
+}
+
+function CableTemplateEditor({ item, onSaved, onClose }: {
+  item: CableTemplate; onSaved: () => Promise<void>; onClose: () => void;
+}) {
+  const [message, setMessage] = useState('');
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (key: string) => String(form.get(key) ?? '').trim();
+    try {
+      const payload = {
+        code: text('code') || null, name: text('name'), vendor: text('vendor'), model: text('model'),
+        construction: text('construction'), strand_count: Number(text('strands')),
+        fibers_per_tube: text('fibersPerTube') ? Number(text('fibersPerTube')) : null,
+        tube_count: text('tubes') ? Number(text('tubes')) : null,
+        ...readCableSpecification(form),
+      };
+      await requestInventory(`/cable-templates/${item.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      await onSaved();
+      onClose();
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : 'Não foi possível salvar o modelo de cabo.');
+    }
+  }
+  return <Modal title={`Editar ${item.name}`} onClose={onClose} wide>
+    <form className="modal-form" onSubmit={save}>
+    <div className="modal-body">
+      <div className="inv-grid">
+        <label>Código do modelo<input name="code" defaultValue={item.code ?? ''} maxLength={80} /></label>
+        <label>Nome no catálogo<input name="name" defaultValue={item.name} maxLength={180} required /></label>
+      </div>
+      <div className="inv-grid">
+        <label>Fabricante<input name="vendor" defaultValue={item.vendor ?? ''} maxLength={180} /></label>
+        <label>Modelo de fábrica<input name="model" defaultValue={item.model ?? ''} maxLength={180} /></label>
+      </div>
+      <div className="inv-grid">
+        <label>Construção<select name="construction" defaultValue={item.construction}>
+          {Object.entries(constructionNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <label>Quantidade de fibras<input name="strands" type="number" min={1} max={144} defaultValue={item.strand_count} required /></label>
+        <label>Fibras por tubo<input name="fibersPerTube" type="number" min={1} max={144} defaultValue={item.fibers_per_tube ?? ''} /></label>
+        <label>Quantidade de tubos<input name="tubes" type="number" min={1} max={144} defaultValue={item.tube_count ?? ''} /></label>
+      </div>
+      <CableSpecificationFields item={item} />
+      {message && <p className="inv-error" role="alert">{message}</p>}
+    </div>
+      <footer className="modal-actions">
+        <button type="button" className="inv-secondary" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="inv-primary">Salvar modelo</button>
+      </footer>
+    </form>
+  </Modal>;
+}
+
+function TemplateEditor({ kind, item, onSaved, onClose }: {
+  kind: 'equipment' | 'cable'; item: EquipmentTemplate | CableTemplate;
+  onSaved: () => Promise<void>; onClose: () => void;
+}) {
+  return kind === 'equipment'
+    ? <EquipmentTemplateEditor item={item as EquipmentTemplate} onSaved={onSaved} onClose={onClose} />
+    : <CableTemplateEditor item={item as CableTemplate} onSaved={onSaved} onClose={onClose} />;
+}
+
 export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: () => Promise<void> }) {
   const [category, setCategory] = useState<'equipment' | 'cable'>('equipment');
   const [query, setQuery] = useState('');
@@ -111,6 +280,8 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
   const [kind, setKind] = useState<AssetKind>('olt');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ kind: 'equipment' | 'cable'; item: EquipmentTemplate | CableTemplate } | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -231,6 +402,12 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         {[item.dimensions_mm.width, item.dimensions_mm.height, item.dimensions_mm.depth].map(value => value ?? '—').join(' × ')} mm
       </p>}
       {(item.vendor || item.model) && <small>{[item.vendor, item.model].filter(Boolean).join(' · ')}</small>}
+      <div className="catalog-actions">
+        <button type="button" className="inv-secondary" onClick={() => setEditing({ kind: 'equipment', item })}><Pencil size={13} /> Editar</button>
+        <button type="button" className="inv-danger-ghost" onClick={() => setArchiveTarget({ entity: 'equipment-templates', id: item.id, code: item.code ?? '', name: item.name })}>
+          <Trash2 size={13} /> Excluir
+        </button>
+      </div>
     </article>) : data.cable_templates.filter(item => matchesModel(item, query)).map((item) => <article className="inv-record" key={item.id}>
       <div className="inv-record-title"><strong>{item.code ? `${item.code} · ` : ''}{item.name}</strong></div>
       <p>{constructionNames[item.construction]} · {item.strand_count} FO{item.fibers_per_tube ? ` · ${item.fibers_per_tube} FO por tubo` : ''}</p>
@@ -242,6 +419,14 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
       <p>{[colorStandards[item.color_standard ?? 'legacy'], item.fiber_type, item.tube_count ? `${item.tube_count} tubos` : null].filter(Boolean).join(' · ')}</p>
       <CableModelInterior item={item} />
       <CablePalette item={item} onSaved={onSaved} />
+      <div className="catalog-actions">
+        <button type="button" className="inv-secondary" onClick={() => setEditing({ kind: 'cable', item })}><Pencil size={13} /> Editar</button>
+        <button type="button" className="inv-danger-ghost" onClick={() => setArchiveTarget({ entity: 'cable-templates', id: item.id, code: item.code ?? '', name: item.name })}>
+          <Trash2 size={13} /> Excluir
+        </button>
+      </div>
     </article>)}
+    {editing && <TemplateEditor kind={editing.kind} item={editing.item} onSaved={onSaved} onClose={() => setEditing(null)} />}
+    {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)} onArchived={() => void onSaved()} />}
   </section>;
 }

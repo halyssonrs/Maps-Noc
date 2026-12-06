@@ -10,6 +10,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
@@ -37,6 +38,16 @@ def audit(db, actor, action, outcome, request_id):
     db.execute(
         "INSERT INTO noc.audit_event (actor_id, action, outcome, request_id) VALUES (%s, %s, %s, %s)",
         (actor, action, str(outcome), request_id),
+    )
+
+
+def audit_operation(db, actor, action, outcome, request_id, entity_type=None, entity_id=None, details=None):
+    """Audita uma operação de inventário com o registro e o contexto da decisão."""
+    db.execute(
+        """INSERT INTO noc.audit_event
+               (actor_id, action, outcome, request_id, entity_type, entity_id, details)
+           VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)""",
+        (actor, action, str(outcome), request_id, entity_type, entity_id, Jsonb(details)),
     )
 
 
@@ -132,7 +143,8 @@ def logout(request: Request, db: Database):
 @router.get("/audit")
 def audit_log(db: Database, before: Annotated[int, Query(gt=0)] = 2**63 - 1):
     rows = db.execute(
-        """SELECT e.id, e.happened_at, a.username, e.action, e.outcome, e.request_id
+        """SELECT e.id, e.happened_at, a.username, e.action, e.outcome, e.request_id,
+               e.entity_type, e.entity_id, e.details
            FROM noc.audit_event e LEFT JOIN noc.operator_account a ON a.id = e.actor_id
            WHERE e.id < %s ORDER BY e.id DESC LIMIT 101""", (min(before, 2**63 - 1),),
     ).fetchall()

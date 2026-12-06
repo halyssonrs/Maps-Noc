@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from .cable_details import DETAILS, edit_cable_details, validate_cable_details, validate_fiber_endpoints
 from .correlation import router as correlation_router
+from .deletion import router as deletion_router
 from .db import database, line_json, point_json
 from .gis import check_project
 from .gis import router as gis_router
@@ -26,6 +27,8 @@ from .schemas import (
     CableTemplateCreate,
     CustomerCreate,
     EquipmentTemplateCreate,
+    EquipmentTemplateUpdate,
+    CableTemplateUpdate,
     FiberSpliceCreate,
     FiberStateChange,
     Key,
@@ -69,9 +72,9 @@ Database = Annotated[Connection, Depends(database, scope="function")]
 
 SNAPSHOT_QUERIES = {
     "projects": "SELECT * FROM noc.gis_project ORDER BY archived, city, region, code",
-    "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site ORDER BY code",
+    "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site WHERE deleted_at IS NULL ORDER BY code",
     "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number, host(ip_address) AS ip_address,
-                        cto_capacity, capacity, slot_count, slot, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset ORDER BY code""",
+                        cto_capacity, capacity, slot_count, slot, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset WHERE deleted_at IS NULL ORDER BY code""",
     "ports": """SELECT id, asset_id, label, kind, direction, notes, technology, media, connector, tx_class,
                         tx_power_dbm, rx_power_dbm, min_rx_dbm, max_loss_db, zabbix_item_key,
                         zabbix_metric_role, zabbix_max_age_seconds, revision, updated_at
@@ -84,7 +87,7 @@ SNAPSHOT_QUERIES = {
                         COALESCE(c.tube_count, (m.strand_count + m.fibers_per_tube - 1) / m.fibers_per_tube) AS tube_count,
                         ST_AsGeoJSON(c.geom, 9)::jsonb AS geometry,
                         ARRAY(SELECT pole_id FROM noc.cable_pole WHERE cable_id = c.id ORDER BY position) AS pole_ids
-                 FROM noc.cable c LEFT JOIN noc.cable_template m ON m.id = c.template_id ORDER BY c.code""",
+                 FROM noc.cable c LEFT JOIN noc.cable_template m ON m.id = c.template_id WHERE c.deleted_at IS NULL ORDER BY c.code""",
     "fibers": """WITH layout AS (
                       SELECT f.id, f.cable_id, f.strand, f.inventory_state,
                              COALESCE(m.fibers_per_tube,
@@ -101,17 +104,23 @@ SNAPSHOT_QUERIES = {
                   ORDER BY f.cable_id, f.strand""",
     "backbone": """SELECT id, code, capacity_bps, ST_AsGeoJSON(geom, 9)::jsonb AS geometry
                    FROM noc.backbone_link WHERE geom IS NOT NULL ORDER BY code""",
-    "customers": "SELECT id, code, name, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.customer ORDER BY code",
+    "customers": "SELECT id, code, name, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.customer WHERE deleted_at IS NULL ORDER BY code",
     "services": "SELECT id, code, customer_id, ont_port_id, active FROM noc.access_service WHERE customer_id IS NOT NULL ORDER BY code",
-    "links": """SELECT id, upstream_port_id, downstream_port_id, kind, fiber_id, notes,
-                        splice_in_edge_id, splice_out_edge_id FROM noc.optical_edge ORDER BY id""",
+    "links": """SELECT e.id, e.upstream_port_id, e.downstream_port_id, e.kind, e.fiber_id, e.notes,
+                        e.splice_in_edge_id, e.splice_out_edge_id
+                 FROM noc.optical_edge e
+                 JOIN noc.port up ON up.id = e.upstream_port_id
+                 JOIN noc.port down ON down.id = e.downstream_port_id
+                 JOIN noc.asset ua ON ua.id = up.asset_id AND ua.deleted_at IS NULL
+                 JOIN noc.asset da ON da.id = down.asset_id AND da.deleted_at IS NULL
+                 ORDER BY e.id""",
     "ctos": CTO_OCCUPANCY,
-    "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template ORDER BY name",
+    "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template WHERE deleted_at IS NULL ORDER BY name",
     "cable_templates": """SELECT id, code, name, construction, vendor, model, strand_count, fibers_per_tube,
                                 (strand_count + fibers_per_tube - 1) / fibers_per_tube AS tube_count,
                                 dimensions_mm, fiber_colors, tube_colors, color_standard, fiber_marks, tube_marks,
                                 fiber_type, attenuation_db_km, (image_data IS NOT NULL) AS has_image
-                         FROM noc.cable_template ORDER BY name""",
+                         FROM noc.cable_template WHERE deleted_at IS NULL ORDER BY name""",
 }
 
 
@@ -232,6 +241,68 @@ def update_cable_specification(template_id: Key, data: CableSpecification, db: D
                          (*values.values(), template_id)).fetchone()
     else:
         row = db.execute("SELECT id FROM noc.cable_template WHERE id = %s", (template_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Modelo de cabo não encontrado.")
+    return row
+
+
+@inventory.patch("/equipment-templates/{template_id}")
+def update_equipment_template(template_id: Key, data: EquipmentTemplateUpdate, db: Database):
+    for port in data.ports:
+        validate_port_type(data.kind, port)
+    row = db.execute(
+        """UPDATE noc.equipment_template
+              SET name = %s, kind = %s, vendor = %s, model = %s, cto_capacity = %s,
+                  capacity = %s, slot_count = %s, ports = %s,
+                  code = COALESCE(%s, code),
+                  dimensions_mm = COALESCE(%s, dimensions_mm),
+                  image_data = COALESCE(%s, image_data)
+            WHERE id = %s RETURNING id, code""",
+        (
+            data.name,
+            data.kind,
+            data.vendor,
+            data.model,
+            data.cto_capacity,
+            data.capacity,
+            data.slot_count,
+            Jsonb([port.model_dump() for port in data.ports]),
+            data.code,
+            Jsonb(data.dimensions_mm.model_dump(exclude_none=True)) if data.dimensions_mm else None,
+            data.image_data,
+            template_id,
+        ),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Modelo de equipamento não encontrado.")
+    return row
+
+
+@inventory.patch("/cable-templates/{template_id}")
+def update_cable_template(template_id: Key, data: CableTemplateUpdate, db: Database):
+    values = {
+        "name": data.name,
+        "construction": data.construction,
+        "vendor": data.vendor,
+        "model": data.model,
+        "strand_count": data.strand_count,
+        "fibers_per_tube": data.fibers_per_tube,
+        "code": data.code,
+        "dimensions_mm": Jsonb(data.dimensions_mm.model_dump(exclude_none=True)) if data.dimensions_mm else None,
+        "image_data": data.image_data,
+        "fiber_colors": data.fiber_colors,
+        "tube_colors": data.tube_colors,
+        "color_standard": data.color_standard,
+        "fiber_marks": data.fiber_marks,
+        "tube_marks": data.tube_marks,
+        "fiber_type": data.fiber_type,
+        "attenuation_db_km": Jsonb(data.attenuation_db_km),
+    }
+    fields = sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(field)) for field in values)
+    row = db.execute(
+        sql.SQL("UPDATE noc.cable_template SET {} WHERE id = %s RETURNING id, code").format(fields),
+        (*values.values(), template_id),
+    ).fetchone()
     if not row:
         raise HTTPException(404, "Modelo de cabo não encontrado.")
     return row
@@ -627,37 +698,6 @@ def delete_link(link_id: Key, db: Database):
     return Response(status_code=204)
 
 
-@inventory.delete("/assets/{record_id}", status_code=204)
-def delete_asset(record_id: Key, db: Database):
-    asset = find_asset(db, record_id)
-    if asset["kind"] != "pole":
-        raise HTTPException(422, "Somente postes podem ser excluídos por esta rota.")
-    lock_topology(db)
-    dependencies = db.execute(
-        "SELECT id, code FROM noc.asset WHERE mount_id = %s AND id <> %s ORDER BY code",
-        (record_id, record_id),
-    ).fetchall()
-    cables = db.execute(
-        """SELECT c.id, c.code FROM noc.cable c
-           JOIN noc.cable_pole cp ON cp.cable_id = c.id
-           WHERE cp.pole_id = %s
-           GROUP BY c.id, c.code
-           ORDER BY c.code""",
-        (record_id,),
-    ).fetchall()
-    if dependencies or cables:
-        equipment = ", ".join(row["code"] for row in dependencies) or "nenhum"
-        cable_codes = ", ".join(row["code"] for row in cables) or "nenhum"
-        raise HTTPException(
-            409,
-            f"Não é possível excluir o poste {asset['code']}: "
-            f"equipamentos vinculados ({equipment}) e/ou cabos ({cable_codes}). "
-            "Resolva as dependências antes.",
-        )
-    db.execute("DELETE FROM noc.asset WHERE id = %s", (record_id,))
-    return Response(status_code=204)
-
-
 @inventory.get("/customers/{customer_id}/trace")
 def get_trace(customer_id: Key, db: Database, service_id: Key | None = None):
     db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -682,11 +722,16 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
     ):
         lock_topology(db)
     changes = []
+    params: list[object] = [data.city] if "city" in data.model_fields_set else []
     if "city" in data.model_fields_set:
         if kind != "sites":
             raise HTTPException(422, "Cidade é aplicável a POPs.")
         changes.append(sql.SQL("city = %s"))
-    params: list[object] = [data.city] if "city" in data.model_fields_set else []
+    if data.name is not None:
+        if kind not in ("sites", "assets", "customers", "cables"):
+            raise HTTPException(422, "O nome é aplicável a POPs, equipamentos, clientes e cabos.")
+        changes.append(sql.SQL("name = %s"))
+        params.append(data.name)
     if data.notes is not None:
         changes.append(sql.SQL("notes = %s"))
         params.append(data.notes)
@@ -917,6 +962,7 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
 
 app.include_router(optical_port_router)
 app.include_router(inventory)
+app.include_router(deletion_router)
 app.include_router(monitoring_router)
 app.include_router(radius_router)
 app.include_router(correlation_router)
