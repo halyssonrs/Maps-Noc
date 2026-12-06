@@ -200,6 +200,34 @@ export interface Inventory {
   backbone: { id: number; code: string; capacity_bps: number; geometry: LineGeometry }[];
 }
 
+function distanceMeters(a: Coordinate, b: Coordinate): number {
+  const radius = 6_371_000;
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const deltaLatitude = toRadians(b[1] - a[1]);
+  const deltaLongitude = toRadians(b[0] - a[0]);
+  const haversine =
+    Math.sin(deltaLatitude / 2) ** 2
+    + Math.cos(toRadians(a[1])) * Math.cos(toRadians(b[1])) * Math.sin(deltaLongitude / 2) ** 2;
+  return 2 * radius * Math.asin(Math.sqrt(haversine));
+}
+
+export function nearestPole(
+  point: Coordinate,
+  data: Inventory | null,
+  maxMeters = 25,
+): Asset | undefined {
+  if (!data) return undefined;
+  let closest: { asset: Asset; distance: number } | undefined;
+  for (const asset of data.assets) {
+    if (asset.kind !== 'pole') continue;
+    const distance = distanceMeters(point, asset.geometry.coordinates);
+    if (distance <= maxMeters && (!closest || distance < closest.distance)) {
+      closest = { asset, distance };
+    }
+  }
+  return closest?.asset;
+}
+
 export interface TraceStep {
   port_id: number;
   port_label: string;

@@ -1,5 +1,5 @@
-import { BookOpen, ClipboardList, Crosshair, FileDown, GitBranch, Layers3, MapPinned, Pencil, Plus, RefreshCw, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { BookOpen, ClipboardList, Crosshair, FileDown, GitBranch, Layers3, MapPinned, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { InventoryConnections } from './InventoryConnections';
 import { InventoryForm, type EditableRecord, type PickLocation } from './InventoryForm';
@@ -10,10 +10,16 @@ import type { Coordinate } from './data';
 import { CableSheet, EquipmentSheet } from './InventoryTechnicalSheet';
 import {
   inventoryTable, inventoryTitles, linkTitles, portLabel, requestInventory, traceGeometry, types,
-  type Inventory, type InventoryKind, type Port, type Trace,
+  type Inventory, type InventoryKind, type Asset, type Port, type Trace,
 } from './inventory';
 
-export type MapRegistration = { kind: InventoryKind; point?: Coordinate; line?: Coordinate[] };
+export type MapRegistration = {
+  kind: InventoryKind;
+  point?: Coordinate;
+  line?: Coordinate[];
+  mountId?: number;
+  focusReserve?: boolean;
+};
 
 interface Props {
   registration?: MapRegistration;
@@ -111,10 +117,35 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
   const [traceError, setTraceError] = useState('');
   const [saved, setSaved] = useState(false);
   const [page, setPage] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+  const [registerNotice, setRegisterNotice] = useState<{ text: string; error?: boolean } | null>(null);
+
+  useEffect(() => {
+    setRegisterNotice(null);
+  }, [kind, query]);
 
   async function refresh() {
     onTrace(null);
     await onReload();
+  }
+
+  async function deletePole(record: Asset) {
+    if (deleting) return;
+    setDeleting(true);
+    setRegisterNotice(null);
+    try {
+      if (!window.confirm(`Excluir o poste ${record.code}? Esta ação não pode ser desfeita.`)) return;
+      await requestInventory(`/assets/${record.id}`, { method: 'DELETE' });
+      await refresh();
+      setRegisterNotice({ text: 'Poste excluído.' });
+    } catch (error) {
+      setRegisterNotice({
+        text: error instanceof Error ? error.message : 'Não foi possível excluir o poste.',
+        error: true,
+      });
+    } finally {
+      setDeleting(false);
+    }
   }
 
   async function tracePath(event: FormEvent<HTMLFormElement>) {
@@ -172,6 +203,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
               <label>Filtrar cadastros<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Código ou nome" /></label>
               <button type="button" className="inv-primary" onClick={() => { setSaved(false); setForm({}); }}><Plus size={16} /> Novo cadastro</button>
             </div>
+            {registerNotice && <p className={registerNotice.error ? 'inv-error' : 'inv-success'} role="status">{registerNotice.text}</p>}
             {saved && <p role="status" className="inv-success">Cadastro salvo.</p>}
             <h3 className="inv-section-title">{inventoryTitles[kind]} <span className="inv-count">{listing.length}</span></h3>
             {!listing.length && <p className="inv-muted">Sem cadastros nessa categoria ou filtro.</p>}
@@ -187,6 +219,8 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
                     type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }],
                   })}><Crosshair size={16} /></button>}
                   <button className="plain-button" type="button" aria-label={`Editar ${code}`} onClick={() => setForm({ record })}><Pencil size={16} /></button>
+                  {kind === 'pole' && 'mount_id' in record && <button className="plain-button" type="button" aria-label={`Excluir poste ${code}`} title="Excluir poste"
+                    disabled={deleting} onClick={() => void deletePole(record)}><Trash2 size={14} /></button>}
                 </div></div>
                 {'name' in record && record.name !== code && <p>{record.name}</p>}
                 {pop && <small>POP {pop.code}</small>}

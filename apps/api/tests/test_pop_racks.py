@@ -1,6 +1,7 @@
 import os
 from uuid import uuid4
 
+import psycopg
 import pytest
 from app.main import app
 from fastapi.testclient import TestClient
@@ -513,3 +514,152 @@ def test_pop_demo_rack_and_optical_path():
     assert trace["complete"]
     trace_codes = {step["asset_code"] for step in trace["steps"]}
     assert {"OLT-FTTH-01", "DIO-FTTH-01", "SPLIT-FTTH-01", "ONU-FTTH-01"} <= trace_codes
+
+
+def test_aerial_support_and_pole_deletion_rules():
+    suffix = uuid4().hex[:8]
+    supported_pole = post(
+        "assets",
+        code=f"POSTE-AERIAL-{suffix}",
+        name="Poste aéreo",
+        kind="pole",
+        point=point,
+    )
+    empty_pole = post(
+        "assets",
+        code=f"POSTE-LIVRE-{suffix}",
+        name="Poste livre",
+        kind="pole",
+        point=point,
+    )
+    post(
+        "assets",
+        code=f"CTO-AERIAL-{suffix}",
+        name="CTO",
+        kind="cto",
+        mount_id=supported_pole,
+        cto_capacity=8,
+        point=point,
+    )
+    post(
+        "assets",
+        code=f"SPLICE-AERIAL-{suffix}",
+        name="Caixa de emenda",
+        kind="splice",
+        mount_id=supported_pole,
+        point=point,
+    )
+
+    no_cto = client.post(
+        f"{base}/assets",
+        json={
+            "code": f"CTO-SEM-{suffix}",
+            "name": "CTO sem suporte",
+            "kind": "cto",
+            "cto_capacity": 8,
+            "point": point,
+        },
+    )
+    assert no_cto.status_code == 422
+    no_splice = client.post(
+        f"{base}/assets",
+        json={
+            "code": f"SPLICE-SEM-{suffix}",
+            "name": "Caixa sem suporte",
+            "kind": "splice",
+            "point": point,
+        },
+    )
+    assert no_splice.status_code == 422
+
+    rack = post(
+        "assets",
+        code=f"RACK-AERIAL-{suffix}",
+        name="Rack",
+        kind="rack",
+        capacity=24,
+        slot_count=24,
+        point=point,
+    )
+    bad_cto = client.post(
+        f"{base}/assets",
+        json={
+            "code": f"CTO-RACK-{suffix}",
+            "name": "CTO no rack",
+            "kind": "cto",
+            "cto_capacity": 8,
+            "mount_id": rack,
+            "point": point,
+        },
+    )
+    assert bad_cto.status_code == 422
+
+    cto = next(
+        asset
+        for asset in inventory()["assets"]
+        if asset["code"] == f"CTO-AERIAL-{suffix}"
+    )
+    unmount = client.patch(f"{base}/assets/{cto['id']}", json={"mount_id": None})
+    assert unmount.status_code == 422
+
+    pole_with_equipment = post(
+        "assets",
+        code=f"POSTE-EQ-{suffix}",
+        name="Poste com equipamento",
+        kind="pole",
+        point=point,
+    )
+    post(
+        "assets",
+        code=f"OLT-POLE-{suffix}",
+        name="OLT",
+        kind="olt",
+        mount_id=pole_with_equipment,
+        capacity=32,
+        point=point,
+    )
+    with_equipment = client.delete(f"{base}/assets/{pole_with_equipment}")
+    assert with_equipment.status_code == 409
+    assert "equipamentos" in with_equipment.text
+
+    pole_with_cable = post(
+        "assets",
+        code=f"POSTE-CABO-{suffix}",
+        name="Poste com cabo",
+        kind="pole",
+        point=point,
+    )
+    post(
+        "cables",
+        code=f"CABO-POLE-{suffix}",
+        name="Cabo de suporte",
+        line=[point, [-46.62, -23.55]],
+        strand_count=1,
+        pole_ids=[pole_with_cable],
+    )
+    with_cable = client.delete(f"{base}/assets/{pole_with_cable}")
+    assert with_cable.status_code == 409
+    assert "cabos" in with_cable.text
+
+    deleted = client.delete(f"{base}/assets/{empty_pole}")
+    assert deleted.status_code == 204
+    assert all(asset["id"] != empty_pole for asset in inventory()["assets"])
+
+
+def test_aerial_support_migration_trigger():
+    if os.getenv("SOUL_INVENTORY_TEST_DB") != "1":
+        pytest.skip("Use o banco de teste descartável.")
+    data = inventory()
+    pop = next(site for site in data["sites"] if site["code"] == "POP-FTTH")
+    code = f"CTO-DB-{uuid4().hex[:8]}"
+    with (
+        psycopg.connect(os.environ["SOUL_DATABASE_URL"]) as connection,
+        pytest.raises(psycopg.errors.RaiseException),
+        connection.transaction(),
+    ):
+        connection.execute(
+            """INSERT INTO noc.asset (code, name, kind, site_id, geom)
+                       VALUES (%s, %s, 'cto', %s,
+                               ST_SetSRID(ST_MakePoint(-46.63, -23.55), 4326))""",
+            (code, "CTO sem suporte no banco", pop["id"]),
+        )

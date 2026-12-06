@@ -22,7 +22,7 @@ import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
 import type { MapPick } from './InventoryForm';
-import { networkFrom, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type Trace } from './inventory';
+import { networkFrom, nearestPole, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type Trace } from './inventory';
 
 const icons = {
   pop: Server, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
@@ -40,6 +40,15 @@ const registrationTools = [
   { kind: 'switch', name: 'Switch', icon: Network },
   { kind: 'customer', name: 'Cliente', icon: UserRound },
   { kind: 'cable', name: 'Cabo', icon: Cable },
+] as const;
+const mapRegistrationTools = [
+  { kind: 'pole', name: 'Poste', icon: UtilityPole },
+  { kind: 'cto', name: 'CTO', icon: SquareTerminal },
+  { kind: 'splice', name: 'Caixa de emenda', icon: Box },
+  { kind: 'splitter', name: 'Splitter', icon: GitFork },
+  { kind: 'cable', name: 'Cabo óptico', icon: Cable },
+  { kind: 'cable', name: 'Reserva técnica', icon: Ruler, focusReserve: true },
+  { kind: 'customer', name: 'Cliente', icon: UserRound },
 ] as const;
 const demoKinds: NetworkKind[] = ['pop', 'splitter', 'ont', 'fiber', 'backbone'];
 const baseLabels: Record<BaseStatus, string> = {
@@ -258,7 +267,7 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
     reloadMonitoring();
   }
 
-  function registerOnMap(kind: InventoryKind) {
+  function registerOnMap(kind: InventoryKind, options: { focusReserve?: boolean } = {}) {
     setSelection(null);
     setDrawer(false);
     setDraft(null);
@@ -269,13 +278,13 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
     setMonitoringOpen(false);
     setCorrelationOpen(false);
     setSandboxOpen(false);
-    function finishRegistration(geometry: Omit<MapRegistration, 'kind'>) {
-      setRegistration({ kind, ...geometry });
+    function finishRegistration(geometry: Omit<MapRegistration, 'kind'> & { mountId?: number }) {
+      setRegistration({ kind, ...geometry, focusReserve: options.focusReserve });
       setInventoryOpen(true);
     }
     setPicker(kind === 'cable'
       ? { kind: 'line', points: [], receive: line => finishRegistration({ line }) }
-      : { kind: 'point', receive: point => finishRegistration({ point }) });
+      : { kind: 'point', inventoryKind: kind, receive: (point, mountId) => finishRegistration({ point, mountId }) });
   }
 
   function openPop(siteId: number) {
@@ -305,7 +314,10 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
 
   const pickLocation = useCallback((point: Coordinate) => {
     if (picker?.kind === 'point') {
-      picker.receive(point);
+      const pole = picker.inventoryKind === 'cto' || picker.inventoryKind === 'splice'
+        ? nearestPole(point, inventory)
+        : undefined;
+      picker.receive(pole ? pole.geometry.coordinates : point, pole?.id);
       setPicker(null);
     } else {
       setPicker((current) => {
@@ -471,6 +483,24 @@ export function App({ role }: { role?: 'admin' | 'operator' } = {}) {
                 onClick={() => start('measure')}><Ruler size={18} /></button>
             </div>
           </div>
+          <section className="map-register-bar" aria-label="Cadastro de infraestrutura externa no mapa">
+            <div className="map-register-head">
+              <span>Cadastro no mapa</span>
+              <small>CTO ou caixa de emenda: clique em um poste para preencher o suporte.</small>
+            </div>
+            <div className="map-register-grid">
+              {mapRegistrationTools.map((tool) => {
+                const Icon = tool.icon;
+                return (
+                  <button key={`${tool.kind}-${tool.name}`} type="button"
+                    className={tool.name === 'Reserva técnica' ? 'map-register map-register-reserve' : 'map-register'}
+                    onClick={() => registerOnMap(tool.kind, { focusReserve: 'focusReserve' in tool ? tool.focusReserve : false })}>
+                    <Icon size={15} />{tool.name}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
           {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
             {!notice.error && <Check size={16} />}<span>{notice.text}</span>

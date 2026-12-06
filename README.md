@@ -273,6 +273,14 @@ As abas do ambiente são **Visão**, **Equipamentos**, **Portas**, **Conexões**
 
 O schema reutiliza `noc.asset`, `noc.port`, `noc.link`, `noc.cable` e `noc.fiber`. As migrações 010 e 011 adicionam os tipos `rack`, `dio`, `server`, `patch_cord` e `optical_module`, o layout de racks e a remoção da restrição legada `asset_slot_capacity`. Essa restrição era incorreta porque `slot` é a posição física no rack e `capacity` é a capacidade funcional do equipamento; um servidor de 1U pode ocupar a posição 4 de um rack de 24U. A migração é idempotente e o `inventory-upgrade.sql` aplica as duas etapas em ambientes já migrados.
 
-A suíte de API passou **38/38** no PostgreSQL 18.6 + PostGIS 3.6.4, com os testes de POP, racks, layouts, portas, ligações, rastreamento e atualização de equipamento. O build de TypeScript e Vite passou. A validação visual navegador ainda fica limitada por dependências system ausentes do Chromium neste ambiente; o contrato e o build foram verificados, mas não houve captura de tela em produção.
+A suíte de API passou **40/40** no PostgreSQL 18.6 + PostGIS 3.6.4, com os testes de POP, racks, layouts, portas, ligações, rastreamento, atualização de equipamento, suporte aéreo e remoção de poste. O build de TypeScript e Vite passou. A validação visual navegador ainda fica limitada por dependências system ausentes do Chromium neste ambiente; o contrato e o build foram verificados, mas não houve captura de tela em produção.
 
 Ver também [Decisões do editor de infraestrutura FTTH](docs/arquitetura.md) e a [atualização do roadmap](ROADMAP.md).
+
+## Editor de infraestrutura FTTH — Módulo 2 (infraestrutura externa)
+
+A barra **Cadastro no mapa**, no topo do mapa, permite cadastrar postes, CTOs, caixas de emenda, splitters, cabos ópticos, reservas técnicas e clientes. Ao escolher **CTO** ou **Caixa de emenda** e clicar em um poste a até 25 m, o mapa pré-preenche o suporte e abre o formulário; se não houver poste próximo, o campo de suporte permanece obrigatório e o salvamento é bloqueado. Splitter aceita poste ou CTO; CTO e caixa de emenda exigem poste.
+
+A migração 012 cria o gatilho `asset_aerial_support_bi` no PostgreSQL, que recusa CTO e splice sem `mount_id` de poste também em inserções diretas no banco. A API repete a regra com `422`, e a exclusão de poste com equipamentos ou cabos vinculados retorna `409` com os códigos das dependências. O front exibe o bloqueio e o botão de exclusão só aparece para postes.
+
+A validação: **40/40** testes de API em PostgreSQL 18.6 + PostGIS 3.6.4 (incluindo `test_aerial_support_and_pole_deletion_rules` e o teste de gatilho) e build TypeScript/Vite OK. O smoke test visual navegador ficou pendente por dependências system ausentes do Chromium no ambiente.

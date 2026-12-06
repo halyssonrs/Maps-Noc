@@ -110,4 +110,20 @@ O Módulo 1 entrega o ambiente interno de POP com visão de racks, cadastro de e
 | Testes de API, build e documentação | Implementado |
 | Smoke test visual em navegador | Pendente no ambiente: dependências system do Chromium ausentes |
 
-A validação usou PostgreSQL 18.6 + PostGIS 3.6.4, o banco de teste descartável e a demo `POP-FTTH`. A suíte de API passou em 38/38; o build de TypeScript/Vite passou. A próxima etapa é o smoke test visual e a documentação do fluxo de homologação em Linux.
+A validação usou PostgreSQL 18.6 + PostGIS 3.6.4, o banco de teste descartável e a demo `POP-FTTH`. A suíte de API passou em 40/40; o build de TypeScript/Vite passou. A próxima etapa é o smoke test visual e a documentação do fluxo de homologação em Linux.
+
+## Editor de infraestrutura FTTH — Módulo 2 (infraestrutura externa)
+
+O Módulo 2 entrega a barra **Cadastro no mapa** para postes, CTOs, caixas de emenda, splitters, cabos ópticos, reservas técnicas e clientes, com pré-preenchimento do suporte ao clicar em um poste e as regras aéreas no frontend e no backend.
+
+| Entregável | Estado |
+| --- | --- |
+| Barra de cadastro externo no mapa (7 ferramentas) | Implementado |
+| CTO e caixa de emenda exigem poste; splitter aceita poste/CTO | Implementado |
+| Clique em poste pré-preenche o suporte no formulário | Implementado |
+| Exclusão de poste bloqueada com equipamentos/cabos (`409`) | Implementado |
+| Migração 012 e gatilho `asset_aerial_support_bi` | Implementado |
+| Testes 40/40, build e documentação | Implementado |
+| Smoke test visual em navegador | Pendente no ambiente: dependências system do Chromium ausentes |
+
+A migração 012 adiciona o gatilho de validação de suporte aéreo e é aplicada pelo perfil de instalação. A validação usou o banco de teste descartável e a demo `POP-FTTH`; a suíte passou em 40/40 e o build passou. O smoke test visual permanece pendente por dependências system do Chromium no ambiente.

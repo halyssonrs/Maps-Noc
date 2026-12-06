@@ -366,6 +366,101 @@ h3.inv-section-title { justify-content: flex-start; }
   .pick-message { left: 10px; top: 94px; transform: none; }
 }
 
+/* Módulo 2 — barra de cadastro externo no mapa */
+.map-register-bar {
+  position: absolute;
+  z-index: 2;
+  top: 108px;
+  left: 17px;
+  max-width: calc(100% - 34px);
+  pointer-events: none;
+}
+.map-register-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  pointer-events: none;
+}
+.map-register-head span {
+  color: #d8e6f4;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.map-register-head small {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #a9bdd0;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-register-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+  pointer-events: auto;
+}
+.map-register {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 7px;
+  border: 1px solid #36495e;
+  border-radius: 7px;
+  background: #111c29f2;
+  box-shadow: 0 4px 11px #05091155;
+  color: #d8e6f4;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.map-register:hover {
+  border-color: #4f8799;
+  background: #173042;
+  color: #88efff;
+}
+.map-register:active { transform: translateY(1px); }
+.map-register:focus-visible { outline: 2px solid #67d9e9; outline-offset: 2px; }
+.map-register-reserve {
+  border-color: #6d5536;
+  background: #2a2418f0;
+  color: #ffd28a;
+}
+.map-register-reserve:hover { border-color: #9a7443; background: #382f1f; color: #ffe7a3; }
+@media (max-width: 1180px) {
+  .map-register-bar { top: 100px; left: 10px; max-width: calc(100% - 20px); }
+  .map-register-grid { gap: 4px; }
+  .map-register { padding: 4px 5px; font-size: 10px; }
+}
+@media (max-width: 700px) {
+  .map-register-bar { top: 94px; left: 8px; max-width: calc(100% - 16px); }
+  .map-register-head { display: block; }
+  .map-register-head small { display: none; }
+  .map-register-grid { gap: 4px; }
+  .map-register {
+    flex: 1 1 calc(33.333% - 4px);
+    justify-content: center;
+    min-height: 34px;
+    padding: 5px 4px;
+    font-size: 9.5px;
+    text-align: center;
+    white-space: normal;
+  }
+  .notice, .webgl-error, .pick-message { top: 250px; }
+  .pick-message { left: 10px; transform: none; }
+}
+
 @media (min-width: 1120px) {
   .inventory-open .map-tools, .inventory-open .draft-view, .inventory-open .selection-view { right: 432px; }
 }

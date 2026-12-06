@@ -104,7 +104,7 @@ def snapshot(db: Database):
 
 def find_asset(db, asset_id):
     asset = db.execute(
-        "SELECT id, kind, cto_capacity, capacity, slot_count, slot FROM noc.asset WHERE id = %s",
+        "SELECT id, code, kind, cto_capacity, capacity, slot_count, slot FROM noc.asset WHERE id = %s",
         (asset_id,),
     ).fetchone()
     if not asset:
@@ -241,9 +241,25 @@ def create_asset(data: AssetCreate, db: Database):
                 422, "O número de posições deve corresponder ao modelo selecionado."
             )
 
+    aerial_label = (
+        "CTO"
+        if data.kind == "cto"
+        else "Caixa de emenda"
+        if data.kind == "splice"
+        else None
+    )
+    if aerial_label and data.mount_id is None:
+        raise HTTPException(
+            422, f"{aerial_label} aérea deve ser apoiada em um poste existente."
+        )
+
     if data.mount_id is not None:
         mount = find_asset(db, data.mount_id)
         mount_kind = mount["kind"]
+        if aerial_label and mount_kind != "pole":
+            raise HTTPException(
+                422, f"{aerial_label} aérea deve ser apoiada em um poste existente."
+            )
         if data.kind == "rack":
             raise HTTPException(
                 422, "Um rack não pode ser montado em outro equipamento."
@@ -493,6 +509,37 @@ def delete_link(link_id: Key, db: Database):
     return Response(status_code=204)
 
 
+@inventory.delete("/assets/{record_id}", status_code=204)
+def delete_asset(record_id: Key, db: Database):
+    asset = find_asset(db, record_id)
+    if asset["kind"] != "pole":
+        raise HTTPException(422, "Somente postes podem ser excluídos por esta rota.")
+    lock_topology(db)
+    dependencies = db.execute(
+        "SELECT id, code FROM noc.asset WHERE mount_id = %s AND id <> %s ORDER BY code",
+        (record_id, record_id),
+    ).fetchall()
+    cables = db.execute(
+        """SELECT c.id, c.code FROM noc.cable c
+           JOIN noc.cable_pole cp ON cp.cable_id = c.id
+           WHERE cp.pole_id = %s
+           GROUP BY c.id, c.code
+           ORDER BY c.code""",
+        (record_id,),
+    ).fetchall()
+    if dependencies or cables:
+        equipment = ", ".join(row["code"] for row in dependencies) or "nenhum"
+        cable_codes = ", ".join(row["code"] for row in cables) or "nenhum"
+        raise HTTPException(
+            409,
+            f"Não é possível excluir o poste {asset['code']}: "
+            f"equipamentos vinculados ({equipment}) e/ou cabos ({cable_codes}). "
+            "Resolva as dependências antes.",
+        )
+    db.execute("DELETE FROM noc.asset WHERE id = %s", (record_id,))
+    return Response(status_code=204)
+
+
 @inventory.get("/customers/{customer_id}/trace")
 def get_trace(customer_id: Key, db: Database, service_id: Key | None = None):
     db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -582,9 +629,28 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
             raise HTTPException(
                 422, "Um rack não pode ser montado em outro equipamento."
             )
+        aerial_label = (
+            "CTO"
+            if asset["kind"] == "cto"
+            else "Caixa de emenda"
+            if asset["kind"] == "splice"
+            else None
+        )
+        if (
+            aerial_label
+            and "mount_id" in data.model_fields_set
+            and data.mount_id is None
+        ):
+            raise HTTPException(
+                422, f"{aerial_label} aérea deve manter um poste de suporte."
+            )
         if data.mount_id is not None and data.mount_id != record_id:
             mount = find_asset(db, data.mount_id)
             mount_kind = mount["kind"]
+            if aerial_label and mount_kind != "pole":
+                raise HTTPException(
+                    422, f"{aerial_label} aérea deve ser apoiada em um poste existente."
+                )
             if mount_kind == "rack":
                 if asset["kind"] not in (
                     "olt",

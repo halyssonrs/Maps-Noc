@@ -9,7 +9,7 @@ import {
 
 export type EditableRecord = LocationRecord | Asset | CableRecord | Port;
 export type MapPick =
-  | { kind: 'point'; receive: (point: Coordinate) => void }
+  | { kind: 'point'; inventoryKind?: InventoryKind; receive: (point: Coordinate, mountId?: number) => void }
   | { kind: 'line'; points: Coordinate[]; receive: (points: Coordinate[]) => void };
 export type PickLocation = (request: MapPick) => void;
 
@@ -31,7 +31,7 @@ interface Props {
   data: Inventory;
   kind: InventoryKind;
   record?: EditableRecord;
-  mapGeometry?: { point?: Coordinate; line?: Coordinate[] };
+  mapGeometry?: { point?: Coordinate; line?: Coordinate[]; mountId?: number; focusReserve?: boolean };
   projectId?: number;
   onPick: PickLocation;
   onCancel: () => void;
@@ -58,6 +58,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
   const cableTemplate = isCable ? data.cable_templates.find((template) => template.id === Number(templateId)) : undefined;
   const showSpecs = isAsset && kind !== 'pole';
+  const requiresSupport = isAsset && (kind === 'cto' || kind === 'splice');
   let drawnLength: number | null = null;
   if (isCable) {
     try { drawnLength = routeLength(parseLine(line)); } catch { /* Incomplete coordinate text is allowed during editing. */ }
@@ -90,6 +91,9 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       });
       if (!record) {
         if (isAsset || isCable || kind === 'customer') payload.project_id = id('project');
+        if (isAsset && requiresSupport && !id('mount')) {
+          throw new Error('CTO e caixa de emenda aérea exigem um poste de suporte cadastrado.');
+        }
         if (isPort) Object.assign(payload, {
           asset_id: Number(get('asset')), label: get('code'), kind: kind === 'pon' ? 'pon' : 'optical',
           direction: kind === 'pon' ? 'out' : get('direction'),
@@ -167,7 +171,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
               placeholder={`-46.6100, -23.5500\n-46.6050, -23.5500`} />
           </label>
           <div className="inv-grid">
-            <label>Reserva técnica (m)<input type="number" min={0} max={1_000_000} step="0.01" required value={reserve} onChange={(event) => setReserve(event.target.value)} /></label>
+            <label>Reserva técnica (m)<input type="number" min={0} max={1_000_000} step="0.01" required value={reserve}
+            autoFocus={Boolean(mapGeometry?.focusReserve)} onChange={(event) => setReserve(event.target.value)} /></label>
             {drawnLength !== null && <div className="cable-length"><span>Traçado {formatDistance(drawnLength)}</span>
               <strong>Total {formatDistance(drawnLength + Number(reserve || 0))}</strong></div>}
           </div>
@@ -188,7 +193,9 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           <label>POP<select name="site"><option value="">Sem vínculo</option>
             {data.sites.map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
           </select></label>
-          {kind !== 'pole' && <label>Suporte físico<select name="mount"><option value="">Sem vínculo</option>
+          {kind !== 'pole' && <label>Suporte físico<select name="mount" required={requiresSupport}
+            defaultValue={mapGeometry?.mountId ? String(mapGeometry.mountId) : ''}>
+            <option value="">{requiresSupport ? 'Selecione o suporte' : 'Sem vínculo'}</option>
             {data.assets.filter((asset) => asset.kind === 'pole' || (kind === 'splitter' && asset.kind === 'cto'))
               .map(({ id, code }) => <option key={id} value={id}>{code}</option>)}
           </select></label>}
