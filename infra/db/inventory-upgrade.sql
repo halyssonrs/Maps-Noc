@@ -121,6 +121,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 18) AS geogrid_u
     \ir /opt/soul/migrations/018_geogrid_import.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 19) AS splice_editor_upgraded \gset
+\if :splice_editor_upgraded
+\else
+    \ir /opt/soul/migrations/019_splice_editor.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -153,5 +159,6 @@ GRANT SELECT, INSERT, UPDATE ON noc.gis_project TO soul_api;
 GRANT SELECT ON noc.inventory_revision TO soul_api;
 GRANT SELECT, INSERT ON noc.geogrid_import, noc.geogrid_import_record TO soul_api;
 GRANT EXECUTE ON FUNCTION noc.lock_geogrid_inventory(), noc.undo_geogrid_import(bigint) TO soul_api;
+GRANT SELECT, INSERT, UPDATE ON noc.splice_layout TO soul_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
 COMMIT;

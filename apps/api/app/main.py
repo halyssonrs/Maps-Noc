@@ -14,6 +14,7 @@ from .db import database, line_json, point_json
 from .gis import check_project
 from .gis import router as gis_router
 from .geogrid_import import router as geogrid_router
+from .splice_editor import router as splice_editor_router
 from .monitoring import router as monitoring_router
 from .noc_dashboard import router as noc_router
 from .operations import observe
@@ -74,9 +75,9 @@ Database = Annotated[Connection, Depends(database, scope="function")]
 SNAPSHOT_QUERIES = {
     "projects": "SELECT * FROM noc.gis_project ORDER BY archived, city, region, code",
     "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site WHERE deleted_at IS NULL ORDER BY code",
-    "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number, host(ip_address) AS ip_address,
+    "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number, host(ip_address) AS ip_address, splitter_profile,
                         cto_capacity, capacity, slot_count, slot, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset WHERE deleted_at IS NULL ORDER BY code""",
-    "ports": """SELECT id, asset_id, label, kind, direction, notes, technology, media, connector, tx_class,
+    "ports": """SELECT id, asset_id, label, kind, direction, notes, technology, media, connector, tx_class, editor_fiber_id,
                         tx_power_dbm, rx_power_dbm, min_rx_dbm, max_loss_db, zabbix_item_key,
                         zabbix_metric_role, zabbix_max_age_seconds, revision, updated_at
                  FROM noc.port ORDER BY asset_id, label""",
@@ -428,16 +429,16 @@ def create_asset(data: AssetCreate, db: Database):
         elif mount_kind == "pole":
             if data.slot is not None:
                 raise HTTPException(422, "Um poste não aceita posições de rack.")
-        elif mount_kind == "cto":
-            if data.kind not in ("splitter", "dio"):
+        elif mount_kind in ("cto", "splice"):
+            if data.kind != "splitter" and not (mount_kind == "cto" and data.kind == "dio"):
                 raise HTTPException(
-                    422, "Escolha um splitter ou DIO para ser alojado em CTO."
+                    422, "Escolha um splitter para a caixa ou um splitter ou DIO para a CTO."
                 )
             if data.slot is not None:
-                raise HTTPException(422, "Uma CTO não aceita posições de rack.")
+                raise HTTPException(422, "Uma caixa não aceita posições de rack.")
         else:
             raise HTTPException(
-                422, "Escolha um rack, poste ou CTO como suporte do equipamento."
+                422, "Escolha um rack, poste, CTO ou caixa de emenda como suporte."
             )
 
     capacity = (
@@ -853,16 +854,16 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
             elif mount_kind == "pole":
                 if "slot" in data.model_fields_set and data.slot is not None:
                     raise HTTPException(422, "Um poste não aceita posições de rack.")
-            elif mount_kind == "cto":
-                if asset["kind"] not in ("splitter", "dio"):
+            elif mount_kind in ("cto", "splice"):
+                if asset["kind"] != "splitter" and not (mount_kind == "cto" and asset["kind"] == "dio"):
                     raise HTTPException(
-                        422, "Escolha um splitter ou DIO para ser alojado em CTO."
+                        422, "Escolha um splitter para a caixa ou um splitter ou DIO para a CTO."
                     )
                 if "slot" in data.model_fields_set and data.slot is not None:
-                    raise HTTPException(422, "Uma CTO não aceita posições de rack.")
+                    raise HTTPException(422, "Uma caixa não aceita posições de rack.")
             else:
                 raise HTTPException(
-                    422, "Escolha um rack, poste ou CTO como suporte do equipamento."
+                    422, "Escolha um rack, poste, CTO ou caixa de emenda como suporte."
                 )
             if (
                 mount_kind != "rack"
@@ -975,3 +976,4 @@ app.include_router(noc_router)
 app.include_router(optical_sandbox_router)
 app.include_router(gis_router)
 app.include_router(geogrid_router)
+app.include_router(splice_editor_router)

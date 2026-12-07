@@ -62,10 +62,11 @@ function Stat({ label, value }: { label: string; value: number }) {
   return <div className="inv-record noc-stat"><span>{label}</span><strong>{value.toLocaleString('pt-BR')}</strong></div>;
 }
 
-export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onClose }: {
+export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, onClose }: {
   data: Snapshot | null; view: ReturnType<typeof sliceNoc> | null; filters: Filters;
   live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean;
   onFilters: (filters: Filters) => void; onClose: () => void;
+  onOpenSplice?: (id: number) => void;
 }) {
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
@@ -133,7 +134,8 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           </div>
           {oltProblems.map(olt => <p className="inv-record" key={olt.id}>{olt.code} · {labels[olt.state]}</p>)}
           {ponProblems.map(port => <p className="inv-record" key={port.id}>{oltNames.get(port.olt_id)} · PON {port.label} · {labels[port.state]}</p>)}
-          {collective.map(cto => <p className="inv-record" key={cto.id}>{cto.code} · {cto.affected}/{cto.onus.length} ONUs afetadas</p>)}
+          {collective.map(cto => <div className="inv-record" key={cto.id}><p>{cto.code} · {cto.affected}/{cto.onus.length} ONUs afetadas</p>
+            {onOpenSplice && <button type="button" className="inv-secondary" onClick={() => onOpenSplice(cto.id)}>Examinar caminho óptico</button>}</div>)}
           <p className="inv-muted">O impacto usa o caminho óptico cadastrado e as leituras do Zabbix.</p>
         </section>
         <section className="inv-stack" aria-label="Hipóteses de diagnóstico">

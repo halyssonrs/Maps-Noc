@@ -33,7 +33,10 @@ export interface Asset extends LocationRecord {
   capacity: number | null;
   slot_count: number | null;
   slot: number | null;
+  splitter_profile?: SplitterProfile | null;
 }
+
+export interface SplitterProfile { mode: 'balanced' | 'unbalanced' | 'custom'; outputs: number; shares: number[]; excess_db: number }
 
 export interface Port {
   id: number;
@@ -55,6 +58,7 @@ export interface Port {
   zabbix_max_age_seconds: number;
   revision: number;
   updated_at: string | null;
+  editor_fiber_id?: number | null;
 }
 
 export interface PortAsset {
@@ -376,7 +380,7 @@ export function searchInventory(data: Inventory): SearchResult[] {
   }));
 }
 
-export function traceGeometry(trace: Trace): FeatureCollection {
+export function traceGeometry(trace: Pick<Trace, 'steps'> & Partial<Pick<Trace, 'customer'>>): FeatureCollection {
   const features: Feature[] = [];
   for (const [index, step] of trace.steps.entries()) {
     features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: step.geometry });
@@ -391,7 +395,7 @@ export function traceGeometry(trace: Trace): FeatureCollection {
       }
     }
   }
-  if (trace.steps.length) {
+  if (trace.steps.length && trace.customer) {
     features.push({ type: 'Feature', properties: { kind: 'customer' }, geometry: trace.customer.geometry });
   }
   return { type: 'FeatureCollection', features };

@@ -325,6 +325,33 @@ h3.inv-section-title { justify-content: flex-start; }
 .fiber-status[data-status="occupied"] { color: #82dac2; }
 .fiber-status[data-status="reserved"] { color: #f2d081; }
 .fiber-status[data-status="maintenance"] { color: #ffaea2; }
+
+.splice-workspace { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #0c1520; }
+.splice-header { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #304454; }
+.splice-header h1 { color: #eef9fc; font-size: clamp(15px, 2vw, 22px); font-weight: 700; }
+.splice-header p { color: var(--muted); font-size: 12px; }
+.splice-header .inv-actions { margin-left: auto; }
+.splice-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 320px); }
+.splice-canvas { min-height: 0; background: #101d29; }
+.splice-inspector { min-height: 0; overflow: auto; align-content: start; border-left: 1px solid #304454; padding: 12px; background: #101923; }
+.splice-inspector h3 { font-weight: 700; }
+.splice-node { width: 252px; border: 1px solid #456278; border-radius: 10px; background: #142333; color: #ddedf5; }
+.splice-node[data-category="box"] { border-color: #49adbe; }
+.splice-node[data-category="cable"] { border-color: #7e8ab7; }
+.splice-node[data-selected="true"] { box-shadow: 0 0 0 3px #70e8f3; }
+.splice-node-title { display: grid; gap: 2px; padding: 8px 12px; border-bottom: 1px solid #314b61; cursor: grab; overflow-wrap: anywhere; }
+.splice-node-title small { color: #b0c7d9; }
+.splice-terminals { padding: 4px 0; }
+.splice-terminals h4 { padding: 6px 10px 3px; color: #9ed9e5; font-size: 12px; }
+.splice-terminal { position: relative; min-height: 25px; padding: 3px 12px; display: flex; align-items: center; gap: 4px; justify-content: space-between; font-size: 12px; }
+.splice-terminal .react-flow__handle { width: 10px; height: 10px; border-color: #d8ecf4; background: #319fae; }
+.splice-terminal .react-flow__handle:hover { width: 14px; height: 14px; }
+.splice-path { display: grid; gap: 3px; list-style: decimal; padding-inline-start: 22px; color: #b7cbdc; }
+@media (max-width: 760px) {
+  .splice-layout { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(108px, 34vh); }
+  .splice-inspector { border-left: 0; border-top: 1px solid #304454; }
+  .splice-header .inv-actions { margin-left: 0; }
+}
 .optical-arrow { justify-self: center; color: #83deec; }
 .optical-preview { display: grid; gap: 5px; text-align: center; padding: 9px; border: 1px solid #334b60; border-radius: 7px; font-size: 12px; color: #bde4ea; overflow-wrap: anywhere; }
 .optical-preview svg { justify-self: center; }

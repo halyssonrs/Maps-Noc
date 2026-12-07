@@ -60,7 +60,7 @@ def edit_cable_details(db, record_id, data, changes, params):
         params.append(row[name])
 
 
-def validate_fiber_endpoints(db, fiber_id, upstream_port_id, downstream_port_id):
+def validate_fiber_endpoints(db, fiber_id, upstream_port_id, downstream_port_id, enclosure_id=None):
     fiber = db.execute("SELECT inventory_state FROM noc.fiber WHERE id = %s", (fiber_id,)).fetchone()
     if not fiber:
         raise HTTPException(404, "Fibra não encontrada.")
@@ -69,10 +69,12 @@ def validate_fiber_endpoints(db, fiber_id, upstream_port_id, downstream_port_id)
     invalid = db.execute(
         """SELECT 1 FROM noc.fiber f JOIN noc.cable c ON c.id = f.cable_id
            JOIN noc.port u ON u.id = %s JOIN noc.port d ON d.id = %s
+           JOIN noc.asset ua ON ua.id = u.asset_id JOIN noc.asset da ON da.id = d.asset_id
            WHERE f.id = %s AND EXISTS (SELECT FROM noc.asset a
                WHERE a.id IN (c.origin_asset_id, c.destination_asset_id) AND a.kind <> 'pole'
-                 AND a.id NOT IN (u.asset_id, d.asset_id))""",
-        (upstream_port_id, downstream_port_id, fiber_id),
+                 AND a.id NOT IN (u.asset_id, d.asset_id)
+                 AND NOT (a.id IS NOT DISTINCT FROM %s::bigint AND (a.id = COALESCE(ua.mount_id, 0) OR a.id = COALESCE(da.mount_id, 0))))""",
+        (upstream_port_id, downstream_port_id, fiber_id, enclosure_id),
     ).fetchone()
     if invalid:
         raise HTTPException(422, "As portas não correspondem às terminações cadastradas para este cabo.")

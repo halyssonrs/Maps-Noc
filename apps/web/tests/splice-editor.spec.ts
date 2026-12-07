@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+
+test('abre a CTO no mapa, conecta por arraste e salva o diagrama', async ({ page }) => {
+  test.skip(process.env.SOUL_TEST_INVENTORY !== '1', 'Requer API e banco descartável.');
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
+  const tag = Date.now();
+  const point = [-46.66, -23.53];
+  const base = '/api/v1/inventory';
+  async function create(path: string, data: object) {
+    const response = await page.request.post(base + path, { data });
+    expect(response.status()).toBe(201);
+    return (await response.json()).id as number;
+  }
+  const pole = await create('/assets', { code: `POSTE-DIAG-${tag}`, name: 'Poste fictício', kind: 'pole', point });
+  const code = `CTO-DIAG-${tag}`;
+  const box = await create('/assets', { code, name: 'CTO fictícia', kind: 'cto', cto_capacity: 4, mount_id: pole, point });
+  const port = await create('/ports', { asset_id: box, label: 'DROP-1', direction: 'out', kind: 'optical' });
+  await page.goto('/');
+  await page.getByRole('switch', { name: 'Postes', exact: true }).uncheck();
+  await page.getByRole('switch', { name: 'Agrupar marcadores' }).uncheck();
+  const map = page.getByTestId('map-canvas');
+  await expect(map).toHaveAttribute('aria-busy', 'false');
+  await page.evaluate(point => (window as any).__soulMap.jumpTo({ center: point, zoom: 17 }), point);
+  await expect.poll(() => page.evaluate(({ point, code }) => {
+    const map = (window as any).__soulMap;
+    return map.queryRenderedFeatures(map.project(point)).some((feature: any) => feature.properties.name === code);
+  }, { point, code })).toBe(true);
+  await map.locator('canvas').click();
+  const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
+  await expect(editor.getByRole('heading', { level: 1 })).toContainText(code);
+  await editor.getByRole('button', { name: 'Splitter', exact: true }).click();
+  const form = editor.getByRole('form', { name: 'Adicionar splitter' });
+  const splitterCode = `SPL-DIAG-${tag}`;
+  await form.getByLabel('Código do splitter').fill(splitterCode);
+  await form.getByLabel('Nome do splitter').fill('Splitter fictício');
+  await form.getByRole('button', { name: 'Aplicar ao rascunho' }).click();
+  await expect(editor.getByText('Splitter fictício', { exact: true })).toBeVisible();
+  await editor.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(editor.getByText('Splitter fictício', { exact: true })).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Refazer' }).click();
+  const from = editor.locator('.react-flow__handle[data-handleid^="d:"][data-handleid$=":1:source"]');
+  const to = editor.locator(`.react-flow__handle[data-handleid="p:${port}:target"]`);
+  await expect(from).toBeInViewport();
+  await expect(to).toBeInViewport();
+  const a = (await from.boundingBox())!, z = (await to.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(z.x + z.width / 2, z.y + z.height / 2, { steps: 15 });
+  await page.mouse.up();
+  await expect(editor.locator('.react-flow__edge')).toHaveCount(1);
+  const header = editor.locator('.splice-node-title').filter({ hasText: 'Splitter fictício' });
+  const start = (await header.boundingBox())!;
+  await page.mouse.move(start.x + 30, start.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 55, start.y + 45, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await header.boundingBox())!.x).toBeGreaterThan(start.x + 10);
+  await editor.getByRole('button', { name: 'Salvar diagrama' }).click();
+  await expect(editor.getByRole('status')).toContainText('Diagrama salvo.');
+  const snapshot = await (await page.request.get(base)).json();
+  const splitter = snapshot.assets.find((item: { code: string }) => item.code === splitterCode);
+  const out = snapshot.ports.find((item: { asset_id: number; label: string }) => item.asset_id === splitter.id && item.label === 'OUT-1');
+  expect(snapshot.links.some((link: { upstream_port_id: number; downstream_port_id: number }) => link.upstream_port_id === out.id && link.downstream_port_id === port)).toBe(true);
+  const layout = await (await page.request.get(`${base}/splice-editor/${box}`)).json();
+  expect(layout.positions[`a:${splitter.id}`].x).toBeGreaterThan(680);
+});

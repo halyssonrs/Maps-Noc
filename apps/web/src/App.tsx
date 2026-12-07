@@ -2,7 +2,7 @@ import {
   Activity, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
   Minus, MoveRight, Network, Pencil, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { assets, categories, connections, type Coordinate, type NetworkKind, type SearchResult } from './data';
 import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
@@ -57,6 +57,7 @@ const baseLabels: Record<BaseStatus, string> = {
   loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: 'Base esquemática local', unavailable: 'Mapa indisponível',
 };
 const emptySelection: Selection | null = null;
+const SpliceEditor = lazy(() => import('./SpliceEditor').then(module => ({ default: module.SpliceEditor })));
 
 export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
@@ -90,6 +91,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: Selection } | null>(null);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
+  const [spliceEditorId, setSpliceEditorId] = useState<number | null>(null);
+  const [spliceTrace, setSpliceTrace] = useState<FeatureCollection | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
@@ -197,7 +200,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     return networkFrom(visibleInventory, status, customerStates, linkStates);
   }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
   const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : role ? [] : undefined, [inventoryForMap, role]);
-  const tracedFeatures = useMemo(() => trace ? traceGeometry(trace) : null, [trace]);
+  const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
+  const spliceBox = inventory?.assets.find(asset => asset.id === spliceEditorId);
   const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
   const layerCounts = useMemo(() => {
     const counts = new Map<NetworkKind, number>();
@@ -347,6 +351,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       setInventoryOpen(true);
       return;
     }
+    if (next.kind === 'cto' || next.kind === 'splice') {
+      const box = inventory.assets.find(asset => asset.kind === next.kind && asset.code === next.name);
+      if (box) { setSelection(null); setSpliceEditorId(box.id); return; }
+    }
     const site = next.kind === 'pop'
       ? inventory.sites.find(({ code }) => code === next.name)
       : next.assetId !== undefined
@@ -379,6 +387,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }
 
   function displayTrace(answer: Trace | null) {
+    setSpliceTrace(null);
     setTrace(answer);
     if (answer?.steps.length && window.matchMedia('(min-width: 1120px)').matches) {
       map.current?.fit(traceGeometry(answer));
@@ -670,7 +679,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </section>}
             {tracedFeatures?.features.length ? <div className="trace-map-badge">
               <span><i /> Caminho óptico</span>
-              <button type="button" className="plain-button" onClick={() => setTrace(null)} aria-label="Limpar caminho óptico"><X size={14} /></button>
+              <button type="button" className="plain-button" onClick={() => { setTrace(null); setSpliceTrace(null); }} aria-label="Limpar caminho óptico"><X size={14} /></button>
             </div> : null}
 
             {draft && <section className="draft-view" aria-label={draft.kind === 'route' ? 'Desenho de rota' : 'Medição de distância'}>
@@ -744,12 +753,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         }} />}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
-          canConfigure={role !== 'operator'} onFilters={setNocFilters} onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
+          canConfigure={role !== 'operator'} onFilters={setNocFilters}
+          onOpenSplice={inventory ? setSpliceEditorId : undefined}
+          onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
         {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
+        {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
+          <SpliceEditor key={spliceBox.id} data={inventory} box={spliceBox}
+          onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
+            const features = traceGeometry({ steps });
+            setSpliceTrace(features); setSpliceEditorId(null); setNocOpen(false); setInventoryOpen(false);
+            map.current?.fit(features);
+          }} /></Suspense>}
         {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)}
           onArchived={() => { void reloadInventory(); setNotice({ text: 'Registro arquivado na lixeira.' }); }} />}
         {trashOpen && <TrashPanel role={role} onClose={() => setTrashOpen(false)}

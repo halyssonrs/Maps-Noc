@@ -164,3 +164,9 @@ Passaram 44 testes de API, cinco testes de frontend com Playwright, o build e a 
 O inventário recebe lotes KML/KMZ com detecção de tipo, mapeamento configurável de campos, validação das dependências, prévia cartográfica e relatório. A migração 018 registra a origem dos dados, dá suporte a extremidades do cabo em POPs e permite desfazer lotes intactos. [Guia de migração](README.md#migrar-inventário-do-geogrid-maps)
 
 Passaram 52 testes de API, o cenário de migração no navegador, três cenários de inventário, o build e a validação do Compose. O `psql` 17 validou a atualização 017 → 018 e a reexecução em PostgreSQL/PostGIS via PGlite com dados fictícios. A aplicação na VM e a validação com exportações reais do GeoGrid permanecem pendentes.
+
+## Editor visual de fusões em CTOs e caixas
+
+A migração 019 acrescenta perfis de splitter e posições de diagrama. O editor de tela cheia trabalha com fibras, portas e conexões existentes e dá acesso ao rastreamento e ao orçamento óptico por saída. [Guia do editor](README.md#editor-visual-de-fusões-ópticas)
+
+Passaram 54 testes de API, sete testes de navegador, o build e a validação do Compose. O `psql` 17 validou a atualização 018 → 019 e sua reexecução com PostgreSQL/PostGIS via PGlite e dados fictícios. A aplicação na VM permanece pendente.
