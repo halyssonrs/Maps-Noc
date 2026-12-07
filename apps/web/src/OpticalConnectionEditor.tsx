@@ -47,7 +47,7 @@ export function OpticalConnectionEditor({ data, kind, upstreamPorts, downstreamP
   const template = data.cable_templates.find(item => item.id === cableRecord?.template_id);
   const groups = cableFiberLayout(cableRecord, template, data.fibers.filter(item => item.cable_id === Number(cable)));
   const selected = [...groups.values()].flatMap(group => group.fibers).find(item => item.id === fiber);
-  const terminals = [cableRecord?.origin_asset_id, cableRecord?.destination_asset_id].filter(id => id != null);
+  const terminals = [cableRecord?.origin_asset_id, cableRecord?.destination_asset_id].filter(id => id != null && assetKinds.get(id) !== 'pole');
   const matchingDestinations = destinations.filter(port => kind !== 'fiber' ||
     terminals.every(id => id === port.asset_id || id === sourcePort?.asset_id));
   return <div className="optical-editor">

@@ -59,7 +59,9 @@ export function CableSheet({ data, record, onSaved }: { data: Inventory; record:
   const reserve = record.reserve_m ?? 0;
   const fibers = open ? data.fibers.filter(({ cable_id }) => cable_id === record.id) : [];
   const occupied = new Set(open ? data.links.map(({ fiber_id }) => fiber_id) : []);
-  const assetCode = (id?: number | null) => data.assets.find(row => row.id === id)?.code ?? 'Sem terminação';
+  const endpoint = (end: 'origin' | 'destination') =>
+    (record[`${end}_site_id`] ? data.sites.find(row => row.id === record[`${end}_site_id`]) :
+      data.assets.find(row => row.id === record[`${end}_asset_id`]))?.code ?? 'Sem terminação';
   const lengthForBudget = record.measured_m ?? length;
   async function updateState(fiberId: number, state: FiberState) {
     setError('');
@@ -78,7 +80,7 @@ export function CableSheet({ data, record, onSaved }: { data: Inventory; record:
     {open && <>
       <p>{[record.vendor ?? template?.vendor, record.model ?? template?.model, template?.name,
         record.construction ? constructionNames[record.construction] : template ? constructionNames[template.construction] : null].filter(Boolean).join(' · ')}</p>
-      <p>Origem {assetCode(record.origin_asset_id)} · Destino {assetCode(record.destination_asset_id)}</p>
+      <p>Origem {endpoint('origin')} · Destino {endpoint('destination')}</p>
       <p>{record.tube_count ?? (template?.fibers_per_tube ? Math.ceil(fibers.length / template.fibers_per_tube) : '—')} tubos</p>
       {template && <p>{[colorStandards[template.color_standard ?? 'legacy'], template.fiber_type].filter(Boolean).join(' · ')}</p>}
       {Object.entries(template?.attenuation_db_km ?? {}).map(([nm, db]) => <p key={nm}>{nm} nm · {db} dB/km</p>)}

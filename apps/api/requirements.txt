@@ -1,6 +1,5 @@
 fastapi>=0.121,<1
 psycopg[binary]>=3.2,<4
-python-multipart>=0.0.20,<1
 uvicorn>=0.34,<1
 PyMySQL[rsa]>=1.1,<2
 argon2-cffi>=25.1,<26

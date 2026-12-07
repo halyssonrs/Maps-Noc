@@ -8,8 +8,9 @@ def lock_topology(db):
 
 def read_port(db, port_id: int):
     port = db.execute(
-        """SELECT p.id, p.asset_id, p.kind, p.direction, a.kind AS asset_kind, a.cto_capacity
-           FROM noc.port p JOIN noc.asset a ON a.id = p.asset_id WHERE p.id = %s""",
+        """SELECT p.id, p.asset_id, p.kind, p.direction, p.editor_fiber_id, a.mount_id,
+                  a.kind AS asset_kind, a.cto_capacity
+           FROM noc.port p JOIN noc.asset a ON a.id = p.asset_id WHERE p.id = %s AND a.deleted_at IS NULL""",
         (port_id,),
     ).fetchone()
     if not port:
@@ -19,12 +20,12 @@ def read_port(db, port_id: int):
 
 def output_count(db, asset_id: int):
     return db.execute(
-        "SELECT count(*) AS count FROM noc.port WHERE asset_id = %s AND direction = 'out'",
+        "SELECT count(*) AS count FROM noc.port WHERE asset_id = %s AND direction = 'out' AND editor_fiber_id IS NULL",
         (asset_id,),
     ).fetchone()["count"]
 
 
-def validate_link(db, data):
+def validate_link(db, data, enclosure_id=None):
     up = read_port(db, data.upstream_port_id)
     down = read_port(db, data.downstream_port_id)
     internal = up["asset_id"] == down["asset_id"]
@@ -35,6 +36,14 @@ def validate_link(db, data):
         valid = data.kind == "patch" and up["asset_kind"] in ("cto", "splice", "odf", "dio") and direction == ("in", "out")
     else:
         valid = direction == ("out", "in") and down["asset_kind"] != "olt" and up["asset_kind"] != "ont"
+    if enclosure_id is not None and data.kind == "patch":
+        up_root, down_root = up["asset_id"] == enclosure_id, down["asset_id"] == enclosure_id
+        local = (up_root or up["mount_id"] == enclosure_id) and (down_root or down["mount_id"] == enclosure_id)
+        valid = local and up["kind"] == down["kind"] == "optical" and (
+            direction == ("in" if up_root else "out", "out" if down_root else "in")
+            or (up_root and down_root and direction == ("out", "out") and down["editor_fiber_id"] is not None)
+            or (up_root and down_root and direction == ("in", "in") and up["editor_fiber_id"] is not None)
+        )
     if not valid:
         raise HTTPException(422, "As direções e os tipos das portas são incompatíveis com essa ligação.")
 
@@ -57,7 +66,7 @@ SELECT a.id, a.cto_capacity AS capacity, count(p.id) AS registered,
        count(p.id) FILTER (WHERE peer.id IS NOT NULL) AS occupied,
        a.cto_capacity - count(p.id) FILTER (WHERE peer.id IS NOT NULL) AS available
 FROM noc.asset a
-LEFT JOIN noc.port p ON p.asset_id = a.id AND p.direction = 'out'
+LEFT JOIN noc.port p ON p.asset_id = a.id AND p.direction = 'out' AND p.editor_fiber_id IS NULL
 LEFT JOIN noc.optical_edge e ON e.upstream_port_id = p.id AND e.kind IN ('fiber', 'patch')
 LEFT JOIN noc.port peer ON peer.id = e.downstream_port_id AND peer.asset_id <> a.id
 WHERE a.kind = 'cto' AND a.deleted_at IS NULL

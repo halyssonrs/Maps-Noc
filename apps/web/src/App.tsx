@@ -2,7 +2,7 @@ import {
   Activity, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
   Minus, MoveRight, Network, Pencil, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { assets, categories, connections, type Coordinate, type NetworkKind, type SearchResult } from './data';
 import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
@@ -57,6 +57,7 @@ const baseLabels: Record<BaseStatus, string> = {
   loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: 'Base esquemática local', unavailable: 'Mapa indisponível',
 };
 const emptySelection: Selection | null = null;
+const SpliceEditor = lazy(() => import('./SpliceEditor').then(module => ({ default: module.SpliceEditor })));
 
 export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
@@ -65,6 +66,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [clustering, setClustering] = useState(true);
   const [drawer, setDrawer] = useState(false);
   const [imports, setImports] = useState<ImportLayer[]>([]);
+  const [geogridPreview, setGeogridPreview] = useState<FeatureCollection | null>(null);
+  const mapImports = useMemo(() => geogridPreview ? [...imports, {
+    id: 'geogrid-preview', name: 'Prévia GeoGrid', data: geogridPreview, visible: true,
+  }] : imports, [geogridPreview, imports]);
   const [paths, setPaths] = useState<Path[]>([]);
   const [draft, setDraft] = useState<Path | null>(null);
   const [selection, setSelection] = useState<Selection | null>(emptySelection);
@@ -86,6 +91,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: Selection } | null>(null);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
+  const [spliceEditorId, setSpliceEditorId] = useState<number | null>(null);
+  const [spliceTrace, setSpliceTrace] = useState<FeatureCollection | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
@@ -103,6 +110,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const id = useRef(0);
   const loadingInventory = useRef<Promise<void> | null>(null);
   const monitoringRequest = useRef(false);
+
+  useEffect(() => { if (!inventoryOpen) setGeogridPreview(null); }, [inventoryOpen]);
+
+  useEffect(() => {
+    if (geogridPreview) map.current?.fit(geogridPreview);
+  }, [geogridPreview]);
 
   const reloadInventory = useCallback(() => {
     if (loadingInventory.current) return loadingInventory.current;
@@ -187,7 +200,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     return networkFrom(visibleInventory, status, customerStates, linkStates);
   }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
   const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : role ? [] : undefined, [inventoryForMap, role]);
-  const tracedFeatures = useMemo(() => trace ? traceGeometry(trace) : null, [trace]);
+  const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
+  const spliceBox = inventory?.assets.find(asset => asset.id === spliceEditorId);
   const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
   const layerCounts = useMemo(() => {
     const counts = new Map<NetworkKind, number>();
@@ -212,6 +226,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         setPopWorkspaceId(null);
         setEditLocation(false);
         setContextMenu(null);
+        setGeogridPreview(null);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -317,7 +332,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   function handleSelection(next: Selection | null) {
     setContextMenu(null);
     setSelection(next);
-    if (!next || !inventory) return;
+    if (!next || !inventory || geogridPreview) return;
     if (editLocation) {
       if (!next.kind) return;
       const asset = inventory.assets.find(row => row.code === next.name &&
@@ -335,6 +350,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       setEditLocation(false);
       setInventoryOpen(true);
       return;
+    }
+    if (next.kind === 'cto' || next.kind === 'splice') {
+      const box = inventory.assets.find(asset => asset.kind === next.kind && asset.code === next.name);
+      if (box) { setSelection(null); setSpliceEditorId(box.id); return; }
     }
     const site = next.kind === 'pop'
       ? inventory.sites.find(({ code }) => code === next.name)
@@ -368,6 +387,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }
 
   function displayTrace(answer: Trace | null) {
+    setSpliceTrace(null);
     setTrace(answer);
     if (answer?.steps.length && window.matchMedia('(min-width: 1120px)').matches) {
       map.current?.fit(traceGeometry(answer));
@@ -624,17 +644,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           </section>
 
           <div className="map-viewport">
-            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={imports} paths={paths}
+            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
               draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
               network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
               searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
               onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
               onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })}
-              onContextMenu={(payload) => { if (!picker) setContextMenu(payload); }} />
+              onContextMenu={(payload) => { if (!picker && !geogridPreview) setContextMenu(payload); }} />
 
             {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
               {!notice.error && <Check size={16} />}<span>{notice.text}</span>
               <button type="button" className="plain-button" aria-label="Fechar mensagem" onClick={() => setNotice(null)}><X size={16} /></button>
+            </div>}
+            {geogridPreview && <div className="pick-message geogrid-map-tools" aria-label="Prévia GeoGrid no mapa">
+              <button type="button" className="inv-secondary" onClick={() => { setGeogridPreview(null); setSelection(null); }}>Voltar ao assistente</button>
+              <span data-preview="ready">Apto</span><span data-preview="duplicate">Duplicado</span><span data-preview="rejected">Rejeitado</span>
             </div>}
             {editLocation && !picker && <p className="pick-message" role="status">Selecione um elemento no mapa para editar sua localização.</p>}
             {picker?.kind === 'point' && <div className="pick-message" role="status">
@@ -655,7 +679,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </section>}
             {tracedFeatures?.features.length ? <div className="trace-map-badge">
               <span><i /> Caminho óptico</span>
-              <button type="button" className="plain-button" onClick={() => setTrace(null)} aria-label="Limpar caminho óptico"><X size={14} /></button>
+              <button type="button" className="plain-button" onClick={() => { setTrace(null); setSpliceTrace(null); }} aria-label="Limpar caminho óptico"><X size={14} /></button>
             </div> : null}
 
             {draft && <section className="draft-view" aria-label={draft.kind === 'route' ? 'Desenho de rota' : 'Medição de distância'}>
@@ -706,8 +730,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </div>
           </footer>
         </main>
-        {inventoryOpen && <InventoryPanel registration={registration} projectId={projectId} onProject={id => { setProjectId(id); setTrace(null); setSelection(null); }} data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null}
+        {inventoryOpen && <InventoryPanel registration={registration} projectId={projectId} onProject={id => { setProjectId(id); setTrace(null); setSelection(null); }} data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null} mapPreviewOnly={geogridPreview !== null}
           trace={trace} onTrace={displayTrace} onCenter={showGeometry} onReload={reloadInventory}
+          canUndoImport={!role || role === 'admin'}
+          onGeogridMap={collection => { setContextMenu(null); setSelection(null); setEditLocation(false); setDraft(null); setGeogridPreview(collection); }}
           onPick={(request) => {
             setDraft(null);
             setPicker(request);
@@ -727,12 +753,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         }} />}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
-          canConfigure={role !== 'operator'} onFilters={setNocFilters} onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
+          canConfigure={role !== 'operator'} onFilters={setNocFilters}
+          onOpenSplice={inventory ? setSpliceEditorId : undefined}
+          onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
         {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
+        {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
+          <SpliceEditor key={spliceBox.id} data={inventory} box={spliceBox}
+          onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
+            const features = traceGeometry({ steps });
+            setSpliceTrace(features); setSpliceEditorId(null); setNocOpen(false); setInventoryOpen(false);
+            map.current?.fit(features);
+          }} /></Suspense>}
         {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)}
           onArchived={() => { void reloadInventory(); setNotice({ text: 'Registro arquivado na lixeira.' }); }} />}
         {trashOpen && <TrashPanel role={role} onClose={() => setTrashOpen(false)}

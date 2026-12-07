@@ -2,19 +2,29 @@ from fastapi import HTTPException
 from psycopg import sql
 
 
-TERMINALS = {"olt", "ont", "dio", "splice", "cto", "odf", "splitter"}
-DETAILS = ("vendor", "model", "construction", "tube_count", "measured_m", "origin_asset_id", "destination_asset_id")
+TERMINALS = {"olt", "ont", "dio", "splice", "cto", "odf", "splitter", "pole"}
+DETAILS = ("vendor", "model", "construction", "tube_count", "measured_m", "origin_asset_id", "destination_asset_id",
+           "origin_site_id", "destination_site_id")
 
 
 def validate_cable_details(db, record):
     origin, destination = record["origin_asset_id"], record["destination_asset_id"]
+    origin_site, destination_site = record["origin_site_id"], record["destination_site_id"]
+    if (origin and origin_site) or (destination and destination_site):
+        raise HTTPException(422, "Selecione um equipamento ou um POP por extremidade.")
+    sites = [value for value in (origin_site, destination_site) if value is not None]
+    if len(sites) != len(set(sites)):
+        raise HTTPException(422, "Origem e destino devem ser distintos.")
+    if sites and len(db.execute("SELECT id FROM noc.site WHERE id = ANY(%s) AND deleted_at IS NULL", (sites,)).fetchall()) != len(sites):
+        raise HTTPException(422, "POP da extremidade não encontrado.")
     terminals = [value for value in (origin, destination) if value is not None]
     if len(terminals) != len(set(terminals)):
         raise HTTPException(422, "Origem e destino devem ser distintos.")
     if terminals:
-        assets = db.execute("SELECT kind FROM noc.asset WHERE id = ANY(%s)", (terminals,)).fetchall()
+        assets = db.execute("SELECT id, kind FROM noc.asset WHERE id = ANY(%s) AND deleted_at IS NULL", (terminals,)).fetchall()
         if len(assets) != len(terminals) or any(row["kind"] not in TERMINALS for row in assets):
-            raise HTTPException(422, "Selecione DIO, caixa de emenda, CTO, splitter, ODF, OLT ou ONU como terminação.")
+            raise HTTPException(422, "Selecione DIO, caixa de emenda, CTO, splitter, ODF, OLT, ONU ou poste como terminação.")
+        terminals = [row["id"] for row in assets if row["kind"] != "pole"]
     tube_count = record["tube_count"]
     if tube_count is not None:
         per_tube, remainder = divmod(record["strands"], tube_count)
@@ -50,7 +60,7 @@ def edit_cable_details(db, record_id, data, changes, params):
         params.append(row[name])
 
 
-def validate_fiber_endpoints(db, fiber_id, upstream_port_id, downstream_port_id):
+def validate_fiber_endpoints(db, fiber_id, upstream_port_id, downstream_port_id, enclosure_id=None):
     fiber = db.execute("SELECT inventory_state FROM noc.fiber WHERE id = %s", (fiber_id,)).fetchone()
     if not fiber:
         raise HTTPException(404, "Fibra não encontrada.")
@@ -59,9 +69,12 @@ def validate_fiber_endpoints(db, fiber_id, upstream_port_id, downstream_port_id)
     invalid = db.execute(
         """SELECT 1 FROM noc.fiber f JOIN noc.cable c ON c.id = f.cable_id
            JOIN noc.port u ON u.id = %s JOIN noc.port d ON d.id = %s
-           WHERE f.id = %s AND NOT (array_remove(ARRAY[c.origin_asset_id, c.destination_asset_id], NULL)
-                                   <@ ARRAY[u.asset_id, d.asset_id])""",
-        (upstream_port_id, downstream_port_id, fiber_id),
+           JOIN noc.asset ua ON ua.id = u.asset_id JOIN noc.asset da ON da.id = d.asset_id
+           WHERE f.id = %s AND EXISTS (SELECT FROM noc.asset a
+               WHERE a.id IN (c.origin_asset_id, c.destination_asset_id) AND a.kind <> 'pole'
+                 AND a.id NOT IN (u.asset_id, d.asset_id)
+                 AND NOT (a.id IS NOT DISTINCT FROM %s::bigint AND (a.id = COALESCE(ua.mount_id, 0) OR a.id = COALESCE(da.mount_id, 0))))""",
+        (upstream_port_id, downstream_port_id, fiber_id, enclosure_id),
     ).fetchone()
     if invalid:
         raise HTTPException(422, "As portas não correspondem às terminações cadastradas para este cabo.")

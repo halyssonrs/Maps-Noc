@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@tmcw/togeojson": "^7.1.2",
+    "@xyflow/react": "^12.12.1",
     "lucide-react": "^0.555.0",
     "maplibre-gl": "^5.15.0",
     "react": "^19.2.0",

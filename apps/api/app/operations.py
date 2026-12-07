@@ -26,7 +26,7 @@ zabbix_error = Gauge("soul_zabbix_failed", "Falha da última tentativa de coleta
 def readiness():
     with connect_database() as db:
         return db.execute(
-            "SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 16) AS ready"
+            "SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 19) AS ready"
         ).fetchone()["ready"]
 
 
