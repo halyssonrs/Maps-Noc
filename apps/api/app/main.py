@@ -13,6 +13,7 @@ from .deletion import router as deletion_router
 from .db import database, line_json, point_json
 from .gis import check_project
 from .gis import router as gis_router
+from .kml_import import router as kml_import_router
 from .monitoring import router as monitoring_router
 from .noc_dashboard import router as noc_router
 from .operations import observe
@@ -971,3 +972,4 @@ app.include_router(auth_router)
 app.include_router(noc_router)
 app.include_router(optical_sandbox_router)
 app.include_router(gis_router)
+app.include_router(kml_import_router)

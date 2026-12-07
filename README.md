@@ -96,7 +96,7 @@ O perfil `inventory` aplica a migração 003 no banco existente. As fichas, seus
 - Para criar equipamentos dentro do mapa, use as ferramentas **OLT**, **ONU**, **DIO** e **Switch** no editor de registro. A ficha do equipamento abre as portas já cadastradas e o editor de óptica. Portas não possuem coordenada própria; elas pertencem ao equipamento e são localizadas pela ficha do equipamento.
 - A migração 009 adiciona os campos ópticos à `noc.port`, cria `noc.port_history`, incrementa `revision` e atualiza `updated_at` em cada alteração. O grant do bootstrap libera leitura e inserção no histórico para a API.
 
-O fluxo com banco descartável pode ser validado com `SOUL_INVENTORY_TEST_DB=1`; os testes de validação do modelo rodam sem banco e o teste de atualização/histórico é pulado na ausência do banco. Neste ambiente, a suíte completa passou **38/38** com PostgreSQL 18.6 e PostGIS 3.6.4, incluindo a aplicação das migrações 010 e 011, o rack com capacidade derivada, o slot de uma unidade funcional acima da capacidade da unidade e o teste de atualização/histórico.
+O fluxo com banco descartável pode ser validado com `SOUL_INVENTORY_TEST_DB=1`; os testes de validação do modelo rodam sem banco e o teste de atualização/histórico é pulado na ausência do banco. Neste ambiente, a suíte completa passou **57/57** com PostgreSQL 18.6 e PostGIS 3.6.4, incluindo a aplicação das migrações 010–018, o rack com capacidade derivada, o slot de uma unidade funcional acima da capacidade da unidade, o teste de atualização/histórico e os 7 testes de importação assistida de KML/KMZ.
 
 ### Testes do inventário
 
@@ -320,3 +320,35 @@ Informe a metragem medida sem reserva quando disponível. A ficha separa a dist�
 Escolha **Origem do cabo** e **Destino do cabo** para terminar o cabo em DIO, caixa de emenda, splitter, CTO, ODF, OLT ou ONU. Em **Inventário → Conexões**, selecione a fibra e as portas correspondentes. Para unir dois cabos, termine suas fibras em uma entrada e uma saída do mesmo equipamento e use **Fundir fibras de dois cabos**. O seletor exibe o cabo, a fibra, o tubo, a posição e o padrão de cada lado. A fusão faz parte do caminho óptico e é removida automaticamente se uma de suas terminações for removida.
 
 Abra **Ficha de cabo** para examinar o interior e administrar os estados das fibras. Uma ligação marca a fibra como **Ocupada**. Em fibras livres, use **Reservar**. **Manutenção** pode ser anotada com ou sem ligação existente. Para criar uma nova ligação, a fibra deve estar **Livre**.
+
+## Importação assistida de KML/KMZ
+
+O assistente lê KML e KMZ exportados por GeoGrid Maps (ou QGIS/Google Earth) e converte apenas o que o arquivo contém em POP, poste, CTO e cabo. Ele não cria fusões, splitters, fibras nem `optical_edge`: um `LineString` é o traçado do cabo, não uma ligação óptica. A regra é preservar o inventário e não inventar atributos.
+
+### Fluxo e endpoints
+
+1. `POST /api/v1/imports/preview` (multipart `file`, opcional `mapping` em JSON): classifica, mapeia, valida e responde com o relatório. Não cria batch, ledger nem linhas.
+2. `POST /api/v1/imports`: aplica o mesmo plano em transação, cria `noc.import_batch` e `noc.import_record` e retorna `201` com `batchId` e `summary`.
+3. `GET /api/v1/imports/{batchId}` e `GET /api/v1/imports`: consultam o relatório e a lista de lotes.
+4. `DELETE /api/v1/imports/{batchId}`: desfaz o lote, apagando somente os registros que ele criou, em ordem cabo → CTO → poste → site, bloqueando itens com dependente ativo.
+
+O mapeamento sugere campos por tipo (`codigo`, `name`, `capacidade`, `poste`, `site`, `origem`, `destino`, `fibra`, `cidade`, `description`) e aceita override por JSON. Campo obrigatório ausente rejeita a feição com motivo, sem preencher por suposição.
+
+### Regras de segurança
+
+- Só o que está no arquivo: sem capacidade, fibra, suporte ou ligação inventados.
+- Duplicidade por código normalizado e por geometria **dentro do mesmo tipo**; CTO sobre POP no mesmo ponto não é duplicata.
+- Referências intra-lote: CTO e cabo podem vir antes do poste/POP no arquivo; a validação considera também o que o próprio lote vai criar.
+- Commit em ordem site → poste → CTO → cabo (por tipo de payload, não por tabela: todos os ativos são `asset`).
+- Um lote com feições rejeitadas importa as válidas e retorna `201` com `summary.imported` e `summary.rejected`; o relatório explica cada rejeição. O undo remove apenas o que o lote criou.
+- Nada de sobrescrita: registro existente com o mesmo código é `duplicate`, não é atualizado.
+
+### Limites e dados
+
+20 MB brutos, 50 MB descompactados, 5.000 feições, 200 atributos por feição, 4.000 caracteres por atributo, 80 caracteres para código e 180 para nome. O parser recusa `DOCTYPE`/`ENTITY` e calcula SHA-256 do arquivo original. A migração 018 cria `noc.import_batch` e `noc.import_record` (ledger) e registra a versão no `schema_migration`; os índices ficam no schema `noc`.
+
+### Validação
+
+Com PostgreSQL 18.6 + PostGIS 3.6.4 em banco descartável e a demonstração completa, a suíte passou **57/57**, incluindo 7 testes de KML/KMZ: preview sem escrita, commit/undo com 4/4, reimport como duplicado, duplicidade por geometria respeitando o tipo, referência faltante, geometria inválida de cabo e leitura de KMZ. O teste de undo cobre a ordem CTO antes do poste e a presença de dependentes.
+
+Ver também [arquitetura](docs/arquitetura.md#importação-assistida-de-kml-kmz) e o [roadmap](ROADMAP.md#importação-assistida-de-kml-kmz).

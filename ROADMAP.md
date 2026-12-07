@@ -158,3 +158,25 @@ O cadastro de equipamento ganhou janela arrastável com rolagem interna e açõe
 A migração 016 amplia a biblioteca global com formação de 1 a 144 fibras, tipo óptico, atenuação por comprimento de onda e identificação de fibra e tubo. A ficha exibe ocupação, reserva e manutenção. O editor usa as terminações existentes para registrar fusões entre cabos com padrões diferentes e preserva o rastreamento óptico. [Decisões do catálogo óptico](docs/arquitetura.md#catálogo-óptico-estado-de-fibra-e-fusões)
 
 Passaram 44 testes de API, cinco testes de frontend com Playwright, o build e a validação das configurações Compose. O `psql` 17 executou a atualização 015 → 016 e a reexecução em PostgreSQL/PostGIS via PGlite, com e sem dados fictícios. A aplicação da migração na VM permanece pendente.
+
+## Importação assistida de KML/KMZ
+
+O assistente importa KML e KMZ de GeoGrid Maps (ou QGIS/Google Earth) para POP, poste, CTO e cabo, preservando o que está no arquivo e sem criar topologia óptica. A migração 018 adiciona `noc.import_batch` (manifesto, status, resumo e relatório) e `noc.import_record` (ledger dos registros criados). O preview escreve nada; o commit é transacional; o undo apaga apenas o ledger do lote, em ordem inversa e bloqueando dependentes.
+
+| Entregável | Estado |
+| --- | --- |
+| Leitura de KML/KMZ com recusa de `DOCTYPE`/`ENTITY` e SHA-256 | Implementado |
+| Classificação automática e leitura de `ExtendedData` | Implementado |
+| Mapeamento por tipo, com sugestão e override | Implementado |
+| Duplicidade por código e por geometria do mesmo tipo | Implementado |
+| Validação de geometria, capacidade e dependências | Implementado |
+| Referências intra-lote e commit em ordem site → poste → CTO → cabo | Implementado |
+| Preview sem escrita e relatório por feição | Implementado |
+| Commit transacional com ledger | Implementado |
+| Undo por lote, sem sobrescrever registros existentes | Implementado |
+| Teste automatizado com PostgreSQL/PostGIS real | Implementado (`tests/test_kml_import.py`) |
+| Exportação KML/KMZ/GeoJSON e atualização de registro existente | Fora do escopo desta rodada |
+
+A política de lote misto é: feições válidas são importadas e as rejeitadas ficam no relatório com motivo; o commit retorna `201` com `summary.imported` e `summary.rejected`. O undo remove apenas os registros do lote e marca `partially_undone` quando algum item tem dependente ativo. A importação não cria `optical_edge`, `optical_edge_layers`, `optical_ports` nem fibras, e um CTO sobre um POP na mesma coordenada não é tratado como duplicado.
+
+Validação: **57/57** testes de API em PostgreSQL 18.6 + PostGIS 3.6.4 com migrações 001–018 e a demonstração completa, incluindo 7 testes de KML/KMZ (preview sem escrita, commit/undo 4/4, reimport duplicado, duplicidade por geometria, referência faltante, geometria inválida e KMZ). A aplicação da migração 018 na VM Linux e a integração com um GeoGrid real permanecem pendentes; os testes usam dados fictícios.
