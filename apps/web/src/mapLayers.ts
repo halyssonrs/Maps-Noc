@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
-import type { GeoJSONSource, Map } from 'maplibre-gl';
+import type { ExpressionSpecification, GeoJSONSource, Map } from 'maplibre-gl';
 import {
   assets, categories, connections, featureCollection, type Coordinate, type NetworkKind, type PointKind,
 } from './data';
@@ -32,7 +32,9 @@ export interface MapLayers {
 const nodes = 'noc-nodes';
 const markerLayer = 'noc-marker';
 const groupLayer = 'noc-group';
-export const selectableLayers = [markerLayer, 'noc-connection', 'noc-import-point', 'noc-import-line', 'noc-import-fill'];
+const importColor: ExpressionSpecification = ['match', ['get', 'preview_status'], 'ready', '#62daa8', 'duplicate', '#f2c460', 'rejected', '#ff8197', '#70adff'];
+export const selectableLayers = [markerLayer, 'noc-connection', 'noc-import-point', 'noc-import-line', 'noc-import-fill',
+  'noc-geogrid-point', 'noc-geogrid-line'];
 export const clusterLayer = groupLayer;
 export const clusterSource = nodes;
 
@@ -148,9 +150,11 @@ export function installLayers(map: Map, clustering: boolean): void {
   });
   map.addLayer({ id: 'noc-import-fill', type: 'fill', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Polygon'],
     paint: { 'fill-color': '#55a6ff', 'fill-opacity': 0.21 } });
-  map.addLayer({ id: 'noc-import-line', type: 'line', source: 'noc-imports', filter: ['!=', ['geometry-type'], 'Point'],
+  map.addLayer({ id: 'noc-import-line', type: 'line', source: 'noc-imports',
+    filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']]],
     paint: { 'line-color': '#70adff', 'line-width': 3 } });
-  map.addLayer({ id: 'noc-import-point', type: 'circle', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Point'],
+  map.addLayer({ id: 'noc-import-point', type: 'circle', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']]],
     paint: { 'circle-color': '#70adff', 'circle-radius': 7, 'circle-stroke-width': 2, 'circle-stroke-color': '#102338' } });
   map.addLayer({
     id: groupLayer, type: 'circle', source: nodes, filter: ['has', 'point_count'],
@@ -190,6 +194,12 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-trace-node', type: 'circle', source: 'noc-trace', filter: ['==', ['geometry-type'], 'Point'],
     paint: { 'circle-radius': 10, 'circle-color': '#152230', 'circle-opacity': 0.25, 'circle-stroke-width': 2,
       'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'customer'], '#f5a0bf', '#ffe791'] } });
+  map.addLayer({ id: 'noc-geogrid-line', type: 'line', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'], 'LineString'], ['has', 'preview_status']],
+    paint: { 'line-color': importColor, 'line-width': 4 } });
+  map.addLayer({ id: 'noc-geogrid-point', type: 'circle', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'preview_status']],
+    paint: { 'circle-color': importColor, 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#102338' } });
 }
 
 function updateSource(map: Map, id: string, data: FeatureCollection): void {
@@ -202,10 +212,11 @@ export function syncNetwork(map: Map, visible: MapLayers['visible'], network?: M
 }
 
 export function syncImports(map: Map, imports: ImportLayer[]): void {
-  const features = imports.filter(({ visible }) => visible).flatMap(({ data, name }) =>
+  const features = imports.filter(({ visible }) => visible).flatMap(({ data, name, id }) =>
     data.features.map(({ geometry, properties }): Feature => ({
       type: 'Feature', geometry,
-      properties: { name: typeof properties?.name === 'string' ? properties.name : name, detail: name },
+      properties: { name: typeof properties?.name === 'string' ? properties.name : name, detail: name,
+        ...(id === 'geogrid-preview' ? { preview_status: properties?.preview_status } : {}) },
     })));
   updateSource(map, 'noc-imports', { type: 'FeatureCollection', features });
 }

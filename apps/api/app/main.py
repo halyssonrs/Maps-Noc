@@ -13,6 +13,7 @@ from .deletion import router as deletion_router
 from .db import database, line_json, point_json
 from .gis import check_project
 from .gis import router as gis_router
+from .geogrid_import import router as geogrid_router
 from .monitoring import router as monitoring_router
 from .noc_dashboard import router as noc_router
 from .operations import observe
@@ -82,6 +83,7 @@ SNAPSHOT_QUERIES = {
     "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id,
                         c.reserve_m::float8 AS reserve_m, ST_Length(c.geom::geography, false) AS route_m,
                         c.measured_m::float8 AS measured_m, c.origin_asset_id, c.destination_asset_id,
+                        c.origin_site_id, c.destination_site_id,
                         COALESCE(c.vendor, m.vendor) AS vendor, COALESCE(c.model, m.model) AS model,
                         COALESCE(c.construction, m.construction) AS construction,
                         COALESCE(c.tube_count, (m.strand_count + m.fibers_per_tube - 1) / m.fibers_per_tube) AS tube_count,
@@ -563,8 +565,9 @@ def create_cable(data: CableCreate, db: Database):
             )
     cable = db.execute(
         """INSERT INTO noc.cable (code, name, geom, notes, template_id, reserve_m, project_id,
-                                  vendor, model, construction, tube_count, measured_m, origin_asset_id, destination_asset_id)
-           VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                 vendor, model, construction, tube_count, measured_m, origin_asset_id, destination_asset_id,
+                                 origin_site_id, destination_site_id)
+           VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (
             data.code,
             data.name,
@@ -971,3 +974,4 @@ app.include_router(auth_router)
 app.include_router(noc_router)
 app.include_router(optical_sandbox_router)
 app.include_router(gis_router)
+app.include_router(geogrid_router)

@@ -352,6 +352,11 @@ h3.inv-section-title { justify-content: flex-start; }
   border: 1px solid #476872; background: #143143; color: #bfedf5; border-radius: 6px; font-size: 12px;
 }
 .pick-message { left: 50%; top: 15px; transform: translateX(-50%); }
+.geogrid-map-tools { flex-wrap: wrap; max-width: calc(100% - 20px); }
+.geogrid-map-tools span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 4px; }
+.geogrid-map-tools [data-preview="ready"] { color: #62daa8; }
+.geogrid-map-tools [data-preview="duplicate"] { color: #f2c460; }
+.geogrid-map-tools [data-preview="rejected"] { color: #ff8197; }
 .trace-map-badge { bottom: 106px; left: 17px; color: #ffe8a3; border-color: #716344; background: #2b271d; }
 .trace-map-badge span { display: flex; align-items: center; gap: 6px; }
 .trace-map-badge i { display: inline-block; width: 12px; border-top: 2px solid #ffe791; }

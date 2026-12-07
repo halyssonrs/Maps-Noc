@@ -65,6 +65,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [clustering, setClustering] = useState(true);
   const [drawer, setDrawer] = useState(false);
   const [imports, setImports] = useState<ImportLayer[]>([]);
+  const [geogridPreview, setGeogridPreview] = useState<FeatureCollection | null>(null);
+  const mapImports = useMemo(() => geogridPreview ? [...imports, {
+    id: 'geogrid-preview', name: 'Prévia GeoGrid', data: geogridPreview, visible: true,
+  }] : imports, [geogridPreview, imports]);
   const [paths, setPaths] = useState<Path[]>([]);
   const [draft, setDraft] = useState<Path | null>(null);
   const [selection, setSelection] = useState<Selection | null>(emptySelection);
@@ -103,6 +107,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const id = useRef(0);
   const loadingInventory = useRef<Promise<void> | null>(null);
   const monitoringRequest = useRef(false);
+
+  useEffect(() => { if (!inventoryOpen) setGeogridPreview(null); }, [inventoryOpen]);
+
+  useEffect(() => {
+    if (geogridPreview) map.current?.fit(geogridPreview);
+  }, [geogridPreview]);
 
   const reloadInventory = useCallback(() => {
     if (loadingInventory.current) return loadingInventory.current;
@@ -212,6 +222,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         setPopWorkspaceId(null);
         setEditLocation(false);
         setContextMenu(null);
+        setGeogridPreview(null);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -317,7 +328,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   function handleSelection(next: Selection | null) {
     setContextMenu(null);
     setSelection(next);
-    if (!next || !inventory) return;
+    if (!next || !inventory || geogridPreview) return;
     if (editLocation) {
       if (!next.kind) return;
       const asset = inventory.assets.find(row => row.code === next.name &&
@@ -624,17 +635,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           </section>
 
           <div className="map-viewport">
-            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={imports} paths={paths}
+            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
               draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
               network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
               searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
               onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
               onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })}
-              onContextMenu={(payload) => { if (!picker) setContextMenu(payload); }} />
+              onContextMenu={(payload) => { if (!picker && !geogridPreview) setContextMenu(payload); }} />
 
             {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
               {!notice.error && <Check size={16} />}<span>{notice.text}</span>
               <button type="button" className="plain-button" aria-label="Fechar mensagem" onClick={() => setNotice(null)}><X size={16} /></button>
+            </div>}
+            {geogridPreview && <div className="pick-message geogrid-map-tools" aria-label="Prévia GeoGrid no mapa">
+              <button type="button" className="inv-secondary" onClick={() => { setGeogridPreview(null); setSelection(null); }}>Voltar ao assistente</button>
+              <span data-preview="ready">Apto</span><span data-preview="duplicate">Duplicado</span><span data-preview="rejected">Rejeitado</span>
             </div>}
             {editLocation && !picker && <p className="pick-message" role="status">Selecione um elemento no mapa para editar sua localização.</p>}
             {picker?.kind === 'point' && <div className="pick-message" role="status">
@@ -706,8 +721,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </div>
           </footer>
         </main>
-        {inventoryOpen && <InventoryPanel registration={registration} projectId={projectId} onProject={id => { setProjectId(id); setTrace(null); setSelection(null); }} data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null}
+        {inventoryOpen && <InventoryPanel registration={registration} projectId={projectId} onProject={id => { setProjectId(id); setTrace(null); setSelection(null); }} data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null} mapPreviewOnly={geogridPreview !== null}
           trace={trace} onTrace={displayTrace} onCenter={showGeometry} onReload={reloadInventory}
+          canUndoImport={!role || role === 'admin'}
+          onGeogridMap={collection => { setContextMenu(null); setSelection(null); setEditLocation(false); setDraft(null); setGeogridPreview(collection); }}
           onPick={(request) => {
             setDraft(null);
             setPicker(request);

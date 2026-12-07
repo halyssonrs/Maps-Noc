@@ -87,6 +87,13 @@ def dependency_rows(db: Connection, entity: DeletableEntity, record_id: int) -> 
         ):
             rows.append(dependency("gis_project", row["id"], row["code"], row["name"],
                                   "projeto GIS", active=row["active"]))
+        for row in db.execute(
+            """SELECT id, code, COALESCE(name, code) AS name, deleted_at IS NULL AS active
+               FROM noc.cable WHERE origin_site_id = %s OR destination_site_id = %s ORDER BY code""",
+            (record_id, record_id),
+        ):
+            rows.append(dependency("cable", row["id"], row["code"], row["name"],
+                                   "extremidade geográfica do cabo", active=row["active"]))
 
     elif table == "customer":
         for row in db.execute(

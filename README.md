@@ -320,3 +320,12 @@ Informe a metragem medida sem reserva quando disponível. A ficha separa a dist�
 Escolha **Origem do cabo** e **Destino do cabo** para terminar o cabo em DIO, caixa de emenda, splitter, CTO, ODF, OLT ou ONU. Em **Inventário → Conexões**, selecione a fibra e as portas correspondentes. Para unir dois cabos, termine suas fibras em uma entrada e uma saída do mesmo equipamento e use **Fundir fibras de dois cabos**. O seletor exibe o cabo, a fibra, o tubo, a posição e o padrão de cada lado. A fusão faz parte do caminho óptico e é removida automaticamente se uma de suas terminações for removida.
 
 Abra **Ficha de cabo** para examinar o interior e administrar os estados das fibras. Uma ligação marca a fibra como **Ocupada**. Em fibras livres, use **Reservar**. **Manutenção** pode ser anotada com ou sem ligação existente. Para criar uma nova ligação, a fibra deve estar **Livre**.
+
+## Migrar inventário do GeoGrid Maps
+
+1. Abra **Inventário → Migração** e selecione um KML ou KMZ de até 2,5 MB. Gere a prévia para descobrir os campos do arquivo.
+2. Em **Mapear campos do arquivo**, selecione as colunas que representam código, tipo, origem, destino, poste da CTO, POP ou quantidade de fibras. Gere uma nova prévia após mudar o mapeamento.
+3. Confira a lista e **Ver prévia no mapa**. Feições aptas aparecem em verde, possíveis duplicidades em amarelo e rejeitadas em vermelho. A lista explica os registros sem geometria exibível.
+4. Importe os registros aptos e baixe o relatório JSON. Os últimos 30 lotes podem ser reabertos em **Relatórios recentes**. Administradores podem usar **Desfazer lote** para remover apenas os registros criados por um lote, desde que ainda estejam intactos e sem dependências posteriores.
+
+O assistente reconhece postes, CTOs, POPs e cabos com evidência nos campos de tipo, pasta, nome ou estilo. A CTO exige referência explícita a um poste. Origem e destino podem apontar para códigos do inventário ou IDs de feições locais. Cabos sem quantidade de fibras declarada entram com o traçado e sem fibras geradas. A importação mantém registros existentes e não cria portas, fusões nem ligações ópticas. [Formato de dados personalizados do KML](https://developers.google.com/kml/documentation/extendeddata)

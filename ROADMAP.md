@@ -158,3 +158,9 @@ O cadastro de equipamento ganhou janela arrastável com rolagem interna e açõe
 A migração 016 amplia a biblioteca global com formação de 1 a 144 fibras, tipo óptico, atenuação por comprimento de onda e identificação de fibra e tubo. A ficha exibe ocupação, reserva e manutenção. O editor usa as terminações existentes para registrar fusões entre cabos com padrões diferentes e preserva o rastreamento óptico. [Decisões do catálogo óptico](docs/arquitetura.md#catálogo-óptico-estado-de-fibra-e-fusões)
 
 Passaram 44 testes de API, cinco testes de frontend com Playwright, o build e a validação das configurações Compose. O `psql` 17 executou a atualização 015 → 016 e a reexecução em PostgreSQL/PostGIS via PGlite, com e sem dados fictícios. A aplicação da migração na VM permanece pendente.
+
+## Migração GeoGrid Maps
+
+O inventário recebe lotes KML/KMZ com detecção de tipo, mapeamento configurável de campos, validação das dependências, prévia cartográfica e relatório. A migração 018 registra a origem dos dados, dá suporte a extremidades do cabo em POPs e permite desfazer lotes intactos. [Guia de migração](README.md#migrar-inventário-do-geogrid-maps)
+
+Passaram 52 testes de API, o cenário de migração no navegador, três cenários de inventário, o build e a validação do Compose. O `psql` 17 validou a atualização 017 → 018 e a reexecução em PostgreSQL/PostGIS via PGlite com dados fictícios. A aplicação na VM e a validação com exportações reais do GeoGrid permanecem pendentes.

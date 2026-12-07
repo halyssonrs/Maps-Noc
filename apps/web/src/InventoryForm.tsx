@@ -60,7 +60,12 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const equipmentTemplates = isAsset ? data.equipment_templates.filter((template) => template.kind === kind) : [];
   const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
   const cableTemplate = isCable ? data.cable_templates.find(template => template.id === (cable?.template_id ?? Number(templateId))) : undefined;
-  const terminals = data.assets.filter(asset => ['dio', 'splice', 'cto', 'odf', 'olt', 'ont', 'splitter'].includes(asset.kind));
+  const terminals = data.assets.filter(asset => ['dio', 'splice', 'cto', 'odf', 'olt', 'ont', 'splitter', 'pole'].includes(asset.kind));
+  const terminalOptions = <>
+    <option value="">Sem terminação</option>
+    <optgroup label="Equipamentos e postes">{terminals.map(asset => <option key={asset.id} value={`asset:${asset.id}`}>{asset.code}</option>)}</optgroup>
+    <optgroup label="POPs">{data.sites.map(site => <option key={site.id} value={`site:${site.id}`}>{site.code}</option>)}</optgroup>
+  </>;
   const showSpecs = isAsset && kind !== 'pole';
   const requiresSupport = isAsset && (kind === 'cto' || kind === 'splice');
   let drawnLength: number | null = null;
@@ -81,8 +86,12 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       if (kind === 'pop') payload.city = get('city') || null;
       if (isCable) {
         Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve),
-          measured_m: get('measured') ? Number(get('measured')) : null,
-          origin_asset_id: id('origin'), destination_asset_id: id('destination') });
+          measured_m: get('measured') ? Number(get('measured')) : null });
+        for (const end of ['origin', 'destination'] as const) {
+          const [entity, key] = get(end).split(':');
+          payload[`${end}_asset_id`] = entity === 'asset' ? Number(key) : null;
+          payload[`${end}_site_id`] = entity === 'site' ? Number(key) : null;
+        }
         if (!cableTemplate) Object.assign(payload, {
           vendor: get('cableVendor') || null, model: get('cableModel') || null,
           construction: get('construction') || null, tube_count: id('tubes'),
@@ -96,7 +105,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         }
         payload.point = point;
       }
-      if (kind === 'cto' && !equipmentTemplate) payload.cto_capacity = Number(get('capacity'));
+      if (kind === 'cto' && !equipmentTemplate && get('capacity')) payload.cto_capacity = Number(get('capacity'));
       if (showSpecs) Object.assign(payload, {
         vendor: get('vendor') || equipmentTemplate?.vendor || null,
         model: get('model') || equipmentTemplate?.model || null, serial_number: get('serial') || null, ip_address: get('ipAddress') || null,
@@ -160,12 +169,9 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           <label>Quantidade de tubos<input name="tubes" type="number" min={1} max={864} defaultValue={cable?.tube_count ?? ''} /></label>
         </div>}
         <div className="inv-grid">
-          <label>Origem do cabo<select name="origin" defaultValue={cable?.origin_asset_id ?? ''}>
-            <option value="">Sem terminação</option>{terminals.map(asset => <option key={asset.id} value={asset.id}>{asset.code}</option>)}
-          </select></label>
-          <label>Destino do cabo<select name="destination" defaultValue={cable?.destination_asset_id ?? ''}>
-            <option value="">Sem terminação</option>{terminals.map(asset => <option key={asset.id} value={asset.id}>{asset.code}</option>)}
-          </select></label>
+          {(['origin', 'destination'] as const).map(end => <label key={end}>{end === 'origin' ? 'Origem do cabo' : 'Destino do cabo'}
+            <select name={end} defaultValue={cable?.[`${end}_site_id`] ? `site:${cable[`${end}_site_id`]}` :
+              cable?.[`${end}_asset_id`] ? `asset:${cable[`${end}_asset_id`]}` : ''}>{terminalOptions}</select></label>)}
         </div>
         <label>Metragem medida sem reserva (m)<input name="measured" type="number" min="0.01" max={1000000}
           step="0.01" value={measured} onChange={event => setMeasured(event.target.value)} /></label>
@@ -248,7 +254,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       {kind === 'cto' && <label>Capacidade de saídas
         {equipmentTemplate
           ? <input value={equipmentTemplate.cto_capacity ?? ''} readOnly />
-          : <input name="capacity" type="number" min={1} max={256} required defaultValue={record && 'cto_capacity' in record ? record.cto_capacity ?? 8 : 8} />}
+          : <input name="capacity" type="number" min={1} max={256} required={!record}
+              defaultValue={record && 'cto_capacity' in record ? record.cto_capacity ?? '' : 8} />}
       </label>}
       {isCable && !record && <>
         {!cableTemplate && <label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} required defaultValue={12} /></label>}

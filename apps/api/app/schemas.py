@@ -275,6 +275,8 @@ class CableDetails(InventoryModel):
     measured_m: MeasuredLength | None = None
     origin_asset_id: Key | None = None
     destination_asset_id: Key | None = None
+    origin_site_id: Key | None = None
+    destination_site_id: Key | None = None
 
 
 class CableCreate(CableDetails):

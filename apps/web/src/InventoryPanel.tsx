@@ -5,6 +5,7 @@ import { InventoryConnections } from './InventoryConnections';
 import { InventoryForm, type EditableRecord, type PickLocation } from './InventoryForm';
 import { InventoryPages } from './InventoryPages';
 import { InventoryCatalog } from './InventoryCatalog';
+import { GeogridImport } from './GeogridImport';
 import { AssignProject, InventoryHistory, ProjectManager } from './InventoryProjects';
 import type { Coordinate } from './data';
 import { CableSheet, EquipmentSheet } from './InventoryTechnicalSheet';
@@ -30,11 +31,14 @@ interface Props {
   loading: boolean;
   loadError: string;
   picking: boolean;
+  mapPreviewOnly: boolean;
+  canUndoImport: boolean;
   trace: Trace | null;
   onClose: () => void;
   onReload: () => Promise<void>;
   onPick: PickLocation;
   onCenter: (collection: FeatureCollection) => void;
+  onGeogridMap: (collection: FeatureCollection) => void;
   onTrace: (trace: Trace | null) => void;
   onOpenPort: (port: Port) => void;
 }
@@ -107,8 +111,8 @@ function CustomerServiceForm({ customerId, data, onSaved }: { customerId: number
   </details>;
 }
 
-export function InventoryPanel({ data, loading, loadError, picking, trace, onClose, onReload, onPick, onTrace, onCenter, onOpenPort, registration, projectId, onProject }: Props) {
-  const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history'>('register');
+export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOnly, canUndoImport, trace, onClose, onReload, onPick, onTrace, onCenter, onGeogridMap, onOpenPort, registration, projectId, onProject }: Props) {
+  const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history' | 'migration'>('register');
   const [kind, setKind] = useState<InventoryKind>(registration?.kind ?? 'pop');
   const [query, setQuery] = useState('');
   const [form, setForm] = useState<{ record?: EditableRecord; geometry?: MapRegistration } | null>(registration ? { geometry: registration, record: registration.record } : null);
@@ -174,7 +178,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
   const currentPage = Math.min(page, total - 1);
   const traceAssets = trace?.steps.filter((step, index) => index === 0 || trace.steps[index - 1].asset_id !== step.asset_id);
 
-  return <aside className={`inventory-panel ${picking ? 'inventory-picking' : ''}`} aria-label="Inventário georreferenciado">
+  return <aside className={`inventory-panel ${picking || mapPreviewOnly ? 'inventory-picking' : ''}`} aria-label="Inventário georreferenciado">
     <div className="inventory-head">
       <div className="inventory-heading-icon"><Layers3 size={20} /></div>
       <div><h2>Inventário FTTH</h2><p>Cadastro georreferenciado</p></div>
@@ -187,6 +191,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
       <button type="button" aria-pressed={tab === 'trace'} onClick={() => setTab('trace')}><MapPinned size={15} /> Caminho óptico</button>
       <button type="button" aria-pressed={tab === 'projects'} onClick={() => setTab('projects')}>Projetos</button>
       <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>Histórico</button>
+      <button type="button" aria-pressed={tab === 'migration'} onClick={() => setTab('migration')}>Migração</button>
     </nav>
     <div className="inventory-body">
       {loading && !data && <p className="inv-muted" role="status">Carregando inventário…</p>}
@@ -247,6 +252,7 @@ export function InventoryPanel({ data, loading, loadError, picking, trace, onClo
       )}
       {data && tab === 'projects' && <ProjectManager data={data} selected={projectId} onSelect={onProject} onSaved={refresh} />}
       {data && tab === 'history' && <InventoryHistory />}
+      {data && tab === 'migration' && <GeogridImport onMap={onGeogridMap} onSaved={refresh} canUndo={canUndoImport} />}
       {data && tab === 'catalog' && <InventoryCatalog data={data} onSaved={onReload} />}
       {data && tab === 'links' && <InventoryConnections data={data} onSaved={refresh} />}
       {data && tab === 'trace' && <div className="inv-stack">

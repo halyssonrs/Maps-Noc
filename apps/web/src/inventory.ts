@@ -148,6 +148,8 @@ export interface CableRecord extends Omit<LocationRecord, 'geometry'> {
   tube_count?: number | null;
   origin_asset_id?: number | null;
   destination_asset_id?: number | null;
+  origin_site_id?: number | null;
+  destination_site_id?: number | null;
 }
 
 export interface CatalogMetadata {
