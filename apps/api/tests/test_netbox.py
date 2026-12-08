@@ -210,7 +210,9 @@ def test_fetcher_read_only_and_paginates(netbox_payloads):
     assert all(headers.get("Authorization") == "Token test-netbox-token" for _, _, headers in fake.calls)
 
 
-def test_fetcher_rejects_write_methods_and_requires_token():
+def test_fetcher_rejects_write_methods_and_requires_token(monkeypatch):
+    monkeypatch.delenv("NETBOX_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("NETBOX_TOKEN", raising=False)
     with pytest.raises(ValueError, match="token"):
         NetBoxClient("http://127.0.0.1:1")
     for name in ("post", "put", "patch", "delete"):
@@ -254,6 +256,15 @@ def test_fetcher_reports_server_errors():
     finally:
         server.shutdown()
         thread.join(timeout=2)
+
+
+def test_client_normalizes_api_suffix():
+    client = NetBoxClient("https://netbox.test/api/", token="test-netbox-token")
+    try:
+        assert client.base_url == "https://netbox.test/api"
+        assert client.host == "https://netbox.test"
+    finally:
+        client.close()
 
 
 def test_tls_enforces_certificate_and_accepts_ca_bundle(tmp_path: Path):

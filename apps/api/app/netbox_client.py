@@ -61,7 +61,10 @@ class NetBoxClient:
         token = token_from_environment() if token is None else token.strip()
         if not token:
             raise ValueError("Informe o token de leitura do NetBox (NETBOX_TOKEN_FILE ou NETBOX_TOKEN).")
-        self.base_url = base_url.strip().rstrip("/") + "/api"
+        base = base_url.strip().rstrip("/")
+        if base.endswith("/api"):
+            base = base[: -len("/api")]
+        self.base_url = base + "/api"
         self.timeout = timeout
         self.verify = verify
         self._client = httpx.Client(

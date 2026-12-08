@@ -178,7 +178,9 @@ O `token` é a confirmação da prévia: ele não autoriza outra aplicação e n
 
 ### Validação e limites
 
-A integração foi validada com um servidor NetBox simulado, sem dados reais: paginação, autenticação, TLS, plano misto, token errado e prévia já aplicada. Passaram o build do frontend, os testes de montagem do app completo e a suíte de API (32 passando; 37 ignorados por dependência de banco). A instalação em `https://10.167.59.30/` ainda precisa de um teste real com CA e token de leitura; o certificado local é autoassinado, por isso a validação foi feita com servidor falso para não desligar a verificação.
+A integração foi validada com um servidor NetBox simulado, sem dados reais: paginação, autenticação, TLS, plano misto, token errado e prévia já aplicada. Passaram o build do frontend, os testes de montagem do app completo e a suíte de API (33 passando; 37 ignorados por dependência de banco).
+
+A validação no servidor real ainda não conclui o handshake TLS. Em 2026-12-08, o certificado de `10.167.59.30` é autoassinado (CN=netbox, sem SAN para o IP) e expirou em 2026-07-19; o backend retorna `reachable: false` com "Certificado HTTPS inválido..." e não consegue ler a versão. O `apps/api/scripts/check_netbox.py` mostra o certificado e falha sem escrever no NetBox. Para concluir, renovar o certificado com SAN para `10.167.59.30` (ou usar o nome `netbox`) e fornecer o token de leitura em `NETBOX_TOKEN_FILE` com permissão 600. A validação com servidor falso foi mantida para não desligar a verificação.
 
 ## RADIUS Accounting
 
