@@ -16,6 +16,7 @@ from .gis import router as gis_router
 from .geogrid_import import router as geogrid_router
 from .splice_editor import router as splice_editor_router
 from .monitoring import router as monitoring_router
+from .netbox_routes import router as netbox_router
 from .noc_dashboard import router as noc_router
 from .operations import observe
 from .operations import router as operations_router
@@ -968,6 +969,7 @@ app.include_router(optical_port_router)
 app.include_router(inventory)
 app.include_router(deletion_router)
 app.include_router(monitoring_router)
+app.include_router(netbox_router)
 app.include_router(radius_router)
 app.include_router(correlation_router)
 app.include_router(operations_router)

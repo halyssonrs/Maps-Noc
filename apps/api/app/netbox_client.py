@@ -1,0 +1,183 @@
+"""Cliente somente leitura para a API REST do NetBox.
+
+O módulo expõe exclusivamente operações GET. Não existem métodos de escrita de
+intenção: a integração nunca altera o NetBox, apenas lê recursos e publica
+prévias no inventário local.
+"""
+
+from __future__ import annotations
+
+import os
+import ssl
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+
+class NetBoxError(RuntimeError):
+    """Falha de comunicação, validação ou resposta inesperada do NetBox."""
+
+
+class NetBoxAuthError(NetBoxError):
+    """O token informado não é aceito ou não tem permissão de leitura."""
+
+
+class NetBoxNotFoundError(NetBoxError):
+    """O recurso ou a instância do NetBox não foi encontrada."""
+
+
+def token_from_environment() -> str:
+    path = os.getenv("NETBOX_TOKEN_FILE", "").strip()
+    if path:
+        try:
+            token = Path(path).read_text(encoding="utf-8-sig").strip()
+        except OSError as error:
+            raise NetBoxError("Não foi possível ler o arquivo de token do NetBox.") from error
+        if token:
+            return token
+    return os.getenv("NETBOX_TOKEN", "").strip()
+
+
+def ca_bundle_from_environment() -> str | bool:
+    """Caminho para uma CA própria, quando o servidor usa certificado corporativo."""
+    bundle = os.getenv("NETBOX_CA_BUNDLE", "").strip()
+    return bundle or True
+
+
+class NetBoxClient:
+    """Cliente mínimo e somente leitura para o NetBox."""
+
+    def __init__(
+        self,
+        base_url: str,
+        token: str | None = None,
+        timeout: float = 20.0,
+        verify: bool | str | ssl.SSLContext = True,
+    ) -> None:
+        if not base_url or not base_url.strip():
+            raise ValueError("Informe a URL do NetBox.")
+        token = token_from_environment() if token is None else token.strip()
+        if not token:
+            raise ValueError("Informe o token de leitura do NetBox (NETBOX_TOKEN_FILE ou NETBOX_TOKEN).")
+        self.base_url = base_url.strip().rstrip("/") + "/api"
+        self.timeout = timeout
+        self.verify = verify
+        self._client = httpx.Client(
+            base_url=self.base_url,
+            headers={"Authorization": f"Token {token}", "Accept": "application/json"},
+            timeout=timeout,
+            verify=verify,
+            follow_redirects=False,
+        )
+
+    @property
+    def host(self) -> str:
+        """Host e porta da base, sem credenciais e sem caminho."""
+        return self.base_url.split("/api", 1)[0]
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> "NetBoxClient":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    @staticmethod
+    def _is_tls_failure(error: BaseException) -> bool:
+        cause: BaseException | None = error
+        for _ in range(6):
+            if isinstance(cause, ssl.SSLCertVerificationError):
+                return True
+            if "CERTIFICATE_VERIFY_FAILED" in str(cause):
+                return True
+            cause = cause.__cause__
+        return False
+
+    def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+        try:
+            response = self._client.get(path, params=params)
+        except httpx.TimeoutException as error:
+            raise NetBoxError("Tempo esgotado ao consultar o NetBox.") from error
+        except httpx.ConnectError as error:
+            if self._is_tls_failure(error):
+                raise NetBoxError(
+                    "Certificado HTTPS inválido ou não confiável. "
+                    "Renove o certificado do NetBox ou informe NETBOX_CA_BUNDLE com a CA corporativa."
+                ) from error
+            raise NetBoxError("Falha de conexão com o NetBox. Verifique URL, porta e rede.") from error
+        except httpx.HTTPError as error:
+            raise NetBoxError("Falha de conexão com o NetBox.") from error
+        if response.status_code in (401, 403):
+            raise NetBoxAuthError("O token do NetBox não é válido ou não tem permissão de leitura.")
+        if response.status_code == 404:
+            raise NetBoxNotFoundError("O recurso ou a instância do NetBox não foi encontrada.")
+        if not response.is_success:
+            raise NetBoxError(f"O NetBox respondeu com o status {response.status_code}.")
+        try:
+            return response.json()
+        except ValueError as error:
+            raise NetBoxError("O NetBox retornou uma resposta não JSON.") from error
+
+    def paginate(self, path: str, params: dict[str, Any] | None = None, max_pages: int = 200) -> list[Any]:
+        """Percorre a paginação do NetBox (cursor em `next`) e devolve a lista plana."""
+        url: str | None = path
+        query = dict(params or {})
+        items: list[Any] = []
+        for _ in range(max_pages):
+            if url is None:
+                break
+            data = self._get(url, query)
+            if isinstance(data, list):
+                items.extend(data)
+                return items
+            if not isinstance(data, dict) or "results" not in data:
+                raise NetBoxError("A resposta do NetBox não tem o formato esperado de lista.")
+            items.extend(data["results"])
+            url = data.get("next")
+            query = None
+            if url is None:
+                return items
+        raise NetBoxError("A paginação do NetBox excedeu o limite de páginas.")
+
+    def status(self) -> dict[str, Any]:
+        data = self._get("status/")
+        if not isinstance(data, dict):
+            raise NetBoxError("A resposta de status do NetBox é inválida.")
+        return data
+
+    def sites(self) -> list[dict[str, Any]]:
+        return self.paginate("sites/sites/")
+
+    def locations(self) -> list[dict[str, Any]]:
+        return self.paginate("sites/locations/")
+
+    def racks(self) -> list[dict[str, Any]]:
+        return self.paginate("dcim/racks/")
+
+    def manufacturers(self) -> list[dict[str, Any]]:
+        return self.paginate("dcim/manufacturers/")
+
+    def device_types(self) -> list[dict[str, Any]]:
+        return self.paginate("dcim/device-types/")
+
+    def devices(self) -> list[dict[str, Any]]:
+        return self.paginate("dcim/devices/")
+
+    def interfaces(self) -> list[dict[str, Any]]:
+        return self.paginate("dcim/interfaces/")
+
+    def ip_addresses(self) -> list[dict[str, Any]]:
+        return self.paginate("ip-addresses/ip-addresses/")
+
+    def prefixes(self) -> list[dict[str, Any]]:
+        return self.paginate("ipam/prefixes/")
+
+    def vlans(self) -> list[dict[str, Any]]:
+        return self.paginate("ipam/vlans/")
+
+    def cables(self) -> list[dict[str, Any]]:
+        return self.paginate("dcim/cables/")

@@ -911,3 +911,61 @@ h3.inv-section-title { justify-content: flex-start; }
   .template-port { grid-template-columns: 1fr 1fr auto; }
   .template-port input { grid-column: 1 / 3; }
 }
+
+/* Integração NetBox */
+.netbox-card { display: grid; gap: 9px; padding: 11px; border: 1px solid #2c4053; border-radius: 8px; background: #131f2c; }
+.netbox-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.netbox-card-head strong { display: block; font-size: 12.5px; color: #e5eef7; }
+.netbox-card-head small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.netbox-count { color: #9fb5c8; font-size: 11px; white-space: nowrap; }
+.netbox-dot { width: 9px; height: 9px; flex: 0 0 auto; margin-top: 4px; border-radius: 50%; background: #68dfb2; box-shadow: 0 0 0 3px #68dfb222; }
+.netbox-dot.is-error { background: #ff8fa3; box-shadow: 0 0 0 3px #ff8fa322; }
+.netbox-status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; color: #b9cbd9; font-size: 11px; }
+.netbox-block { width: 100%; }
+.netbox-toolbar { display: flex; align-items: center; gap: 6px; }
+.netbox-search { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 0 7px; border: 1px solid #3b4d61; border-radius: 5px; background: #101925; color: #8fa7bb; }
+.netbox-search input { width: 100%; min-width: 0; padding: 6px 0; border: 0; outline: 0; color: #e5eef7; background: transparent; font-size: 12px; }
+.netbox-sites { display: grid; gap: 3px; max-height: 210px; overflow-y: auto; padding-right: 2px; }
+.netbox-site-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; align-items: center; padding: 6px 7px; border: 1px solid transparent; border-radius: 5px; cursor: pointer; font-size: 11.5px; }
+.netbox-site-row:hover { background: #182838; }
+.netbox-site-row.is-checked { border-color: #33627a; background: #173042; }
+.netbox-site-row input { accent-color: #65d9ee; }
+.netbox-site-name { overflow: hidden; color: #cfe0ee; text-overflow: ellipsis; white-space: nowrap; }
+.netbox-site-counts { color: #8299ae; font-size: 10px; white-space: nowrap; }
+.netbox-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.netbox-toggle { display: flex; align-items: center; gap: 6px; padding: 6px 7px; border: 1px solid #33465b; border-radius: 5px; color: #c2d2e0; font-size: 11.5px; cursor: pointer; }
+.netbox-toggle:has(input:checked) { border-color: #3f7b91; background: #173042; color: #e5f7fb; }
+.netbox-toggle input { accent-color: #65d9ee; }
+.netbox-actions { display: grid; gap: 7px; }
+.netbox-preview { display: grid; gap: 10px; padding-top: 2px; }
+.netbox-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.netbox-tile { display: grid; gap: 2px; justify-items: center; padding: 7px 4px; border: 1px solid #2c4053; border-radius: 6px; background: #142130; }
+.netbox-tile span { color: #9fb5c8; font-size: 10px; }
+.netbox-tile strong { font-size: 16px; }
+.netbox-tile-create strong { color: #82dac2; }
+.netbox-tile-update strong { color: #8bc6ff; }
+.netbox-tile-skip strong { color: #a9b8c7; }
+.netbox-tile-conflict strong { color: #ff9aa8; }
+.netbox-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.netbox-filters .netbox-search { grid-column: 1 / -1; }
+.netbox-filters select { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid #3b4d61; border-radius: 5px; color: #e5eef7; background: #101925; font-size: 11.5px; }
+.netbox-table-wrap { max-height: 42vh; overflow: auto; border: 1px solid #2c4053; border-radius: 7px; }
+.netbox-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.netbox-table th { position: sticky; top: 0; z-index: 1; padding: 6px 7px; background: #182838; color: #a9bdd0; font-weight: 650; text-align: left; white-space: nowrap; }
+.netbox-table td { padding: 6px 7px; border-top: 1px solid #24384c; color: #c3d3e1; vertical-align: top; }
+.netbox-table tbody tr:hover { background: #152333; }
+.netbox-table .netbox-title { color: #e4eef7; overflow-wrap: anywhere; }
+.netbox-table .netbox-detail { color: #9db0c2; }
+.netbox-empty { padding: 12px; text-align: center; }
+.netbox-action { display: inline-flex; padding: 2px 5px; border-radius: 4px; font-size: 10px; font-weight: 690; white-space: nowrap; }
+.netbox-action-create { color: #a9f0d4; background: #173a32; }
+.netbox-action-update { color: #b8d8ff; background: #1d2f48; }
+.netbox-action-skip { color: #a9b8c7; background: #222e3b; }
+.netbox-action-conflict { color: #ffc0c8; background: #452730; }
+.netbox-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #9fb5c8; font-size: 11px; }
+.netbox-apply { display: grid; gap: 8px; padding-top: 4px; }
+.netbox-confirm { display: flex; align-items: flex-start; gap: 7px; color: #c2d2e0; font-size: 11.5px; line-height: 1.35; }
+.netbox-confirm input { margin-top: 2px; accent-color: #65d9ee; }
+.netbox-applied, .netbox-pending { padding: 3px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.netbox-applied { color: #a9f0d4; background: #173a32; }
+.netbox-pending { color: #ffd08a; background: #3b3120; }

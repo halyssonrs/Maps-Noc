@@ -1,5 +1,5 @@
 import {
-  Activity, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
+  Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
   Minus, MoveRight, Network, Pencil, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
@@ -14,6 +14,7 @@ import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
 import { CorrelationPanel } from './CorrelationPanel';
 import { RadiusPanel } from './RadiusPanel';
+import { NetBoxPanel } from './NetBoxPanel';
 import { NocPanel } from './NocPanel';
 import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
@@ -96,6 +97,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
+  const [netboxOpen, setNetboxOpen] = useState(false);
   const [initialHost, setInitialHost] = useState<string | null>(null);
   const [monitoring, setMonitoring] = useState<Status | null>(null);
   const [monitoringAvailable, setMonitoringAvailable] = useState(true);
@@ -494,6 +496,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             onClick={() => setTrashOpen(true)}><Trash2 size={16} /><span>Lixeira</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
             onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
+          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="NetBox" aria-expanded={netboxOpen}
+            onClick={() => {
+              setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null);
+              setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false);
+              setNetboxOpen(!netboxOpen);
+            }}><Database size={16} /><span>NetBox</span></button>
           <button type="button" className="inventory-toggle zabbix-toggle" aria-label="RADIUS" aria-expanded={radiusOpen} onClick={() => {
             setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setCorrelationOpen(false); setRadiusOpen(!radiusOpen);
           }}><Radio size={16} /><span>RADIUS</span></button>
@@ -756,6 +764,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           canConfigure={role !== 'operator'} onFilters={setNocFilters}
           onOpenSplice={inventory ? setSpliceEditorId : undefined}
           onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
+        {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}

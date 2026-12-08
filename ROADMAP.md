@@ -56,6 +56,12 @@ O painel RADIUS da etapa 3 consulta sessões PPPoE ativas e o histórico por ass
 
 Passaram os 15 testes de backend, incluindo seis casos de Accounting, a regressão SQL e uma consulta pelo driver PostgreSQL a uma radacct sintética em PGlite. O build e a configuração do Compose passaram. O teste do painel no Chromium cobriu sessão ativa, encerramento, busca sem resultado e falha da fonte. MySQL/MariaDB e REST foram exercitados com contratos simulados. A homologação com os servidores e APIs do provedor segue pendente.
 
+## Integração NetBox
+
+A migração 020 e o adaptador NetBox acrescentam leitura de sites, racks, fabricantes, modelos, equipamentos, interfaces, IPs, prefixos, VLANs e conexões, uma tabela de prévia com plano, contadores, escopo e token de confirmação, e aplicação transacional com vínculos locais. O painel permite escolher POPs e conteúdos, analisar, filtrar, paginar, confirmar e aplicar, além de consultar os registros já vinculados.
+
+Passaram o build do frontend, o teste de montagem das rotas no app completo e 32 testes de API (37 ignorados por dependência de banco), incluindo prévia, aplicação com ids locais resolvidos, token errado sem escrita e prévia já aplicada. A validação usou servidor NetBox simulado e conexão simulada. A aplicação em PostgreSQL real e a leitura do NetBox 4.3.4 em `https://10.167.59.30/` seguem pendentes por falta de CA e token de leitura no ambiente.
+
 ## Correlação FTTH, Zabbix e RADIUS
 
 A migração 005 e o painel de correlação vinculam cliente, serviço PPPoE, identificação da ONU, posição PON, CTO, coordenadas e host Zabbix. O operador pode revisar um vínculo por vez ou revisar um lote JSON antes de confirmá-lo. O Accounting é consultado pelo login para conferência.

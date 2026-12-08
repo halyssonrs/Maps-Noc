@@ -122,9 +122,19 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 18) AS geogrid_u
 \endif
 
 SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 19) AS splice_editor_upgraded \gset
+
 \if :splice_editor_upgraded
 \else
     \ir /opt/soul/migrations/019_splice_editor.sql
+\endif
+
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 20) AS netbox_integration_upgraded \gset
+
+\if :netbox_integration_upgraded
+
+\else
+    \ir /opt/soul/migrations/020_netbox_integration.sql
+
 \endif
 
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
@@ -145,6 +155,8 @@ GRANT UPDATE (fiber_colors, tube_colors, color_standard, fiber_marks, tube_marks
     ON noc.cable_template TO soul_api;
 GRANT SELECT, INSERT, DELETE ON noc.cable_pole TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.optical_edge TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.netbox_object, noc.netbox_prefix, noc.netbox_vlan,
+    noc.netbox_ip_address, noc.netbox_connection, noc.netbox_preview TO soul_api;
 GRANT SELECT ON noc.integration_source TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.external_reference, noc.zabbix_mapping,
     noc.zabbix_group, noc.zabbix_host, noc.zabbix_item, noc.zabbix_problem TO soul_api;

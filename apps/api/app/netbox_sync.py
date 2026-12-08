@@ -1,0 +1,407 @@
+"""Persistência do plano NetBox e aplicação controlada.
+
+A integração nunca escreve no NetBox. Aqui apenas lemos o estado local e
+aplicamos o plano aprovado, preservando registros FTTH existentes e usando os
+IDs do NetBox como chave de idempotência.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from psycopg import Connection
+
+from .netbox_plan import LocalState, Plan
+
+SOURCE_CODE = "netbox"
+OBJECT_TYPES = (
+    "site", "location", "rack", "manufacturer", "device_type", "device",
+    "interface", "ip_address", "prefix", "vlan", "connection",
+)
+OBJECT_ACTIONS = ("seen", "created", "updated", "skipped", "conflict")
+
+
+def source_id(db: Connection) -> int:
+    row = db.execute(
+        "SELECT id FROM noc.integration_source WHERE code = %s AND kind = 'netbox'",
+        (SOURCE_CODE,),
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("Fonte de integração netbox não registrada.")
+    return int(row["id"])
+
+
+def fingerprint(payload: dict[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+
+
+def preview_token(parameters: dict[str, Any], plan: Plan) -> str:
+    raw = json.dumps(
+        {"parameters": parameters, "plan": json.loads(plan.canonical())},
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def load_local(db: Connection) -> LocalState:
+    source = source_id(db)
+    sites = db.execute("SELECT id, code, name FROM noc.site WHERE deleted_at IS NULL").fetchall()
+    assets = db.execute(
+        """SELECT id, code, kind, site_id, vendor, model, serial_number, ip_address, template_id
+           FROM noc.asset WHERE deleted_at IS NULL"""
+    ).fetchall()
+    ports = db.execute("SELECT id, asset_id, label FROM noc.port").fetchall()
+    templates = db.execute("SELECT id, kind, vendor, model FROM noc.equipment_template").fetchall()
+    objects = db.execute(
+        """SELECT object_type, object_id, local_kind, local_id
+           FROM noc.netbox_object WHERE source_id = %s""",
+        (source,),
+    ).fetchall()
+    zabbix = db.execute("SELECT id, code, name FROM noc.zabbix_host WHERE monitored").fetchall()
+    return LocalState(
+        sites=[dict(row) for row in sites],
+        assets=[dict(row) for row in assets],
+        ports=[dict(row) for row in ports],
+        templates=[dict(row) for row in templates],
+        objects={(row["object_type"], int(row["object_id"])): (row["local_kind"], row["local_id"]) for row in objects},
+        zabbix_hosts=[dict(row) for row in zabbix],
+    )
+
+
+def save_preview(db: Connection, parameters: dict[str, Any], plan: Plan, token: str) -> int:
+    row = db.execute(
+        """INSERT INTO noc.netbox_preview (source_id, token, parameters, plan, counts)
+           VALUES (%s, %s, %s::jsonb, %s::jsonb, %s::jsonb) RETURNING id""",
+        (source_id(db), token, json.dumps(parameters), plan.to_json(), json.dumps(plan.counts)),
+    ).fetchone()
+    return int(row["id"])
+
+
+def get_preview(db: Connection, preview_id: int) -> dict[str, Any] | None:
+    return db.execute("SELECT * FROM noc.netbox_preview WHERE id = %s", (preview_id,)).fetchone()
+
+
+def list_previews(db: Connection, limit: int = 20) -> list[dict[str, Any]]:
+    rows = db.execute(
+        """SELECT id, parameters, counts, created_at, applied_at
+           FROM noc.netbox_preview ORDER BY id DESC LIMIT %s""",
+        (max(1, min(100, int(limit))),),
+    ).fetchall()
+    return [
+        {
+            "id": int(row["id"]),
+            "parameters": json_value(row["parameters"]) or {},
+            "counts": json_value(row["counts"]) or {},
+            "created_at": row["created_at"],
+            "applied_at": row["applied_at"],
+        }
+        for row in rows
+    ]
+
+
+def json_value(value: Any) -> Any:
+    """Normaliza colunas json/jsonb, que o psycopg 3 devolve já como objetos."""
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def _summary(object_type: str, payload: dict[str, Any]) -> str:
+    """Título curto para o painel, sem expor o payload completo."""
+    if object_type == "site":
+        return _text_or(payload.get("name"), "Site sem nome")
+    if object_type == "location":
+        return _text_or(payload.get("name"), "Local")
+    if object_type == "rack":
+        return _text_or(payload.get("name"), "Rack")
+    if object_type == "manufacturer":
+        return _text_or(payload.get("name"), "Fabricante")
+    if object_type == "device_type":
+        return _text_or(payload.get("model"), "Modelo")
+    if object_type == "device":
+        return _text_or(payload.get("name"), "Equipamento")
+    if object_type == "interface":
+        return _text_or(payload.get("label"), "Interface")
+    if object_type == "ip_address":
+        return _text_or(payload.get("address"), "IP")
+    if object_type == "prefix":
+        return _text_or(payload.get("prefix"), "Prefixo")
+    if object_type == "vlan":
+        return _text_or(payload.get("name"), f"VLAN {payload.get('vid', '')}")
+    if object_type == "connection":
+        return _text_or(payload.get("name"), "Conexão")
+    return object_type
+
+
+def _text_or(value: Any, fallback: str) -> str:
+    return str(value).strip() if value not in (None, "") else fallback
+
+
+def list_objects(
+    db: Connection,
+    object_type: str | None = None,
+    action: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Lista registros já importados ou já vistos, com o vínculo local."""
+    limit = max(1, min(500, int(limit)))
+    offset = max(0, int(offset))
+    where = ["s.code = 'netbox'"]
+    params: list[Any] = []
+    if object_type:
+        where.append("o.object_type = %s")
+        params.append(object_type)
+    if action:
+        where.append("o.last_action = %s")
+        params.append(action)
+    base = "FROM noc.netbox_object o JOIN noc.integration_source s ON s.id = o.source_id WHERE " + " AND ".join(where)
+    total = int(db.execute(f"SELECT count(*) AS total {base}", params).fetchone()["total"])
+    rows = db.execute(
+        f"SELECT o.object_type, o.object_id, o.local_kind, o.local_id, o.last_action, o.last_seen_at, o.payload {base}"
+        " ORDER BY o.object_type, o.object_id LIMIT %s OFFSET %s",
+        (*params, limit, offset),
+    ).fetchall()
+    items = []
+    for row in rows:
+        payload = json_value(row["payload"]) or {}
+        items.append({
+            "object_type": row["object_type"],
+            "object_id": int(row["object_id"]),
+            "local_kind": row["local_kind"],
+            "local_id": int(row["local_id"]) if row["local_id"] is not None else None,
+            "last_action": row["last_action"],
+            "last_seen_at": row["last_seen_at"],
+            "summary": _summary(row["object_type"], payload if isinstance(payload, dict) else {}),
+        })
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+def _record(
+    db: Connection,
+    source: int,
+    item: dict[str, Any],
+    action: str,
+    local_kind: str | None = None,
+    local_id: int | None = None,
+) -> None:
+    payload = item.get("payload") or {}
+    db.execute(
+        """INSERT INTO noc.netbox_object
+               (source_id, object_type, object_id, payload, fingerprint, local_kind, local_id, last_action)
+           VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s, %s)
+           ON CONFLICT (source_id, object_type, object_id) DO UPDATE
+           SET payload = EXCLUDED.payload,
+               fingerprint = EXCLUDED.fingerprint,
+               local_kind = COALESCE(EXCLUDED.local_kind, noc.netbox_object.local_kind),
+               local_id = COALESCE(EXCLUDED.local_id, noc.netbox_object.local_id),
+               last_seen_at = now(),
+               last_action = EXCLUDED.last_action""",
+        (source, item["object_type"], int(item["netbox_id"]), json.dumps(payload, default=str),
+         fingerprint(payload), local_kind, local_id, action),
+    )
+
+
+def _local_id(db: Connection, source: int, object_type: str, netbox_id: int | None) -> int | None:
+    if netbox_id is None:
+        return None
+    row = db.execute(
+        """SELECT local_id FROM noc.netbox_object
+           WHERE source_id = %s AND object_type = %s AND object_id = %s""",
+        (source, object_type, int(netbox_id)),
+    ).fetchone()
+    return int(row["local_id"]) if row and row["local_id"] is not None else None
+
+
+def _asset_id_for_device(db: Connection, source: int, device_netbox_id: int) -> int | None:
+    return _local_id(db, source, "device", device_netbox_id)
+
+
+def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
+    object_type = item["object_type"]
+    payload = item.get("payload") or {}
+    local_kind: str | None
+    local_id: int | None
+
+    if object_type == "site":
+        row = db.execute(
+            """INSERT INTO noc.site (code, name, geom)
+               VALUES (%s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326)) RETURNING id""",
+            (payload["code"], payload["name"], float(payload["longitude"]), float(payload["latitude"])),
+        ).fetchone()
+        local_kind, local_id = "site", int(row["id"])
+    elif object_type == "device":
+        site_netbox_id = payload.get("site_netbox_id")
+        site_netbox_id = int(site_netbox_id) if site_netbox_id is not None else None
+        site_id = _local_id(db, source, "site", site_netbox_id) if site_netbox_id is not None else None
+        if site_id is None:
+            raise RuntimeError("POP do equipamento ainda não foi importado.")
+        row = db.execute(
+            """INSERT INTO noc.asset
+                   (code, name, kind, site_id, vendor, model, serial_number, ip_address,
+                    template_id, capacity, slot_count, geom)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                       ST_SetSRID(ST_MakePoint(%s, %s), 4326))
+               RETURNING id""",
+            (
+                payload["code"], payload.get("name") or payload["code"], payload["kind"], site_id,
+                payload.get("vendor"), payload.get("model"), payload.get("serial_number"),
+                payload.get("ip_address"), payload.get("template_id"),
+                payload.get("capacity"), payload.get("slot_count"),
+                float(payload["longitude"]), float(payload["latitude"]),
+            ),
+        ).fetchone()
+        local_kind, local_id = "asset", int(row["id"])
+        if payload.get("serial_number"):
+            _associate_zabbix(db, source, local_id, payload.get("serial_number"), payload.get("name"))
+    elif object_type == "interface":
+        asset_id = _asset_id_for_device(db, source, int(payload["device_netbox_id"]))
+        if asset_id is None:
+            raise RuntimeError("Equipamento do dispositivo ainda não foi importado.")
+        row = db.execute(
+            "INSERT INTO noc.port (asset_id, label, kind) VALUES (%s, %s, %s) RETURNING id",
+            (asset_id, payload["label"], payload["kind"]),
+        ).fetchone()
+        local_kind, local_id = "port", int(row["id"])
+    elif object_type == "ip_address":
+        asset_id = _asset_id_for_device(db, source, int(payload["device_netbox_id"]))
+        if asset_id is None:
+            raise RuntimeError("Equipamento do endereço IP ainda não foi importado.")
+        interface_netbox_id = payload.get("interface_netbox_id")
+        port_id = (_local_id(db, source, "interface", int(interface_netbox_id))
+                   if interface_netbox_id is not None else None)
+        row = db.execute(
+            """INSERT INTO noc.netbox_ip_address
+                   (source_id, object_id, address, asset_id, port_id, payload)
+               VALUES (%s, %s, %s::cidr, %s, %s, %s::jsonb) RETURNING id""",
+            (source, int(item["netbox_id"]), payload["address"], asset_id, port_id,
+             json.dumps(payload, default=str)),
+        ).fetchone()
+        local_kind, local_id = "netbox_ip_address", int(row["id"])
+        if asset_id is not None and payload.get("address"):
+            db.execute("UPDATE noc.asset SET ip_address = %s WHERE id = %s AND ip_address IS NULL",
+                       (payload["address"], asset_id))
+    elif object_type == "prefix":
+        row = db.execute(
+            """INSERT INTO noc.netbox_prefix
+                   (source_id, object_id, prefix, version, scope, vlan_id, payload)
+               VALUES (%s, %s, %s::cidr, %s, %s, %s, %s::jsonb) RETURNING id""",
+            (source, int(item["netbox_id"]), payload["prefix"], int(payload.get("version") or 4),
+             payload.get("scope") or None, payload.get("vlan_id"), json.dumps(payload, default=str)),
+        ).fetchone()
+        local_kind, local_id = "netbox_prefix", int(row["id"])
+    elif object_type == "vlan":
+        row = db.execute(
+            """INSERT INTO noc.netbox_vlan (source_id, object_id, vid, name, scope, payload)
+               VALUES (%s, %s, %s, %s, %s, %s::jsonb) RETURNING id""",
+            (source, int(item["netbox_id"]), int(payload["vid"]), payload.get("name") or "",
+             payload.get("scope") or None, json.dumps(payload, default=str)),
+        ).fetchone()
+        local_kind, local_id = "netbox_vlan", int(row["id"])
+    elif object_type == "connection":
+        a = _local_id(db, source, "interface", int(payload["a_interface_netbox_id"]))
+        b = _local_id(db, source, "interface", int(payload["b_interface_netbox_id"]))
+        if a is None or b is None:
+            raise RuntimeError("Interfaces da conexão ainda não estão locais.")
+        row = db.execute(
+            """INSERT INTO noc.netbox_connection
+                   (source_id, object_id, local_a_port_id, local_b_port_id, kind, payload)
+               VALUES (%s, %s, %s, %s, %s, %s::jsonb) RETURNING id""",
+            (source, int(item["netbox_id"]), a, b, payload.get("kind"), json.dumps(payload, default=str)),
+        ).fetchone()
+        local_kind, local_id = "netbox_connection", int(row["id"])
+    else:
+        # Fabricantes, tipos de equipamento, locais e outros registros de integração.
+        row = db.execute(
+            "INSERT INTO noc.netbox_object (source_id, object_type, object_id, payload, fingerprint) "
+            "VALUES (%s, %s, %s, %s::jsonb, %s) RETURNING id",
+            (source, object_type, int(item["netbox_id"]), json.dumps(payload, default=str), fingerprint(payload)),
+        ).fetchone()
+        local_kind, local_id = None, int(row["id"])
+
+    _record(db, source, item, "created", local_kind, local_id)
+    return local_id
+
+
+def _apply_update(db: Connection, source: int, item: dict[str, Any]) -> int | None:
+    fields = item.get("fields") or {}
+    if not fields:
+        _record(db, source, item, "skipped", None, item.get("local_id"))
+        return item.get("local_id")
+    local_id = item.get("local_id")
+    if local_id is None:
+        raise RuntimeError("Registro de atualização sem id local.")
+    assignments = []
+    params: list[Any] = []
+    for column in ("serial_number", "ip_address", "template_id"):
+        if column in fields:
+            assignments.append(f"{column} = COALESCE({column}, %s)")
+            params.append(fields[column])
+    if not assignments:
+        return int(local_id)
+    params.append(int(local_id))
+    db.execute(f"UPDATE noc.asset SET {', '.join(assignments)} WHERE id = %s", params)
+    _record(db, source, item, "updated", "asset", int(local_id))
+    return int(local_id)
+
+
+def _associate_zabbix(db: Connection, source: int, asset_id: int, serial: str | None, name: str | None) -> None:
+    """Vincula, quando existir, o host do Zabbix por serial ou nome."""
+    zabbix_source = db.execute("SELECT id FROM noc.integration_source WHERE code = 'zabbix'").fetchone()
+    if zabbix_source is None:
+        return
+    host = None
+    for value in dict.fromkeys(value for value in (serial, name) if value):
+        host = db.execute(
+            "SELECT id FROM noc.zabbix_host WHERE code = %s OR name = %s LIMIT 1", (value, value)
+        ).fetchone()
+        if host is not None:
+            break
+    if host is None:
+        return
+    db.execute(
+        """INSERT INTO noc.external_reference (source_id, object_kind, external_key, asset_id)
+           VALUES (%s, 'host', %s, %s)
+           ON CONFLICT (source_id, object_kind, external_key) DO NOTHING""",
+        (int(zabbix_source["id"]), str(host["id"]), asset_id),
+    )
+
+
+def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]:
+    preview = db.execute("SELECT * FROM noc.netbox_preview WHERE id = %s FOR UPDATE", (preview_id,)).fetchone()
+    if preview is None:
+        raise LookupError("Prévia não encontrada.")
+    if preview["applied_at"] is not None:
+        raise RuntimeError("Esta prévia já foi aplicada.")
+    if token != preview["token"]:
+        raise PermissionError("Token de confirmação diferente da prévia.")
+    if preview["created_at"] is None or preview["created_at"] < datetime.now(timezone.utc) - timedelta(hours=24):
+        raise RuntimeError("Esta prévia expirou. Gere uma nova análise.")
+    source = source_id(db)
+    items = json_value(preview["plan"])
+    if not isinstance(items, list):
+        raise RuntimeError("A prévia armazenada tem conteúdo inválido.")
+    counts = {"create": 0, "update": 0, "skip": 0, "conflict": 0}
+    for item in items:
+        action = item["action"]
+        if action == "create":
+            _apply_create(db, source, item)
+            counts["create"] += 1
+        elif action == "update":
+            _apply_update(db, source, item)
+            counts["update"] += 1
+        elif action == "skip":
+            _record(db, source, item, "skipped", None, item.get("local_id"))
+            counts["skip"] += 1
+        else:
+            _record(db, source, item, "conflict", None, None)
+            counts["conflict"] += 1
+    db.execute(
+        "UPDATE noc.netbox_preview SET applied_at = now() WHERE id = %s",
+        (preview_id,),
+    )
+    return {"preview_id": int(preview["id"]), "counts": counts}

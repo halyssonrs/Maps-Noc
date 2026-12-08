@@ -143,6 +143,43 @@ O mapa consulta a API local a cada 15 s. O estado **Offline** indica que a últi
 
 O coletor guarda dados numéricos de itens e seus horários de coleta. Itens textuais continuam listados por nome e chave. Problemas de trigger vêm de `problem.get` e são associados aos hosts pelo trigger. [API de itens](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/item/get) · [API de problemas](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/problem/get)
 
+## Integração NetBox (somente leitura)
+
+O painel **NetBox** lê POPs (sites), racks, fabricantes, modelos, equipamentos, interfaces, endereços IP, prefixos, VLANs e conexões do NetBox e propõe uma atualização do inventário local. A integração é somente leitura no NetBox: todas as chamadas são GET. Nada é criado ou alterado no NetBox. A escrita ocorre apenas no inventário local e apenas depois de uma prévia persistida, com contadores visíveis e confirmação explícita do operador.
+
+No painel, a aba **Importar** verifica a fonte, lista os POPs e permite escolher o escopo (todos ou POPs específicos) e os conteúdos. **Analisar e criar prévia** consulta o NetBox e monta o plano com as ações Criar, Atualizar, Ignorar e Conflito. A prévia mostra contadores, filtros e paginação; itens em conflito não são aplicados. A aplicação exige a caixa de confirmação e o token gerado para aquela prévia; uma segunda aplicação é rejeitada. A aba **Importados** mostra os registros locais vinculados ao NetBox, com o último ação e o último vínculo.
+
+### Configuração
+
+1. Aplique a migração 020 (`infra/db/migrations/020_netbox_integration.sql`) e garanta as permissões da API nas tabelas `noc.netbox_*` (o `infra/db/inventory-upgrade.sql` aplica a migração e as permissões).
+2. Configure a URL da API (incluindo `/api`), um token de leitura e, em uma CA interna, o caminho do PEM:
+
+| Variável | Uso |
+| --- | --- |
+| `NETBOX_URL` | Base da API, por exemplo `https://10.167.59.30/api`. Fora de localhost, exige HTTPS. |
+| `NETBOX_TOKEN` | Token de leitura. Evite variável de ambiente compartilhada; prefira `NETBOX_TOKEN_FILE`. |
+| `NETBOX_TOKEN_FILE` | Caminho do arquivo com o token, lido a cada cliente criado. |
+| `NETBOX_CA_BUNDLE` | Caminho do PEM da CA corporativa. A verificação TLS é obrigatória; não há opção para desligá-la. |
+| `NETBOX_TIMEOUT` | Timeout em segundos (1–120; padrão 20). |
+
+O token nunca é gravado no banco, em respostas ou em logs. O serviço aceita apenas URLs HTTPS fora de localhost.
+
+### Endpoints
+
+- `GET /api/v1/netbox/status` — configuração, versão, host e último erro.
+- `GET /api/v1/netbox/sites` — POPs com contagens de equipamentos, racks, prefixos e VLANs.
+- `GET /api/v1/netbox/objects?object_type=&action=&limit=&offset=` — registros locais vinculados.
+- `POST /api/v1/netbox/preview` — gera a prévia (201) com `preview_id`, `token`, `counts` e `total`.
+- `GET /api/v1/netbox/previews/{id}?object_type=&action=&q=&limit=&offset=` — itens da prévia com filtros e paginação.
+- `GET /api/v1/netbox/previews?limit=` — histórico de prévias.
+- `POST /api/v1/netbox/previews/{id}/apply` — aplica com `{"token": "..."}`.
+
+O `token` é a confirmação da prévia: ele não autoriza outra aplicação e não expõe acesso de escrita ao NetBox.
+
+### Validação e limites
+
+A integração foi validada com um servidor NetBox simulado, sem dados reais: paginação, autenticação, TLS, plano misto, token errado e prévia já aplicada. Passaram o build do frontend, os testes de montagem do app completo e a suíte de API (32 passando; 37 ignorados por dependência de banco). A instalação em `https://10.167.59.30/` ainda precisa de um teste real com CA e token de leitura; o certificado local é autoassinado, por isso a validação foi feita com servidor falso para não desligar a verificação.
+
 ## RADIUS Accounting
 
 No mapa, abra **RADIUS**. A aba **Sessões ativas** mostra sessões abertas com registro recente. **Histórico de disponibilidade** lista os intervalos de conexão, o último registro, a duração observada e o NAS. Use o username completo para consultar um assinante. No cenário fictício, `demo01@example.test` tem uma sessão ativa e uma encerrada, e `demo02@example.test` tem uma sessão com atualização atrasada.
