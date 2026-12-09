@@ -250,7 +250,7 @@ Use o perfil de produção com Caddy, autenticação, perfis de acesso, auditori
 
 ### Usuários e permissões
 
-Com autenticação habilitada, **Usuários** aparece na barra superior apenas para administradores. A tela cadastra **Administrador** ou **Somente leitura** e lista as contas existentes. Somente leitura mostra o resumo agregado, sem edição ou dados de assinantes. A migração 021 é necessária. A primeira conta administrativa e a manutenção das contas existentes continuam disponíveis pelo [CLI do manual](docs/implantacao-linux.md#4-contas-perfis-e-dados-dos-assinantes).
+Com autenticação habilitada, **Usuários** aparece na barra superior apenas para administradores. A tela cadastra **Administrador** ou **Somente leitura** e lista as contas existentes. Somente leitura mostra o resumo agregado, sem edição ou dados de assinantes. A migração 022 impõe o limite de **três administradores**, incluindo contas desativadas que conservam o perfil. A aba mostra as vagas e as contas de leitura não contam. A primeira conta administrativa e a manutenção das contas existentes continuam disponíveis pelo [CLI do manual](docs/implantacao-linux.md#4-contas-perfis-e-dados-dos-assinantes).
 
 ## Painel NOC em tempo real
 

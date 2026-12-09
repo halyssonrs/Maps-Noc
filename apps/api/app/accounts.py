@@ -3,10 +3,21 @@ import argparse
 from getpass import getpass
 from uuid import uuid4
 
+import psycopg
 from pydantic import TypeAdapter, ValidationError
 
 from .db import connect_database
 from .security import Username, audit, hasher
+
+
+ADMIN_ACCOUNT_LIMIT = 3
+ADMIN_CAPACITY_CONSTRAINTS = {"operator_account_admin_capacity", "operator_account_admin_slot_key"}
+
+
+def admin_capacity_error(error):
+    return isinstance(error, (psycopg.errors.CheckViolation, psycopg.errors.UniqueViolation)) and (
+        error.diag.constraint_name in ADMIN_CAPACITY_CONSTRAINTS
+    )
 
 
 def manage(db, username, action, role=None, password_hash=None):
@@ -64,6 +75,10 @@ def main():
             manage(db, username, args.action, getattr(args, "role", None), password_hash)
     except ValueError as error:
         parser.error(str(error))
+    except psycopg.Error as error:
+        if admin_capacity_error(error):
+            parser.error("Limite de três contas de administrador atingido.")
+        raise
     print("Conta atualizada.")
 
 

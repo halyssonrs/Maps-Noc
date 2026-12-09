@@ -143,6 +143,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 21) AS user_admi
     \ir /opt/soul/migrations/021_web_user_admin.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 22) AS admin_limit_upgraded \gset
+\if :admin_limit_upgraded
+\else
+    \ir /opt/soul/migrations/022_admin_account_limit.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

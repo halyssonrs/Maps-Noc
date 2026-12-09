@@ -31,10 +31,11 @@ test('protege a área da aplicação e exibe apenas resumo para consulta', async
 
 test('administrador cadastra uma conta somente leitura no menu Usuários', async ({ page }) => {
   test.skip(process.env.SOUL_TEST_AUTH !== 'true', 'Requer frontend com autenticação habilitada.');
+  let adminCount = 2;
   const users: { id: number; username: string; role: string; active: boolean }[] = [];
   await page.route('**/api/v1/auth/session', route => route.fulfill({ json: { username: 'admin-teste', role: 'admin' } }));
   await page.route('**/api/v1/auth/users*', route => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { users, next: null } });
+    if (route.request().method() === 'GET') return route.fulfill({ json: { users, next: null, admin_count: adminCount, admin_limit: 3 } });
     const fields = route.request().postDataJSON();
     expect(fields).toEqual({ username: 'leitor-teste', role: 'viewer', password: 'senha-ficticia-longa' });
     const user = { id: 1, username: fields.username, role: fields.role, active: true };
@@ -43,7 +44,8 @@ test('administrador cadastra uma conta somente leitura no menu Usuários', async
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Usuários' }).click();
-  await page.getByLabel('Usuário', { exact: true }).fill('leitor-teste');
+  await expect(page.getByText('Administradores: 2/3')).toBeVisible();
+  await page.getByLabel('Login', { exact: true }).fill('leitor-teste');
   await expect(page.getByLabel('Perfil')).toHaveValue('viewer');
   await page.getByLabel('Senha', { exact: true }).fill('senha-ficticia-longa');
   await page.getByLabel('Confirme a senha').fill('senha-incorreta-longa');
@@ -54,4 +56,9 @@ test('administrador cadastra uma conta somente leitura no menu Usuários', async
   await page.getByRole('button', { name: 'Cadastrar usuário' }).click();
   await expect(page.getByText('Usuário leitor-teste cadastrado.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Contas cadastradas' }).getByText('Somente leitura · Ativo')).toBeVisible();
+  adminCount = 3;
+  await page.getByRole('button', { name: 'Atualizar lista' }).click();
+  await expect(page.getByText('Administradores: 3/3')).toBeVisible();
+  await expect(page.getByLabel('Perfil').locator('option[value="admin"]')).toBeDisabled();
+  await expect(page.getByLabel('Perfil').locator('option[value="viewer"]')).toBeEnabled();
 });

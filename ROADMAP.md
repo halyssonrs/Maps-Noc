@@ -184,3 +184,5 @@ O setup de produção inicializa a configuração local sem substituir valores e
 ### Cadastro de usuários no painel
 
 A migração 021 habilita cadastro e listagem web para administradores. A criação aceita os perfis administrador e somente leitura, valida a sessão administrativa também no banco e registra auditoria sem credenciais. O CLI é mantido para a primeira conta administrativa e manutenção das contas existentes.
+
+A migração 022 limita a três as contas com perfil administrador. O painel mostra vagas ocupadas, reserva o perfil para vagas livres e mantém o cadastro de leitores disponível. A regra também vale no CLI e no PostgreSQL.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 type User = { id: number; username: string; role: 'admin' | 'viewer' | 'operator'; active: boolean };
-type UsersPage = { users: User[]; next: number | null };
+type UsersPage = { users: User[]; next: number | null; admin_count: number; admin_limit: number };
 const endpoint = '/api/v1/auth/users';
 const roleNames = { admin: 'Administrador', viewer: 'Somente leitura', operator: 'Operador' };
 
@@ -13,6 +13,8 @@ export function UsersPanel() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const [role, setRole] = useState<'admin' | 'viewer'>('viewer');
+  const adminFull = page !== null && page.admin_count >= page.admin_limit;
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoadError('');
@@ -53,7 +55,15 @@ export function UsersPanel() {
         body: JSON.stringify({ username, password, role: values.get('role') }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (response.status === 409) setActionError('Esse nome de usuário já está em uso.');
+      if (response.status === 409) {
+        const data = await response.json();
+        if (data.detail?.code === 'admin_limit') {
+          setActionError('Limite de três administradores atingido. Cadastre como leitura ou libere uma vaga.');
+          setReload(value => value + 1);
+        } else {
+          setActionError('Esse nome de usuário já está em uso.');
+        }
+      }
       else if (response.status === 401 || response.status === 403) setActionError('Sua sessão não permite cadastrar usuários. Entre novamente.');
       else if (response.status === 422) setActionError('Confira o nome, o perfil e o tamanho da senha.');
       else if (!response.ok) setActionError('Cadastro indisponível. Confira se a instalação está atualizada.');
@@ -66,6 +76,7 @@ export function UsersPanel() {
       setActionError('Não foi possível confirmar o cadastro. Atualize a lista antes de tentar de novo.');
     } finally {
       form.reset();
+      setRole('viewer');
       setBusy(false);
     }
   }
@@ -73,12 +84,15 @@ export function UsersPanel() {
   return <main className="ops-card inv-stack">
     <h1>Usuários</h1>
     <p>Cadastre contas individuais para o Maps NOC.</p>
+    {page && <p aria-live="polite"><strong>Administradores: {page.admin_count}/{page.admin_limit}</strong>
+      {adminFull && ' · Limite atingido. Cadastro de leitura disponível.'}</p>}
     <form className="inv-form" onSubmit={event => void create(event)}>
-      <label>Usuário<input name="username" autoComplete="off" required minLength={3} maxLength={64}
+      <label>Login<input name="username" autoComplete="off" required minLength={3} maxLength={64}
         pattern={'[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,63}'} /></label>
-      <label>Perfil<select name="role" defaultValue="viewer">
+      <label>Perfil<select name="role" value={adminFull ? 'viewer' : role}
+        onChange={event => setRole(event.currentTarget.value === 'admin' ? 'admin' : 'viewer')}>
         <option value="viewer">Somente leitura</option>
-        <option value="admin">Administrador</option>
+        <option value="admin" disabled={adminFull}>Administrador</option>
       </select></label>
       <p><strong>Somente leitura:</strong> resumo do monitoramento, sem edição ou dados de assinantes.
         {' '}<strong>Administrador:</strong> gestão do sistema e das contas.</p>
