@@ -118,6 +118,8 @@ npm test -- inventory.spec.ts
 
 ## Integração Zabbix
 
+Para habilitar **Zabbix e NetBox em uma VM Linux nova**, siga o [guia integrado de preparação e testes](docs/piloto-zabbix-netbox.md).
+
 O perfil `inventory` inicia o coletor em **modo simulado** e aplica a migração 004. Na interface, abra **Zabbix** para consultar grupos, hosts, itens, problemas ativos e telemetria. Vincule um host a um equipamento do inventário para exibir a disponibilidade no mapa. **Sincronizar** solicita uma nova coleta ao processo em segundo plano.
 
 No simulador, Huawei aparece online, Parks offline, ZTE com amostras desatualizadas e Intelbras com informação indisponível. Os templates `SOUL Demo <fabricante>` são exemplos sintéticos.
@@ -144,6 +146,8 @@ O mapa consulta a API local a cada 15 s. O estado **Offline** indica que a últi
 O coletor guarda dados numéricos de itens e seus horários de coleta. Itens textuais continuam listados por nome e chave. Problemas de trigger vêm de `problem.get` e são associados aos hosts pelo trigger. [API de itens](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/item/get) · [API de problemas](https://www.zabbix.com/documentation/7.4/en/manual/api/reference/problem/get)
 
 ## Integração NetBox (somente leitura)
+
+Em Docker, guarde o token em `.secrets/netbox/token` e defina `NETBOX_URL` na configuração local. A API monta somente essa pasta em modo leitura. Veja o [guia do piloto em VM](docs/piloto-zabbix-netbox.md).
 
 O painel **NetBox** lê POPs (sites), racks, fabricantes, modelos, equipamentos, interfaces, endereços IP, prefixos, VLANs e conexões do NetBox e propõe uma atualização do inventário local. A integração é somente leitura no NetBox: todas as chamadas são GET. Nada é criado ou alterado no NetBox. A escrita ocorre apenas no inventário local e apenas depois de uma prévia persistida, com contadores visíveis e confirmação explícita do operador.
 

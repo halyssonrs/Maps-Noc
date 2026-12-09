@@ -55,6 +55,7 @@ services:
     environment:
       PGDATABASE: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
       SOUL_ZABBIX_MODE: "${SOUL_ZABBIX_MODE:-live}"
+      SOUL_ZABBIX_REQUIRE_GROUPS: "true"
     logging: *logs
 
   web:

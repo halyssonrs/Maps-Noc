@@ -17,6 +17,15 @@ class ZabbixError(Exception):
     pass
 
 
+def group_ids_from_env(*, required=False):
+    groups = [value.strip() for value in os.getenv("ZABBIX_GROUP_IDS", "").split(",") if value.strip()]
+    if any(not value.isascii() or not value.isdigit() or not value.strip("0") for value in groups):
+        raise ZabbixError("ZABBIX_GROUP_IDS aceita IDs numéricos positivos separados por vírgula.")
+    if required and not groups:
+        raise ZabbixError("Defina ZABBIX_GROUP_IDS com o grupo piloto antes de ativar o Zabbix.")
+    return list(dict.fromkeys(value.lstrip("0") for value in groups))
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -82,7 +91,11 @@ class ZabbixClient:
             if len(raw) > MAX_RESPONSE:
                 raise ZabbixError("Resposta do Zabbix excedeu o limite de coleta.")
             data = json.loads(raw)
-        except (OSError, URLError, ValueError) as error:
+        except URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise ZabbixError("Certificado HTTPS do Zabbix inválido. Confira o nome e a CA.") from error
+            raise ZabbixError("Falha de conexão com o Zabbix. Confira URL, porta e rede.") from error
+        except (OSError, ValueError) as error:
             raise ZabbixError("Falha de conexão ou de resposta do Zabbix.") from error
         if not isinstance(data, dict) or data.get("id") != request_id or "result" not in data or data.get("error"):
             raise ZabbixError(f"Zabbix recusou {method}. Confira a versão, o token e as permissões de leitura.")

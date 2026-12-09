@@ -16,6 +16,21 @@ from typing import Any
 import httpx
 
 
+INVENTORY_ENDPOINTS = {
+    "sites": "dcim/sites/",
+    "locations": "dcim/locations/",
+    "racks": "dcim/racks/",
+    "manufacturers": "dcim/manufacturers/",
+    "device_types": "dcim/device-types/",
+    "devices": "dcim/devices/",
+    "interfaces": "dcim/interfaces/",
+    "ip_addresses": "ipam/ip-addresses/",
+    "prefixes": "ipam/prefixes/",
+    "vlans": "ipam/vlans/",
+    "cables": "dcim/cables/",
+}
+
+
 class NetBoxError(RuntimeError):
     """Falha de comunicação, validação ou resposta inesperada do NetBox."""
 
@@ -67,9 +82,10 @@ class NetBoxClient:
         self.base_url = base + "/api"
         self.timeout = timeout
         self.verify = verify
+        auth_scheme = "Bearer" if token.startswith("nbt_") else "Token"
         self._client = httpx.Client(
             base_url=self.base_url,
-            headers={"Authorization": f"Token {token}", "Accept": "application/json"},
+            headers={"Authorization": f"{auth_scheme} {token}", "Accept": "application/json"},
             timeout=timeout,
             verify=verify,
             follow_redirects=False,
@@ -152,35 +168,48 @@ class NetBoxClient:
             raise NetBoxError("A resposta de status do NetBox é inválida.")
         return data
 
+    def check_inventory_access(self) -> None:
+        """Valida as permissões de leitura sem baixar o inventário."""
+        for resource, path in INVENTORY_ENDPOINTS.items():
+            try:
+                data = self._get(path, {"limit": 1})
+                rows = data.get("results") if isinstance(data, dict) else data
+                if not isinstance(rows, list):
+                    raise NetBoxError("A resposta não é uma lista de inventário.")
+                if resource == "sites" and not rows:
+                    raise NetBoxError("Nenhum POP visível para este token.")
+            except NetBoxError as error:
+                raise NetBoxError(f"/api/{path}: {error}") from None
+
     def sites(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/sites/")
+        return self.paginate(INVENTORY_ENDPOINTS["sites"])
 
     def locations(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/locations/")
+        return self.paginate(INVENTORY_ENDPOINTS["locations"])
 
     def racks(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/racks/")
+        return self.paginate(INVENTORY_ENDPOINTS["racks"])
 
     def manufacturers(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/manufacturers/")
+        return self.paginate(INVENTORY_ENDPOINTS["manufacturers"])
 
     def device_types(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/device-types/")
+        return self.paginate(INVENTORY_ENDPOINTS["device_types"])
 
     def devices(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/devices/")
+        return self.paginate(INVENTORY_ENDPOINTS["devices"])
 
     def interfaces(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/interfaces/")
+        return self.paginate(INVENTORY_ENDPOINTS["interfaces"])
 
     def ip_addresses(self) -> list[dict[str, Any]]:
-        return self.paginate("ipam/ip-addresses/")
+        return self.paginate(INVENTORY_ENDPOINTS["ip_addresses"])
 
     def prefixes(self) -> list[dict[str, Any]]:
-        return self.paginate("ipam/prefixes/")
+        return self.paginate(INVENTORY_ENDPOINTS["prefixes"])
 
     def vlans(self) -> list[dict[str, Any]]:
-        return self.paginate("ipam/vlans/")
+        return self.paginate(INVENTORY_ENDPOINTS["vlans"])
 
     def cables(self) -> list[dict[str, Any]]:
-        return self.paginate("dcim/cables/")
+        return self.paginate(INVENTORY_ENDPOINTS["cables"])

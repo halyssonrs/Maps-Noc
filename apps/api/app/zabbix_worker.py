@@ -8,7 +8,7 @@ import time
 import psycopg
 
 from .db import connect_database
-from .zabbix_client import ZabbixClient, ZabbixError
+from .zabbix_client import ZabbixClient, ZabbixError, group_ids_from_env
 from .zabbix_demo import demo_snapshot, initialize_demo
 from .zabbix_sync import collect, save_snapshot
 
@@ -35,9 +35,7 @@ def sync_once(mode, connection=connect_database, clock=time.time):
         if mode == "demo":
             snapshot = demo_snapshot(started)
         else:
-            groups = [value.strip() for value in os.getenv("ZABBIX_GROUP_IDS", "").split(",") if value.strip()]
-            if any(not value.isascii() or not value.isdigit() for value in groups):
-                raise ZabbixError("ZABBIX_GROUP_IDS aceita IDs numéricos separados por vírgula.")
+            groups = group_ids_from_env(required=os.getenv("SOUL_ZABBIX_REQUIRE_GROUPS") == "true")
             client = ZabbixClient.from_env()
             snapshot = namespace(collect(client, started, groups), client.endpoint)
         with connection() as db:

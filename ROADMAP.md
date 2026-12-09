@@ -176,3 +176,7 @@ Passaram 52 testes de API, o cenário de migração no navegador, três cenário
 A migração 019 acrescenta perfis de splitter e posições de diagrama. O editor de tela cheia trabalha com fibras, portas e conexões existentes e dá acesso ao rastreamento e ao orçamento óptico por saída. [Guia do editor](README.md#editor-visual-de-fusões-ópticas)
 
 Passaram 54 testes de API, sete testes de navegador, o build e a validação do Compose. O `psql` 17 validou a atualização 018 → 019 e sua reexecução com PostgreSQL/PostGIS via PGlite e dados fictícios. A aplicação na VM permanece pendente.
+
+### Preparação conjunta em VM Linux
+
+O setup de produção inicializa a configuração local sem substituir valores existentes, monta os segredos de cada integração separadamente e permite verificar Zabbix e NetBox nos contêineres antes de subir a pilha. O checklist do primeiro POP e do grupo piloto está no [guia da VM](docs/piloto-zabbix-netbox.md). A validação contra as fontes reais exige conectividade HTTPS e credenciais de leitura na VM de destino.

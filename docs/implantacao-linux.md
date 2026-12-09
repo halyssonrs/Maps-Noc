@@ -15,7 +15,7 @@ git clone https://github.com/halyssonrs/Maps-Noc.git /opt/soul-maps-noc
 cd /opt/soul-maps-noc
 git rev-parse HEAD
 apt-get install -y age curl openssl util-linux
-install -m 0600 infra/production/production.env.example .env.production
+bash scripts/init-production.sh
 ```
 
 ## 2. Definir domínio, TLS e segredos
@@ -33,19 +33,7 @@ Edite `.env.production`. Use somente o hostname em `SOUL_DOMAIN`, sem esquema, c
 
 Para ACME, aponte DNS para a VM e permita a validação externa nas portas 80/443. Persista os volumes `caddy_data` e `caddy_config`. Com emissão interna, distribua apenas o certificado público da CA aos clientes autorizados depois da primeira inicialização. Faça a conferência do fingerprint por um canal administrativo antes de instalar a CA. [HTTPS automático do Caddy](https://caddyserver.com/docs/automatic-https)
 
-Crie os arquivos uma vez. Se estiver atualizando uma instalação existente, preserve os arquivos já definidos para o PostgreSQL e a API.
-
-```sh
-umask 077
-install -d -m 0700 .secrets
-install -d -m 0750 -o root -g 10001 .secrets/radius .secrets/zabbix
-( set -C; test -f .secrets/postgres_password || openssl rand -hex 32 > .secrets/postgres_password )
-( set -C; test -f .secrets/inventory_db_password || openssl rand -hex 32 > .secrets/inventory_db_password )
-chown root:root .secrets/postgres_password
-chmod 0600 .secrets/postgres_password
-chown root:10001 .secrets/inventory_db_password
-chmod 0640 .secrets/inventory_db_password
-```
+O script `bash scripts/init-production.sh` prepara a configuração e os segredos locais. Em uma instalação existente, não substitui o arquivo de configuração nem os valores já criados para o PostgreSQL e a API.
 
 O grupo numérico 10001 corresponde ao processo da API e do coletor. Use `root:10001` e modo `0640` nos arquivos de integração que esses serviços precisam ler. O arquivo de administração do PostgreSQL fica reservado ao banco e aos serviços operacionais privilegiados.
 
@@ -93,9 +81,11 @@ A interface de produção usa cartografia esquemática local e geocodificação 
 
 ## 5. Integrações somente leitura
 
+Para instalar o **Zabbix e o NetBox juntos em uma VM nova**, siga o [guia do piloto](piloto-zabbix-netbox.md). Ele reúne configuração, credenciais e pré-testes no Docker.
+
 Valide primeiro com os exemplos fictícios em ambiente descartável. Em produção, solicite as contas de menor privilégio ao responsável pela fonte. Siga o formato dos arquivos de segredo documentado nas seções Zabbix e RADIUS do README. Configure as conexões por TLS com validação do servidor. Se for necessária uma CA adicional, monte o certificado no contêiner correspondente com leitura apenas e aponte a configuração da integração para o caminho montado.
 
-Para iniciar o Zabbix, configure `SOUL_ZABBIX_MODE=live`, `SOUL_EXPECT_ZABBIX=true`, `ZABBIX_URL`, os grupos desejados e `.secrets/zabbix/token`. Use em todas as próximas operações a variante que inclui esse coletor, por exemplo:
+Para iniciar o Zabbix, configure `SOUL_ZABBIX_MODE=live`, `ZABBIX_URL`, os IDs obrigatórios em `ZABBIX_GROUP_IDS` e `.secrets/zabbix/token`. Use em todas as próximas operações a variante que inclui esse coletor, por exemplo:
 
 ```sh
 bash scripts/production.sh --profile zabbix up -d --build --wait
