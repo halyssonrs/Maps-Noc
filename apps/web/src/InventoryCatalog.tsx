@@ -1,5 +1,6 @@
 import { BookOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { CatalogTypeCodes } from './CatalogTypeCodes';
 import { CableInterior } from './CableInterior';
 import { colorStandards } from './cableLayout';
 import { ArchiveDialog, Modal, type DeletionTarget } from './deletionUi';
@@ -274,7 +275,7 @@ function TemplateEditor({ kind, item, onSaved, onClose }: {
 }
 
 export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: () => Promise<void> }) {
-  const [category, setCategory] = useState<'equipment' | 'cable'>('equipment');
+  const [category, setCategory] = useState<'equipment' | 'cable' | 'type'>('equipment');
   const [query, setQuery] = useState('');
   const [form, setForm] = useState(false);
   const [kind, setKind] = useState<AssetKind>('olt');
@@ -340,9 +341,10 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
     <div className="inv-form">
       <label>Tipo de catálogo<select value={category} onChange={(event) => {
         setCategory(event.target.value as typeof category); setForm(false); setFeedback(null);
-      }}><option value="equipment">Equipamentos</option><option value="cable">Cabos ópticos</option></select></label>
-      {!form && <button className="inv-primary" type="button" onClick={() => { setFeedback(null); setForm(true); }}><Plus size={16} /> Novo modelo</button>}
+      }}><option value="equipment">Equipamentos</option><option value="cable">Cabos ópticos</option><option value="type">Códigos por tipo</option></select></label>
+      {category !== 'type' && !form && <button className="inv-primary" type="button" onClick={() => { setFeedback(null); setForm(true); }}><Plus size={16} /> Novo modelo</button>}
     </div>
+    {category === 'type' ? <CatalogTypeCodes data={data} onSaved={onSaved} /> : <>
     {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'inv-error' : 'inv-success'}>{feedback.text}</p>}
     {form && <form className="inv-form" onSubmit={save}>
       <div className="inv-section-title"><h3>{category === 'equipment' ? 'Modelo de equipamento' : 'Modelo de cabo'}</h3>
@@ -428,5 +430,6 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
     </article>)}
     {editing && <TemplateEditor kind={editing.kind} item={editing.item} onSaved={onSaved} onClose={() => setEditing(null)} />}
     {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)} onArchived={() => void onSaved()} />}
+    </>}
   </section>;
 }

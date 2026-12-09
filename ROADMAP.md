@@ -190,3 +190,9 @@ A migração 022 limita a três as contas com perfil administrador. O painel mos
 ### Operação sem demonstração automática
 
 Instalações novas partem sem inventário ou telemetria fictícios. Os exemplos de interface ficam restritos ao desenvolvimento explícito e os dados de testes continuam separados. Para volumes existentes há uma auditoria somente leitura dos candidatos, sem exclusão automática.
+
+### Códigos de catálogo reutilizáveis
+
+A migração 023 acrescenta códigos padrão globais por tipo e reaproveita os códigos explícitos dos modelos existentes. O cadastro, a listagem e a exportação distinguem o código herdado do identificador físico, sem mudar vínculos nem preencher códigos fictícios. [Como configurar](README.md#códigos-de-catálogo-por-tipo-ou-modelo)
+
+Passaram 95 testes da API em PostgreSQL 17/PostGIS 3.5 descartável, seis cenários no Chromium, a compilação TypeScript/Vite e a validação do Compose. A atualização 022 → 023 e sua reexecução foram verificadas, sem modificar os ativos preexistentes. A migração na VM operacional permanece pendente.

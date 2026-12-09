@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import type { Coordinate } from './data';
 import { formatDistance, routeLength } from './geography';
 import {
-  constructionNames, inventoryTable, inventoryTitles, matchesModel, portLabel, requestInventory, type Asset, type CableRecord,
+  constructionNames, inventoryTable, inventoryTitles, matchesModel, portLabel, requestInventory, resolveCatalogCode, type Asset, type CableRecord,
   type Inventory, type InventoryKind, type LocationRecord, type Port,
 } from './inventory';
 
@@ -60,6 +60,9 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const equipmentTemplates = isAsset ? data.equipment_templates.filter((template) => template.kind === kind) : [];
   const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
   const cableTemplate = isCable ? data.cable_templates.find(template => template.id === (cable?.template_id ?? Number(templateId))) : undefined;
+  const catalogCode = record
+    ? record.catalog_code
+    : resolveCatalogCode(data, kind, equipmentTemplate?.code ?? cableTemplate?.code);
   const terminals = data.assets.filter(asset => ['dio', 'splice', 'cto', 'odf', 'olt', 'ont', 'splitter', 'pole'].includes(asset.kind));
   const terminalOptions = <>
     <option value="">Sem terminação</option>
@@ -149,7 +152,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       </div>
       {record ? <p className="inv-muted">{'code' in record ? record.code : record.label}</p> : (
         <div className={isPort ? '' : 'inv-grid'}>
-          <label>{isPort ? 'Rótulo da porta' : 'Código'}<input name="code" required maxLength={80} placeholder={isPort ? '0/1/0 ou IN-1' : 'Identificador'} /></label>
+          <label>{isPort ? 'Rótulo da porta' : 'Código'}<input name="code" required maxLength={80} placeholder={isPort ? '0/1/0 ou IN-1' : 'Identificador único da unidade'} /></label>
           {!isPort && <label>Nome<input name="name" required maxLength={180} /></label>}
         </div>
       )}
@@ -196,6 +199,9 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           {isCable && data.cable_templates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
         </select>
       </label>}
+      <label>Código de catálogo<input readOnly value={catalogCode ?? ''} placeholder="Não definido" />
+        <small>Herdado do modelo ou tipo. Não substitui o identificador da unidade.</small>
+      </label>
       {equipmentTemplate && <p className="inv-muted">{equipmentTemplate.ports.length} {equipmentTemplate.ports.length === 1 ? 'porta será criada' : 'portas serão criadas'} junto com o equipamento.</p>}
       {cableTemplate && <p className="inv-muted">{[`${cableTemplate.strand_count} FO`, cableTemplate.tube_count ? `${cableTemplate.tube_count} tubos` : null,
         cableTemplate.fibers_per_tube ? `até ${cableTemplate.fibers_per_tube} FO por tubo` : null, cableTemplate.fiber_type].filter(Boolean).join(' · ')}</p>}

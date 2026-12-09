@@ -352,13 +352,22 @@ As ferramentas de navegação, o seletor de base e a barra de cadastro ficam aci
 
 ## Biblioteca central de modelos
 
-Abra **Inventário → Catálogo** para consultar ou cadastrar modelos de equipamentos e cabos. Pesquise por código, fabricante ou modelo. O código escolhido é único entre os dois catálogos. Quando o campo fica vazio, o sistema gera um código. Os modelos recebem dimensões em milímetros e podem incluir foto PNG, JPEG ou WebP de até 512 KiB.
+Abra **Inventário → Catálogo** para consultar ou cadastrar modelos de equipamentos e cabos. Pesquise por código, fabricante ou modelo. O código escolhido é único entre modelos e códigos padrão por tipo. Quando o campo fica vazio, o sistema gera um código. Os modelos recebem dimensões em milímetros e podem incluir foto PNG, JPEG ou WebP de até 512 KiB.
 
 O catálogo inclui DIOs, CTOs, splitters, caixas de emenda, transceptores, OLTs, racks e outros equipamentos do inventário. Configure slots, capacidade e portas de acordo com o tipo. Para rótulos próprios, informe uma linha por porta no formato `rótulo | tipo | direção`, com tipo `pon`, `optical` ou `ethernet` e direção `in` ou `out`. Nos cabos, informe a capacidade em fibras e, quando aplicável, fibras por tubo.
 
 Ao cadastrar um equipamento no mapa ou montar um POP, pesquise e selecione o mesmo modelo global. O sistema cria portas próprias para a unidade. Cada instalação tem código, serial, IP de gerenciamento quando aplicável e conexões próprias. A ficha técnica apresenta o IP cadastrado. O cadastro por modelo também continua disponível no lançamento de cabos, com criação das fibras físicas.
 
 A migração 014 atribui códigos aos modelos anteriores e preserva suas referências. A biblioteca impede novos códigos repetidos e duplicidades por fabricante e modelo dentro da família de catálogo. Eventuais registros históricos equivalentes permanecem com seus próprios IDs.
+
+### Códigos de catálogo por tipo ou modelo
+
+- **Por tipo:** abra **Inventário → Catálogo**, selecione **Códigos por tipo**, escolha a categoria e salve o código como texto, por exemplo `01` para Poste e `02` para CTO. A regra vale para itens novos e já cadastrados, em todos os POPs. Para remover o padrão de um tipo, salve o campo em branco.
+- **Por modelo:** em **Equipamentos** ou **Cabos ópticos**, cadastre ou edite o modelo e informe o **Código do modelo**. Exemplo: `10` para uma OLT Huawei. Depois, selecione esse modelo no cadastro da unidade. Também é possível distinguir cada modelo de switch.
+- Um código explícito do modelo prevalece sobre o padrão do tipo. Sem código explícito, vale o padrão do tipo, quando existir; caso contrário o código automático de um modelo vinculado continua disponível. Sem modelo e sem padrão, o item fica sem código de catálogo.
+- No cadastro e na listagem, **Código de catálogo** é separado do **Código** da unidade. O identificador físico, o número de série, as portas e as conexões não são renumerados. Itens antigos sem vínculo com um modelo usam o padrão do tipo; nenhum vínculo é inferido pelo nome ou fabricante.
+
+A migração 023 não preenche códigos de exemplo e não altera os registros físicos. Os códigos de tipo não podem conflitar com outros tipos ou com códigos de modelos.
 
 ## Módulo 3 · Cabos ópticos
 

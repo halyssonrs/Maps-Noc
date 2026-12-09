@@ -95,7 +95,7 @@ function CustomerServiceForm({ customerId, data, onSaved }: { customerId: number
     <summary>Serviços PPPoE · {services.length}</summary>
     {open && services.map((service) => {
       const port = data.ports.find(({ id }) => id === service.ont_port_id);
-      return <p key={service.id}>{service.code} {port && `· ${portLabel(port, data)}`}</p>;
+      return <p key={service.id}>{service.code}{service.catalog_code && ` · Catálogo: ${service.catalog_code}`} {port && `· ${portLabel(port, data)}`}</p>;
     })}
     {open && <form className="inv-form" onSubmit={create}>
       <label>Porta da ONU<select name="ont" defaultValue="" required>
@@ -172,7 +172,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
   const listing = data ? entries(data, kind).filter((record) => {
     if (!choice) return true;
     const label = 'code' in record ? `${record.code} ${record.name}` : portLabel(record, data);
-    return label.toLowerCase().includes(choice);
+    return `${label} ${record.catalog_code ?? ''}`.toLowerCase().includes(choice);
   }) : [];
   const total = Math.max(1, Math.ceil(listing.length / 25));
   const currentPage = Math.min(page, total - 1);
@@ -206,7 +206,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
               <label>Categoria<select value={kind} onChange={(event) => { setKind(event.target.value as InventoryKind); setQuery(''); setSaved(false); setPage(0); }}>
                 {types.map((value) => <option value={value} key={value}>{inventoryTitles[value]}</option>)}
               </select></label>
-              <label>Filtrar cadastros<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Código ou nome" /></label>
+              <label>Filtrar cadastros<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Identificador, código de catálogo ou nome" /></label>
               <button type="button" className="inv-primary" onClick={() => { setSaved(false); setForm({}); }}><Plus size={16} /> Novo cadastro</button>
             </div>
             {registerNotice && <p className={registerNotice.error ? 'inv-error' : 'inv-success'} role="status">{registerNotice.text}</p>}
@@ -229,6 +229,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
                     disabled={deleting} onClick={() => void deletePole(record)}><Trash2 size={14} /></button>}
                 </div></div>
                 {'name' in record && record.name !== code && <p>{record.name}</p>}
+                {record.catalog_code && <small>Código de catálogo: {record.catalog_code}</small>}
                 {pop && <small>POP {pop.code}</small>}
                 {mount && <small>Suporte {mount.code}</small>}
                 {'pole_ids' in record && record.pole_ids.length > 0 && <small>

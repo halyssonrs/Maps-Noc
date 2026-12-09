@@ -32,12 +32,24 @@ AssetKind = Literal[
     "patch_cord",
     "optical_module",
 ]
+CatalogKind = AssetKind | Literal["pop", "cable", "pon", "optical", "ethernet", "customer", "service", "backbone"]
+CatalogCode = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")]
 Strands = Annotated[int, Field(ge=1, le=864)]
 Reserve = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
 
 
 class InventoryModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class CatalogTypeCodeUpdate(InventoryModel):
+    code: CatalogCode | None
+
+    @model_validator(mode="after")
+    def validate_code(self):
+        if self.code and self.code.upper().startswith("AUTO-"):
+            raise ValueError("O prefixo AUTO- é reservado aos códigos gerados.")
+        return self
 
 
 class SiteCreate(InventoryModel):
@@ -133,7 +145,7 @@ class CatalogDimensions(InventoryModel):
 
 
 class CatalogMetadata(InventoryModel):
-    code: Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")] | None = None
+    code: CatalogCode | None = None
     dimensions_mm: CatalogDimensions | None = None
     image_data: Annotated[str, Field(min_length=1, max_length=700_000)] | None = None
     allow_auto_code: bool = False

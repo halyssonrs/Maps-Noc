@@ -4,7 +4,7 @@ import {
   ArrowLeft, Box, Cable, Cpu, GitFork, HardDrive, Network, Plus, RefreshCw, Save, Server,
   SquareTerminal, Trash2, X,
 } from 'lucide-react';
-import { portLabel, requestInventory, type Asset, type AssetKind, type Inventory, type InventoryLink, type Port } from './inventory';
+import { portLabel, requestInventory, resolveCatalogCode, type Asset, type AssetKind, type Inventory, type InventoryLink, type Port } from './inventory';
 
 interface Props {
   data: Inventory;
@@ -168,7 +168,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   const selectedAsset = popAssets.find(({ id }) => id === selectedAssetId) ?? popAssets[0] ?? null;
   const filteredAssets = popAssets.filter((asset) => {
     const term = query.trim().toLowerCase();
-    return !term || `${asset.code} ${asset.name ?? ''} ${asset.vendor ?? ''} ${asset.model ?? ''}`.toLowerCase().includes(term);
+    return !term || `${asset.code} ${asset.catalog_code ?? ''} ${asset.name ?? ''} ${asset.vendor ?? ''} ${asset.model ?? ''}`.toLowerCase().includes(term);
   });
   const portsOf = (assetId: number | null | undefined): Port[] => assetId ? data.ports.filter((port) => port.asset_id === assetId) : [];
   const portKindOptions = (kind: Asset['kind']): Port['kind'][] => {
@@ -500,7 +500,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
                 return <article key={asset.id} className="pop-record">
                   <span className="pop-card-icon"><Icon size={18} /></span>
-                  <div><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''} · {asset.kind}</small>
+                  <div><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''} · {asset.kind}{asset.catalog_code && ` · Catálogo: ${asset.catalog_code}`}</small>
                     <small>{asset.kind === 'rack' ? `${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO ${asset.cto_capacity ?? 0}` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small></div>
                   <span className="pop-port-count">{portsOf(asset.id).length} portas</span>
                   <button type="button" className="inv-secondary" onClick={() => { setSelectedAssetId(asset.id); setTab('portas'); }}>Ver portas</button>
@@ -529,7 +529,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
               {selectedPorts.map((port) => {
                 const connected = data.links.some((link) => link.upstream_port_id === port.id || link.downstream_port_id === port.id);
                 const served = data.services.some((service) => service.ont_port_id === port.id && service.active);
-                return <div className="pop-table-row" key={port.id}><span>{port.label}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
+                return <div className="pop-table-row" key={port.id}><span>{port.label}{port.catalog_code && <small> · Catálogo: {port.catalog_code}</small>}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
                   <span>{port.direction === 'in' ? 'Entrada' : port.direction === 'out' ? 'Saída' : '—'}</span>
                   <span className={served ? 'tech-in-use' : connected ? 'tech-connected' : ''}>{served ? 'Serviço ativo' : connected ? 'Conectada' : 'Livre'}</span>
                   {port.kind === 'ethernet' ? <span className="pop-muted">Ethernet</span>
@@ -552,6 +552,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 <label>Tipo<select name="kind" value={portForm.kind} onChange={(event) => setPortForm({ ...portForm, kind: event.target.value as Port['kind'], direction: event.target.value === 'pon' ? 'out' : selectedAsset?.kind === 'ont' ? 'in' : portForm.direction })}>
                   {allowedPortKinds.map((kind) => <option key={kind} value={kind}>{kind === 'pon' ? 'PON (OLT)' : kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</option>)}
                 </select></label>
+                <label>Código de catálogo<input readOnly placeholder="Não definido"
+                  value={resolveCatalogCode(data, portForm.kind) ?? ''} /></label>
                 <label>Direção<select name="direction" value={portForm.direction} onChange={(event) => setPortForm({ ...portForm, direction: event.target.value as 'in' | 'out' })} disabled={selectedAsset?.kind === 'ont' || portForm.kind === 'pon'}>
                   <option value="out">Saída</option><option value="in">Entrada</option>
                 </select></label>
@@ -646,7 +648,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         <form onSubmit={submitEquipment}>
           <div className="pop-modal-body">
             <div className="pop-form-grid">
-              <label>Código<input name="code" required maxLength={80} defaultValue={equipment.code} placeholder="OLT-NOVO" /></label>
+              <label>Código<input name="code" required maxLength={80} defaultValue={equipment.code} placeholder="Identificador único da unidade" /></label>
               <label>Nome<input name="name" required maxLength={180} defaultValue={equipment.name} placeholder="Descrição técnica" /></label>
               <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
                 {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
@@ -657,6 +659,10 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 <option value="">Cadastro manual</option>
                 {data.equipment_templates.filter((template) => template.kind === equipment.kind && (String(template.id) === equipment.templateId || matchesModel(template, modelQuery))).map((template) => <option key={template.id} value={template.id}>{template.code ? `${template.code} · ` : ''}{template.name}</option>)}
               </select></label>
+              <label>Código de catálogo<input readOnly placeholder="Não definido"
+                value={resolveCatalogCode(data, equipment.kind, data.equipment_templates.find(
+                  (template) => template.id === Number(equipment.templateId),
+                )?.code) ?? ''} /></label>
               <label>Fabricante<input name="vendor" maxLength={180} value={equipment.vendor} onChange={(event) => setEquipment({ ...equipment, vendor: event.target.value })} /></label>
               <label>Modelo<input name="model" maxLength={180} value={equipment.model} onChange={(event) => setEquipment({ ...equipment, model: event.target.value })} /></label>
               <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={equipment.ipAddress} /></label>

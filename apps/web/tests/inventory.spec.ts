@@ -71,6 +71,7 @@ test('cria um equipamento por modelo e lança um cabo pelo mapa', async ({ page 
   await panel.getByRole('combobox', { name: 'Categoria', exact: true }).selectOption('olt');
   await panel.getByRole('button', { name: 'Novo cadastro' }).click();
   await panel.getByRole('combobox', { name: 'Modelo do catálogo' }).selectOption({ label: modelCode + ' · ' + model });
+  await expect(panel.getByLabel(/^Código de catálogo/)).toHaveValue(modelCode);
   const equipment = `OLT-UI-${Date.now()}`;
   await panel.getByRole('textbox', { name: 'Código', exact: true }).fill(equipment);
   await panel.getByRole('textbox', { name: 'Nome', exact: true }).fill('OLT do catálogo');

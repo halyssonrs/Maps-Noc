@@ -26,6 +26,8 @@ from .radius import router as radius_router
 from .schemas import (
     AssetCreate,
     CableCreate,
+    CatalogKind,
+    CatalogTypeCodeUpdate,
     CableSpecification,
     CableTemplateCreate,
     CustomerCreate,
@@ -76,13 +78,23 @@ Database = Annotated[Connection, Depends(database, scope="function")]
 
 SNAPSHOT_QUERIES = {
     "projects": "SELECT * FROM noc.gis_project ORDER BY archived, city, region, code",
-    "sites": "SELECT id, code, name, notes, city, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.site WHERE deleted_at IS NULL ORDER BY code",
-    "assets": """SELECT id, code, COALESCE(name, code) AS name, kind, site_id, mount_id, vendor, model, template_id, serial_number, host(ip_address) AS ip_address, splitter_profile,
-                        cto_capacity, capacity, slot_count, slot, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.asset WHERE deleted_at IS NULL ORDER BY code""",
-    "ports": """SELECT id, asset_id, label, kind, direction, notes, technology, media, connector, tx_class, editor_fiber_id,
-                        tx_power_dbm, rx_power_dbm, min_rx_dbm, max_loss_db, zabbix_item_key,
-                        zabbix_metric_role, zabbix_max_age_seconds, revision, updated_at
-                 FROM noc.port ORDER BY asset_id, label""",
+    "catalog_type_codes": "SELECT kind, code FROM noc.catalog_type_code ORDER BY kind",
+    "sites": """SELECT s.id, s.code, s.name, s.notes, s.city, ST_AsGeoJSON(s.geom, 9)::jsonb AS geometry,
+                       t.code AS catalog_code
+                FROM noc.site s LEFT JOIN noc.catalog_type_code t ON t.kind = 'pop'
+                WHERE s.deleted_at IS NULL ORDER BY s.code""",
+    "assets": """SELECT a.id, a.code, COALESCE(a.name, a.code) AS name, a.kind, a.site_id, a.mount_id, a.vendor,
+                        a.model, a.template_id, a.serial_number, host(a.ip_address) AS ip_address, a.splitter_profile,
+                        a.cto_capacity, a.capacity, a.slot_count, a.slot, a.notes, a.project_id,
+                        ST_AsGeoJSON(a.geom, 9)::jsonb AS geometry, noc.resolve_catalog_code(m.code, t.code) AS catalog_code
+                 FROM noc.asset a LEFT JOIN noc.equipment_template m ON m.id = a.template_id
+                 LEFT JOIN noc.catalog_type_code t ON t.kind = a.kind
+                 WHERE a.deleted_at IS NULL ORDER BY a.code""",
+    "ports": """SELECT p.id, p.asset_id, p.label, p.kind, p.direction, p.notes, p.technology, p.media, p.connector,
+                       p.tx_class, p.editor_fiber_id, p.tx_power_dbm, p.rx_power_dbm, p.min_rx_dbm, p.max_loss_db,
+                       p.zabbix_item_key, p.zabbix_metric_role, p.zabbix_max_age_seconds, p.revision, p.updated_at,
+                       t.code AS catalog_code
+                FROM noc.port p LEFT JOIN noc.catalog_type_code t ON t.kind = p.kind ORDER BY p.asset_id, p.label""",
     "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id,
                         c.reserve_m::float8 AS reserve_m, ST_Length(c.geom::geography, false) AS route_m,
                         c.measured_m::float8 AS measured_m, c.origin_asset_id, c.destination_asset_id,
@@ -90,9 +102,10 @@ SNAPSHOT_QUERIES = {
                         COALESCE(c.vendor, m.vendor) AS vendor, COALESCE(c.model, m.model) AS model,
                         COALESCE(c.construction, m.construction) AS construction,
                         COALESCE(c.tube_count, (m.strand_count + m.fibers_per_tube - 1) / m.fibers_per_tube) AS tube_count,
-                        ST_AsGeoJSON(c.geom, 9)::jsonb AS geometry,
+                        ST_AsGeoJSON(c.geom, 9)::jsonb AS geometry, noc.resolve_catalog_code(m.code, t.code) AS catalog_code,
                         ARRAY(SELECT pole_id FROM noc.cable_pole WHERE cable_id = c.id ORDER BY position) AS pole_ids
-                 FROM noc.cable c LEFT JOIN noc.cable_template m ON m.id = c.template_id WHERE c.deleted_at IS NULL ORDER BY c.code""",
+                 FROM noc.cable c LEFT JOIN noc.cable_template m ON m.id = c.template_id
+                 LEFT JOIN noc.catalog_type_code t ON t.kind = 'cable' WHERE c.deleted_at IS NULL ORDER BY c.code""",
     "fibers": """WITH layout AS (
                       SELECT f.id, f.cable_id, f.strand, f.inventory_state,
                              COALESCE(m.fibers_per_tube,
@@ -107,10 +120,16 @@ SNAPSHOT_QUERIES = {
                               WHEN e.id IS NOT NULL THEN 'occupied' ELSE f.inventory_state END AS status
                   FROM layout f LEFT JOIN noc.optical_edge e ON e.fiber_id = f.id
                   ORDER BY f.cable_id, f.strand""",
-    "backbone": """SELECT id, code, capacity_bps, ST_AsGeoJSON(geom, 9)::jsonb AS geometry
-                   FROM noc.backbone_link WHERE geom IS NOT NULL ORDER BY code""",
-    "customers": "SELECT id, code, name, notes, project_id, ST_AsGeoJSON(geom, 9)::jsonb AS geometry FROM noc.customer WHERE deleted_at IS NULL ORDER BY code",
-    "services": "SELECT id, code, customer_id, ont_port_id, active FROM noc.access_service WHERE customer_id IS NOT NULL ORDER BY code",
+    "backbone": """SELECT b.id, b.code, b.capacity_bps, ST_AsGeoJSON(b.geom, 9)::jsonb AS geometry, t.code AS catalog_code
+                   FROM noc.backbone_link b LEFT JOIN noc.catalog_type_code t ON t.kind = 'backbone'
+                   WHERE b.geom IS NOT NULL ORDER BY b.code""",
+    "customers": """SELECT c.id, c.code, c.name, c.notes, c.project_id, ST_AsGeoJSON(c.geom, 9)::jsonb AS geometry,
+                           t.code AS catalog_code
+                    FROM noc.customer c LEFT JOIN noc.catalog_type_code t ON t.kind = 'customer'
+                    WHERE c.deleted_at IS NULL ORDER BY c.code""",
+    "services": """SELECT s.id, s.code, s.customer_id, s.ont_port_id, s.active, t.code AS catalog_code
+                    FROM noc.access_service s LEFT JOIN noc.catalog_type_code t ON t.kind = 'service'
+                    WHERE s.customer_id IS NOT NULL ORDER BY s.code""",
     "links": """SELECT e.id, e.upstream_port_id, e.downstream_port_id, e.kind, e.fiber_id, e.notes,
                         e.splice_in_edge_id, e.splice_out_edge_id
                  FROM noc.optical_edge e
@@ -141,6 +160,18 @@ def snapshot(db: Database):
     return {
         key: db.execute(query).fetchall() for key, query in SNAPSHOT_QUERIES.items()
     }
+
+
+@inventory.put("/catalog/type-codes/{kind}")
+def update_catalog_type_code(kind: CatalogKind, data: CatalogTypeCodeUpdate, db: Database):
+    if data.code is None:
+        db.execute("DELETE FROM noc.catalog_type_code WHERE kind = %s", (kind,))
+        return {"kind": kind, "code": None}
+    return db.execute(
+        """INSERT INTO noc.catalog_type_code (kind, code) VALUES (%s, %s)
+           ON CONFLICT (kind) DO UPDATE SET code = EXCLUDED.code RETURNING kind, code""",
+        (kind, data.code.upper()),
+    ).fetchone()
 
 
 def find_asset(db, asset_id):

@@ -149,6 +149,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 22) AS admin_lim
     \ir /opt/soul/migrations/022_admin_account_limit.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 23) AS catalog_type_codes_upgraded \gset
+\if :catalog_type_codes_upgraded
+\else
+    \ir /opt/soul/migrations/023_catalog_type_codes.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -185,5 +191,6 @@ GRANT SELECT ON noc.inventory_revision TO soul_api;
 GRANT SELECT, INSERT ON noc.geogrid_import, noc.geogrid_import_record TO soul_api;
 GRANT EXECUTE ON FUNCTION noc.lock_geogrid_inventory(), noc.undo_geogrid_import(bigint) TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.splice_layout TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.catalog_type_code TO soul_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
 COMMIT;

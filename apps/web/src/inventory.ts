@@ -6,6 +6,7 @@ interface PointGeometry extends Point { coordinates: Coordinate }
 interface LineGeometry extends LineString { coordinates: Coordinate[] }
 
 export interface LocationRecord {
+  catalog_code?: string | null;
   city?: string | null;
   project_id?: number | null;
   id: number;
@@ -18,6 +19,8 @@ export interface LocationRecord {
 export type AssetKind = 'olt' | 'pole' | 'splice' | 'cto' | 'splitter' | 'ont' | 'odf' | 'router' | 'switch' | 'rack' | 'dio' | 'server' | 'patch_cord' | 'optical_module';
 export type LinkKind = 'fiber' | 'split' | 'patch';
 export type InventoryKind = 'pop' | AssetKind | 'pon' | 'optical' | 'cable' | 'customer';
+export type CatalogKind = InventoryKind | 'ethernet' | 'service' | 'backbone';
+export interface CatalogTypeCode { kind: CatalogKind; code: string }
 export type InventoryTable = 'sites' | 'assets' | 'ports' | 'cables' | 'customers';
 
 export interface Asset extends LocationRecord {
@@ -39,6 +42,7 @@ export interface Asset extends LocationRecord {
 export interface SplitterProfile { mode: 'balanced' | 'unbalanced' | 'custom'; outputs: number; shares: number[]; excess_db: number }
 
 export interface Port {
+  catalog_code?: string | null;
   id: number;
   asset_id: number;
   label: string;
@@ -207,7 +211,7 @@ export interface Fiber {
   id: number; cable_id: number; strand: number; inventory_state?: FiberState; status?: FiberStatus;
   tube_number?: number | null; position_in_tube?: number | null;
 }
-export interface AccessService { id: number; code: string; customer_id: number; ont_port_id: number; active: boolean }
+export interface AccessService { catalog_code?: string | null; id: number; code: string; customer_id: number; ont_port_id: number; active: boolean }
 export interface InventoryLink {
   id: number;
   upstream_port_id: number;
@@ -226,6 +230,7 @@ export interface GisProject {
 }
 
 export interface Inventory {
+  catalog_type_codes?: CatalogTypeCode[];
   projects?: GisProject[];
   sites: LocationRecord[];
   assets: Asset[];
@@ -238,7 +243,7 @@ export interface Inventory {
   ctos: CTOOccupancy[];
   equipment_templates: EquipmentTemplate[];
   cable_templates: CableTemplate[];
-  backbone: { id: number; code: string; capacity_bps: number; geometry: LineGeometry }[];
+  backbone: { catalog_code?: string | null; id: number; code: string; capacity_bps: number; geometry: LineGeometry }[];
 }
 
 function distanceMeters(a: Coordinate, b: Coordinate): number {
@@ -291,6 +296,16 @@ export const inventoryTitles: Record<InventoryKind, string> = {
   customer: 'Cliente', optical: 'Porta óptica', odf: 'DIO', router: 'Roteador', switch: 'Switch',
   rack: 'Rack', dio: 'DIO', server: 'Servidor', patch_cord: 'Patch cord', optical_module: 'Módulo óptico',
 };
+
+export const catalogTypeTitles: Record<CatalogKind, string> = {
+  ...inventoryTitles,
+  odf: 'DIO (ODF)', ethernet: 'Porta Ethernet', service: 'Serviço PPPoE', backbone: 'Backbone',
+};
+
+export function resolveCatalogCode(data: Inventory, kind: CatalogKind, modelCode?: string | null) {
+  if (modelCode && !modelCode.startsWith('AUTO-')) return modelCode;
+  return data.catalog_type_codes?.find((entry) => entry.kind === kind)?.code ?? modelCode ?? null;
+}
 
 export const types = ['pop', 'olt', 'pon', 'pole', 'cable', 'splice', 'cto', 'splitter', 'ont', 'odf', 'switch', 'customer', 'optical'] as const;
 
