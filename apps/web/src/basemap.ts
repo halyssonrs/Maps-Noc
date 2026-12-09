@@ -1,3 +1,4 @@
+import { demoEnabled } from './demoMode';
 import type { Feature, LineString } from 'geojson';
 import type { StyleSpecification } from 'maplibre-gl';
 import { center, featureCollection, type Coordinate } from './data';
@@ -80,6 +81,10 @@ function road(coordinates: Coordinate[], major: boolean): Feature<LineString, { 
 }
 
 export function schematicStyle(): StyleSpecification {
+  if (!demoEnabled) return {
+    version: 8, sources: {},
+    layers: [{ id: 'schematic-background', type: 'background', paint: { 'background-color': '#101a25' } }],
+  };
   const [lon, lat] = center;
   const streets = [];
   for (let i = -28; i <= 28; i++) {

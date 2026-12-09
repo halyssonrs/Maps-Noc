@@ -6,7 +6,5 @@ BEGIN;
     \if :load_demo
         \ir /opt/soul/fixtures/demo.sql
     \endif
-\else
-    \ir /opt/soul/fixtures/demo.sql
 \endif
 COMMIT;

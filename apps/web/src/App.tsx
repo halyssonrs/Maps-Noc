@@ -9,6 +9,7 @@ import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './g
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
 import { ArchiveDialog, TrashPanel, type DeletionTarget, type DeletableEntity } from './deletionUi';
 import { BaseSwitcher } from './BaseSwitcher';
+import { demoEnabled } from './demoMode';
 import { initialBase, type BaseId } from './basemap';
 import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
@@ -55,7 +56,7 @@ const mapRegistrationTools = [
 ] as const;
 const demoKinds: NetworkKind[] = ['pop', 'splitter', 'ont', 'fiber', 'backbone'];
 const baseLabels: Record<BaseStatus, string> = {
-  loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: 'Base esquemática local', unavailable: 'Mapa indisponível',
+  loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: demoEnabled ? 'Base esquemática local' : 'Sem cartografia externa', unavailable: 'Mapa indisponível',
 };
 const emptySelection: Selection | null = null;
 const SpliceEditor = lazy(() => import('./SpliceEditor').then(module => ({ default: module.SpliceEditor })));
@@ -179,7 +180,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }, [scopedInventory, project]);
   const network = useMemo(() => {
     const inventory = inventoryForMap;
-    if (!inventory) return role ? { nodes: [], lines: [] } : undefined;
+    if (!inventory) return demoEnabled && !role ? undefined : { nodes: [], lines: [] };
     const status = new Map<number, MapState>([...operational].map(([id, item]) => [id, item.status]));
     if (!nocData || !nocView) return networkFrom(inventory, status);
     function visibleState(state: MapState): MapState {
@@ -201,10 +202,11 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     } : inventory;
     return networkFrom(visibleInventory, status, customerStates, linkStates);
   }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
-  const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : role ? [] : undefined, [inventoryForMap, role]);
+  const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : demoEnabled && !role ? undefined : [], [inventoryForMap, role]);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
   const spliceBox = inventory?.assets.find(asset => asset.id === spliceEditorId);
-  const layerCategories = inventory ? categories : categories.filter(({ id }) => demoKinds.includes(id));
+  const showingDemo = demoEnabled && !role && !inventory;
+  const layerCategories = showingDemo ? categories.filter(({ id }) => demoKinds.includes(id)) : categories;
   const layerCounts = useMemo(() => {
     const counts = new Map<NetworkKind, number>();
     for (const { properties } of [...(network?.nodes ?? assets), ...(network?.lines ?? connections)]) {
@@ -485,7 +487,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <span className="brand-word">SOUL <span>Maps</span></span>
           <span className="brand-tag">NOC</span>
         </div>
-        <SearchBox onSelect={locate} inventoryResults={inventoryResults} inventoryOnly={Boolean(project || gisScope.site || gisScope.olt || gisScope.pon)} />
+        <SearchBox onSelect={locate} inventoryResults={inventoryResults} inventoryOnly={Boolean(project || gisScope.site || gisScope.olt || gisScope.pon)} allowDemo={showingDemo} />
         <div className="header-actions">
           <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
             setRegistration(undefined);
@@ -517,7 +519,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
             setCorrelationOpen(false); setNocOpen(false); setNocFilters(noFilters); setSandboxOpen(!sandboxOpen);
           }}><FlaskConical size={16} /><span>Sandbox</span></button>
-          {!role && <div className="environment"><span />Dados fictícios</div>}
+          {showingDemo && <div className="environment"><span />Dados fictícios</div>}
         </div>
       </header>
 
@@ -601,7 +603,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </button>
             <input ref={input} type="file" accept=".geojson,.json,.kml" aria-label="GeoJSON ou KML" className="sr-only" tabIndex={-1} onChange={importFile} />
           </section>
-          <div className="sidebar-footer"><MapPin size={15} /><span>São Paulo, Brasil</span><span className="sidebar-footer-code">FTTH</span></div>
+          <div className="sidebar-footer"><MapPin size={15} /><span>{showingDemo ? "São Paulo, Brasil" : "Inventário"}</span><span className="sidebar-footer-code">FTTH</span></div>
         </aside>
 
         <main className="map-panel" aria-label="Mapa da rede">
@@ -609,7 +611,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             <div className="map-heading">
               <div className="breadcrumbs">Operações <ChevronRight size={13} /> <span>Mapa</span></div>
               <h1>Mapa da rede</h1>
-              <p>São Paulo, SP <span>·</span> FTTH / GPON</p>
+              <p>{showingDemo && <>São Paulo, SP <span>·</span> </>}FTTH / GPON</p>
             </div>
             <div className="map-tools" aria-label="Ferramentas do mapa">
               <div className="tool-group mobile-tools">
@@ -620,7 +622,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
                 <button type="button" title="Aproximar" aria-label="Aproximar" onClick={() => map.current?.zoom(1)}><Plus size={19} /></button>
                 <button type="button" title="Afastar" aria-label="Afastar" onClick={() => map.current?.zoom(-1)}><Minus size={19} /></button>
                 <button type="button" title="Voltar à área da rede" aria-label="Voltar à área da rede" onClick={() => {
-                  map.current?.home(); setSearchPoint(null); setSelection(null);
+                  if (!demoEnabled && network && network.nodes.length + network.lines.length) {
+                    map.current?.fit({ type: 'FeatureCollection', features: [...network.nodes, ...network.lines] });
+                  } else map.current?.home();
+                  setSearchPoint(null); setSelection(null);
                 }}><Crosshair size={18} /></button>
               </div>
               <div className="tool-group draw-tools">

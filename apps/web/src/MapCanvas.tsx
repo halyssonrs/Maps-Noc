@@ -4,6 +4,7 @@ import {
 } from 'maplibre-gl';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { BASE_STYLES, baseUrlFor, schematicStyle, styleAttribution, type BaseId, type BaseStyleId } from './basemap';
+import { demoEnabled } from './demoMode';
 import { center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
 import {
@@ -39,7 +40,10 @@ interface MapCanvasProps extends MapLayers {
   onCluster: () => void;
 }
 
+const initialCenter: Coordinate = demoEnabled ? center : [-53, -14];
+
 function initialZoom(): number {
+  if (!demoEnabled) return 4;
   return window.matchMedia('(max-width: 700px)').matches ? 12.75 : 13.55;
 }
 
@@ -67,7 +71,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       map.easeTo({ zoom, duration: 230 });
       zoomTarget.current = zoom;
     },
-    home: () => instance.current?.easeTo({ center, zoom: initialZoom(), bearing: 0, pitch: 0, duration: 400 }),
+    home: () => instance.current?.easeTo({ center: initialCenter, zoom: initialZoom(), bearing: 0, pitch: 0, duration: 400 }),
     locate: (location) => instance.current?.easeTo({ center: location, zoom: 16.8, duration: 420 }),
     fit: (collection) => {
       const map = instance.current;
@@ -85,7 +89,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       map = new LibreMap({
         container: target.current,
         style: schematicStyle(),
-        center,
+        center: initialCenter,
         zoom: initialZoom(),
         maxZoom: 21,
         minZoom: 2,

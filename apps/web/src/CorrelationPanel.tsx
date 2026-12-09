@@ -1,3 +1,4 @@
+import { demoEnabled } from './demoMode';
 import { GitMerge, MapPin, X } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import type { Coordinate } from './data';
@@ -211,7 +212,7 @@ export function CorrelationPanel({ onClose, onLocate }: { onClose: () => void; o
       </form>}
       {view === 'import' && <form className="inv-form" onSubmit={event => { event.preventDefault(); void preview(); }}>
         <label>Arquivo JSON<input disabled={busy} type="file" accept=".json,application/json" onChange={event => void loadFile(event)} /></label>
-        <button type="button" className="inv-secondary" disabled={busy} onClick={() => { setRaw(JSON.stringify(example, null, 2)); setReview(null); }}>Carregar exemplo fictício</button>
+        {demoEnabled && <button type="button" className="inv-secondary" disabled={busy} onClick={() => { setRaw(JSON.stringify(example, null, 2)); setReview(null); }}>Carregar exemplo fictício</button>}
         <label>Conteúdo do lote<textarea required disabled={busy} rows={7} value={raw} maxLength={2_500_000}
           onChange={event => { setRaw(event.target.value); setReview(null); }} /></label>
         <button className="inv-secondary" disabled={busy}>Validar lote</button>

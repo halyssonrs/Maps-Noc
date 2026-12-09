@@ -183,3 +183,18 @@ SOUL_INVENTORY_TEST_DB=1 SOUL_DATABASE_URL='postgresql://localhost/soul_test' py
 ```
 
 A URL aponta para um banco descartável com migrações e fixtures. Ajuste a autenticação local pelo mecanismo padrão do PostgreSQL. Os testes escrevem e excluem dados fictícios. O teste do frontend de autenticação usa resposta simulada e pode ser executado em `apps/web` com `npm ci`, `npx playwright install chromium` e `SOUL_TEST_AUTH=true npm test -- auth.spec.ts`. Complete a validação no Linux com o teste HTTPS do item 3 e um ensaio de backup e restauração do item 9.
+
+
+## Auditar dados de demonstração existentes
+
+Desativar o modo de demonstração impede nova carga automática, mas não apaga um banco existente. Se você está saindo de uma instalação antiga onde o coletor rodava em demo, pare esse coletor antes da auditoria; não pare um coletor que já esteja em modo real. No Compose base, o comando é `sudo docker compose --profile zabbix stop zabbix-poller`.
+
+A partir da raiz do repositório atualizado, escolha o modo que corresponde à sua instalação:
+
+```bash
+sudo bash scripts/audit-demo.sh base
+# Ou, na instalação com .env.production:
+sudo bash scripts/audit-demo.sh production
+```
+
+Se você usou um nome de projeto diferente do padrão, acrescente `--project-name NOME`. O script só lê o banco existente; não inicia contêineres, não imprime segredos e não remove dados. Ele lista **candidatos que coincidem com identificadores das cargas de teste** (inclusive códigos genéricos que podem ter sido usados em registros reais). Revise a origem e as dependências e faça um backup antes de arquivar itens confirmados. Não use a lista como comando de exclusão, não derrube os volumes e não presuma que dados fictícios criados manualmente sejam reconhecidos.

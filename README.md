@@ -1,6 +1,6 @@
 # SOUL Maps NOC
 
-Plataforma GIS para inventário de rede FTTH/GPON, monitoramento operacional e análise de impacto. A etapa 1 entrega a arquitetura, a migração inicial e o ambiente local de dados com um cenário fictício.
+Plataforma GIS para inventário de rede FTTH/GPON, monitoramento operacional e análise de impacto. Uma instalação nova começa sem inventário ou telemetria fictícios. A demonstração é reservada a ambientes de desenvolvimento explicitamente configurados.
 
 - [Arquitetura e decisões técnicas](docs/arquitetura.md)
 - [Roadmap e critérios de conclusão](ROADMAP.md)
@@ -22,7 +22,13 @@ O script gera um segredo aleatório em `.secrets/postgres_password` e reutiliza 
 docker compose exec postgres psql -U soul_admin -d soul_maps_noc -c "SELECT code, kind, vendor FROM noc.asset ORDER BY code;"
 ```
 
-A migração e os dados fictícios são carregados no primeiro provisionamento do volume. Preserve o segredo enquanto reutilizar o volume. Se precisar de uma instância limpa para testes, use outro nome de projeto com `docker compose -p soul-maps-noc-test`, que provisiona seu próprio volume. Para suspender os serviços locais preservando o volume, execute `docker compose stop`.
+O primeiro provisionamento carrega o esquema, sem registros fictícios por padrão. Preserve o segredo enquanto reutilizar o volume. Se precisar de uma instância limpa para testes, use outro nome de projeto com `docker compose -p soul-maps-noc-test`, que provisiona seu próprio volume. Para suspender os serviços locais preservando o volume, execute `docker compose stop`.
+
+### Dados fictícios: apenas em testes
+
+Em um **projeto Docker descartável separado**, defina `SOUL_INVENTORY_DEMO=true` antes do primeiro provisionamento. Zabbix e RADIUS simulados exigem `SOUL_ZABBIX_MODE=demo` com o perfil `zabbix` e `SOUL_RADIUS_SOURCE=demo`, respectivamente. Para usar os exemplos locais do frontend no Vite, defina também `VITE_SOUL_DEMO=true`; esse modo não está disponível no build de produção.
+
+Se você reaproveitar um volume que já recebeu exemplos, [audite os registros existentes antes de remover](docs/implantacao-linux.md#auditar-dados-de-demonstração-existentes). Não apague o volume para fazer essa triagem.
 
 ## Testes automatizados
 
@@ -34,7 +40,7 @@ O script valida o Compose, aguarda os serviços saudáveis e verifica geometria,
 
 ## Módulo de mapas
 
-O módulo em `apps/web` funciona com um inventário fictício local. Use Node.js 20.19+ ou 22.12+ e abra a URL local indicada pelo Vite.
+O módulo em `apps/web` usa o inventário da API. Sem API, o mapa não mostra registros de exemplo. Use Node.js 20.19+ ou 22.12+ e abra a URL local indicada pelo Vite.
 
 ```powershell
 cd apps/web
@@ -42,13 +48,13 @@ npm ci
 npm run dev
 ```
 
-Experimente buscar `Avenida da Fibra, 100`, `Rua das Conexões, 28` ou `POP-DEMO`. A pesquisa padrão é local. Para habilitar a consulta explícita de endereços reais, copie `.env.example` para `.env.local` e configure `VITE_PHOTON_URL` com um endpoint Photon autorizado, HTTPS ou de mesma origem. O endpoint deve aceitar acesso do navegador por CORS quando estiver em outra origem.
+Busque pelo código de um ativo cadastrado. A pesquisa padrão é local. Para habilitar a consulta explícita de endereços reais, copie `.env.example` para `.env.local` e configure `VITE_PHOTON_URL` com um endpoint Photon autorizado, HTTPS ou de mesma origem. O endpoint deve aceitar acesso do navegador por CORS quando estiver em outra origem.
 
 Use os controles à direita para ampliar, afastar, voltar à área de demonstração, desenhar uma rota ou medir distâncias. Selecione dois ou mais pontos e conclua o traçado. As camadas importadas, rotas e medições existem durante a sessão atual. A rota segue os vértices escolhidos e a distância é a soma geodésica dos segmentos.
 
 O botão de importação aceita GeoJSON WGS 84 e KML de até 5 MB por arquivo e 10.000 feições ativas no conjunto de camadas importadas. A leitura é feita no navegador. Links de rede do KML ficam inativos.
 
-A cartografia usa MapLibre GL JS com os estilos gratuitos e sem chave do OpenFreeMap: Liberty, Bright, Positron, Dark e Fiord. O seletor ao lado dos controles do mapa troca a base sem recarregar a página, preservando equipamentos, cabos, clientes, traçados, filtros e a visão; as camadas NOC são reinstaladas sobre o novo estilo e a atribuição © OpenStreetMap contributors · OpenFreeMap fica no mapa. O padrão é Dark; `VITE_BASEMAP_STYLE` aceita as cinco URLs, uma URL customizada (exibida como Personalizada) ou `offline` para iniciar na base esquemática. Se o estilo ou os primeiros tiles estiverem indisponíveis, a aplicação mantém uma base esquemática sintética identificada na barra inferior. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Licença dos dados do OpenStreetMap](https://www.openstreetmap.org/copyright)
+A cartografia usa MapLibre GL JS com os estilos gratuitos e sem chave do OpenFreeMap: Liberty, Bright, Positron, Dark e Fiord. O seletor ao lado dos controles do mapa troca a base sem recarregar a página, preservando equipamentos, cabos, clientes, traçados, filtros e a visão; as camadas NOC são reinstaladas sobre o novo estilo e a atribuição © OpenStreetMap contributors · OpenFreeMap fica no mapa. O padrão é Dark; `VITE_BASEMAP_STYLE` aceita as cinco URLs, uma URL customizada (exibida como Personalizada) ou `offline` para iniciar na base esquemática. Se o estilo ou os primeiros tiles estiverem indisponíveis, a aplicação mantém um fundo local sem ruas inventadas, identificado na barra inferior. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Licença dos dados do OpenStreetMap](https://www.openstreetmap.org/copyright)
 
 ### Testes do mapa
 
@@ -70,7 +76,7 @@ docker compose --profile inventory up -d --build
 docker compose --profile inventory ps
 ```
 
-Execute o frontend conforme [Módulo de mapas](#módulo-de-mapas). O Vite encaminha `/api/v1` para a API local na porta 8000. O contrato OpenAPI está disponível em `http://127.0.0.1:8000/docs`. O perfil oferece um ambiente de desenvolvimento com dados fictícios. Para aplicar a migração de inventário sem sua carga de demonstração, defina `SOUL_INVENTORY_DEMO=false` antes da primeira execução do perfil. O bootstrap da etapa 1 mantém sua própria carga fictícia.
+Execute o frontend conforme [Módulo de mapas](#módulo-de-mapas). O Vite encaminha `/api/v1` para a API local na porta 8000. O contrato OpenAPI está disponível em `http://127.0.0.1:8000/docs`. O perfil inicia com um banco novo sem dados fictícios. Uma atualização não remove nem sobrescreve registros de um volume existente.
 
 1. Abra **Inventário → Cadastro**. Crie POPs, OLTs, postes, caixas de emenda, CTOs, splitters, ONUs, cabos ou clientes. Digite as coordenadas ou selecione a posição no mapa. Para cabos, adicione os vértices em sequência e indique as fibras e os postes do traçado.
 2. Cadastre as **portas PON** em OLTs e as **portas ópticas** de entrada e saída dos demais elementos aplicáveis.
@@ -120,7 +126,7 @@ npm test -- inventory.spec.ts
 
 Para habilitar **Zabbix e NetBox em uma VM Linux nova**, siga o [guia integrado de preparação e testes](docs/piloto-zabbix-netbox.md).
 
-O perfil `inventory` inicia o coletor em **modo simulado** e aplica a migração 004. Na interface, abra **Zabbix** para consultar grupos, hosts, itens, problemas ativos e telemetria. Vincule um host a um equipamento do inventário para exibir a disponibilidade no mapa. **Sincronizar** solicita uma nova coleta ao processo em segundo plano.
+O perfil `inventory` aplica a migração 004. Na instalação local, o coletor só sobe com o perfil `zabbix`; sem configuração, não há coleta simulada. Na interface, abra **Zabbix** para consultar grupos, hosts, itens, problemas ativos e telemetria. Vincule um host a um equipamento do inventário para exibir a disponibilidade no mapa. **Sincronizar** solicita uma nova coleta ao processo em segundo plano.
 
 No simulador, Huawei aparece online, Parks offline, ZTE com amostras desatualizadas e Intelbras com informação indisponível. Os templates `SOUL Demo <fabricante>` são exemplos sintéticos.
 
@@ -128,7 +134,7 @@ No simulador, Huawei aparece online, Parks offline, ZTE com amostras desatualiza
 
 1. No Zabbix, use um usuário dedicado com acesso de **leitura** aos grupos desejados e um API token associado a ele. Limite a função de API aos métodos `hostgroup.get`, `host.get`, `item.get`, `problem.get` e `trigger.get`. O conector consulta `apiinfo.version` antes de autenticar. [Permissões e tokens do Zabbix](https://www.zabbix.com/documentation/current/en/manual/web_interface/frontend_sections/users/api_tokens)
 2. Após executar `./scripts/init-dev.ps1`, guarde somente o token em `.secrets/zabbix/token`. Configure `SOUL_ZABBIX_MODE=live`, `ZABBIX_URL` com o frontend HTTPS do Zabbix e, opcionalmente, `ZABBIX_GROUP_IDS` com IDs numéricos separados por vírgula. O intervalo padrão é de 60 s, ajustável em `ZABBIX_INTERVAL_SECONDS`. Para uma CA interna, coloque o certificado PEM na pasta de segredos do Zabbix e configure `ZABBIX_CA_FILE=/run/soul-zabbix/<arquivo>.pem`.
-3. Execute `docker compose --profile inventory up -d --build`. Após a coleta, localize o host pelo grupo, vincule o equipamento e configure as regras em **Zabbix → Mapeamentos**.
+3. Execute `docker compose --profile inventory --profile zabbix up -d --build`. Após a coleta, localize o host pelo grupo, vincule o equipamento e configure as regras em **Zabbix → Mapeamentos**.
 
 ### Mapeamento por fabricante
 
@@ -190,7 +196,7 @@ A validação no servidor real ainda não conclui o handshake TLS. Em 2026-12-08
 
 No mapa, abra **RADIUS**. A aba **Sessões ativas** mostra sessões abertas com registro recente. **Histórico de disponibilidade** lista os intervalos de conexão, o último registro, a duração observada e o NAS. Use o username completo para consultar um assinante. No cenário fictício, `demo01@example.test` tem uma sessão ativa e uma encerrada, e `demo02@example.test` tem uma sessão com atualização atrasada.
 
-A API consulta uma fonte por instalação, sob demanda, pelo perfil Compose `inventory`. O padrão é `SOUL_RADIUS_SOURCE=demo`. Para configurar outro adaptador, execute `scripts/init-dev.ps1` e coloque o arquivo indicado em `.secrets/radius/`. A API recebe esse diretório com montagem somente leitura. Restrinja os arquivos ao administrador e ao usuário de execução da API.
+A API consulta uma fonte por instalação, sob demanda, pelo perfil Compose `inventory`. O padrão é `SOUL_RADIUS_SOURCE=disabled`. Para configurar outro adaptador, execute `scripts/init-dev.ps1` e coloque o arquivo indicado em `.secrets/radius/`. A API recebe esse diretório com montagem somente leitura. Restrinja os arquivos ao administrador e ao usuário de execução da API.
 
 | SOUL_RADIUS_SOURCE | Arquivo | Contrato da fonte |
 | --- | --- | --- |
@@ -268,7 +274,7 @@ O fluxo `/api/v1/noc/stream` usa WebSocket da própria origem. O navegador recon
 
 ## Sandbox óptico FTTH
 
-Abra **Sandbox** para usar o exemplo fictício, editar os componentes ou copiar um serviço ativo do inventário. O cenário permite adicionar, remover e ajustar trechos, fusões, conectores e splitters. Informe a potência de transmissão da OLT, a sensibilidade da ONU e a reserva de engenharia. Os ajustes ficam no painel durante a sessão de trabalho.
+Abra **Sandbox** para começar com os campos vazios ou copiar um serviço ativo do inventário. O cenário permite adicionar, remover e ajustar trechos, fusões, conectores e splitters. Informe a potência de transmissão da OLT, a sensibilidade da ONU e a reserva de engenharia. Os ajustes ficam no painel durante a sessão de trabalho.
 
 Ao copiar um caminho, o comprimento vem do traçado geográfico mais a reserva de cada cabo. O cenário inicial adota 0,25 dB/km, 0,10 dB por fusão, 0,30 dB por conexão e 0,50 dB de perda excedente por splitter. A contagem de saídas vem do cadastro do splitter, com mínimo inicial de duas. Fusões e conectores iniciais são hipóteses baseadas nos tipos de passagem. Revise quantidades, comprimentos, valores de datasheet e coeficientes para o comprimento de onda utilizado.
 

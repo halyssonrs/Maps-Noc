@@ -5,7 +5,7 @@ import { searchDemo, searchPhoton } from './geography';
 
 const endpoint: string | undefined = import.meta.env.VITE_PHOTON_URL?.trim();
 
-export function SearchBox({ onSelect, inventoryResults, inventoryOnly = false }: { onSelect: (result: SearchResult) => void; inventoryResults?: SearchResult[]; inventoryOnly?: boolean }) {
+export function SearchBox({ onSelect, inventoryResults, inventoryOnly = false, allowDemo = false }: { onSelect: (result: SearchResult) => void; inventoryResults?: SearchResult[]; inventoryOnly?: boolean; allowDemo?: boolean }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [remote, setRemote] = useState<SearchResult[]>([]);
@@ -14,7 +14,7 @@ export function SearchBox({ onSelect, inventoryResults, inventoryOnly = false }:
   const input = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const request = useRef<AbortController | null>(null);
-  const local = searchDemo(query, inventoryResults, !inventoryOnly);
+  const local = searchDemo(query, allowDemo ? inventoryResults : inventoryResults ?? [], allowDemo && !inventoryOnly);
   const results = remote.length ? remote : local;
 
   useEffect(() => {
@@ -99,8 +99,8 @@ export function SearchBox({ onSelect, inventoryResults, inventoryOnly = false }:
               <span><strong>{result.label}</strong><small>{result.detail}</small></span>
             </button>
           ))}
-          {!results.length && <p className="search-message" role="status">{pending ? 'Buscando endereços…' : message || 'Sem correspondências no cenário fictício.'}</p>}
-          {!results.length && endpoint && query.trim().length >= 3 && !pending && (
+          {!results.length && <p className="search-message" role="status">{pending ? 'Buscando endereços…' : message || 'Nenhum resultado encontrado.'}</p>}
+          {!results.length && !inventoryOnly && endpoint && query.trim().length >= 3 && !pending && (
             <button className="search-external" type="submit">Consultar geocodificador</button>
           )}
           {remote.length > 0 && <p className="search-message">Endereços de contribuidores do OpenStreetMap.</p>}

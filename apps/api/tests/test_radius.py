@@ -87,3 +87,11 @@ def test_staleness_boundary_and_missing_stop():
 def test_failed_source_does_not_look_empty(monkeypatch):
     monkeypatch.setenv("SOUL_RADIUS_SOURCE", "unconfigured")
     assert client.post(path, json={}).status_code == 503
+
+
+def test_unconfigured_radius_never_returns_demo(monkeypatch):
+    from app.radius import subscriber_observations
+
+    monkeypatch.delenv("SOUL_RADIUS_SOURCE", raising=False)
+    assert client.post(path, json={}).status_code == 503
+    assert subscriber_observations(["demo01@example.test"]) == ({}, "disabled")

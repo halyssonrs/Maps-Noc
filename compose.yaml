@@ -7,7 +7,7 @@ services:
       POSTGRES_DB: soul_maps_noc
       POSTGRES_USER: soul_admin
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-      SOUL_INVENTORY_DEMO: "${SOUL_INVENTORY_DEMO:-true}"
+      SOUL_INVENTORY_DEMO: "${SOUL_INVENTORY_DEMO:-false}"
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     secrets:
       - postgres_password
@@ -48,7 +48,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      SOUL_INVENTORY_DEMO: "${SOUL_INVENTORY_DEMO:-true}"
+      SOUL_INVENTORY_DEMO: "${SOUL_INVENTORY_DEMO:-false}"
     secrets: [postgres_password, inventory_db_password]
     volumes:
       - ./infra/db/inventory-upgrade.sql:/opt/soul/inventory-upgrade.sql:ro
@@ -73,7 +73,7 @@ services:
       PGDATABASE: soul_maps_noc
       PGUSER: soul_api
       SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
-      SOUL_RADIUS_SOURCE: "${SOUL_RADIUS_SOURCE:-demo}"
+      SOUL_RADIUS_SOURCE: "${SOUL_RADIUS_SOURCE:-disabled}"
       SOUL_RADIUS_MAX_AGE_SECONDS: "${SOUL_RADIUS_MAX_AGE_SECONDS:-900}"
       SOUL_DIAGNOSTIC_RULES_FILE: "${SOUL_DIAGNOSTIC_RULES_FILE:-}"
       SOUL_NOC_OFFLINE_MAX_AGE_SECONDS: "${SOUL_NOC_OFFLINE_MAX_AGE_SECONDS:-86400}"
@@ -90,7 +90,7 @@ services:
     networks: [data, api_ingress]
 
   zabbix-poller:
-    profiles: [inventory]
+    profiles: [zabbix]
     build: ./apps/api
     command: ["python", "-m", "app.zabbix_worker"]
     depends_on:
@@ -102,7 +102,7 @@ services:
       PGDATABASE: soul_maps_noc
       PGUSER: soul_api
       SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
-      SOUL_ZABBIX_MODE: "${SOUL_ZABBIX_MODE:-demo}"
+      SOUL_ZABBIX_MODE: "${SOUL_ZABBIX_MODE:-live}"
       ZABBIX_URL: "${ZABBIX_URL:-}"
       ZABBIX_GROUP_IDS: "${ZABBIX_GROUP_IDS:-}"
       ZABBIX_INTERVAL_SECONDS: "${ZABBIX_INTERVAL_SECONDS:-60}"

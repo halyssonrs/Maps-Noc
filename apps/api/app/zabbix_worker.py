@@ -69,7 +69,7 @@ def run(mode, interval):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    configured_mode = os.getenv("SOUL_ZABBIX_MODE", "demo")
+    configured_mode = os.getenv("SOUL_ZABBIX_MODE", "live")
     if configured_mode not in ("demo", "live"):
         raise SystemExit("SOUL_ZABBIX_MODE deve ser demo ou live.")
     run(configured_mode, max(15, int(os.getenv("ZABBIX_INTERVAL_SECONDS", "60"))))

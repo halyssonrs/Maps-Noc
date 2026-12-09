@@ -1,3 +1,4 @@
+import { demoEnabled } from './demoMode';
 import { useState } from 'react';
 import { FlaskConical, X } from 'lucide-react';
 import type { Inventory } from './inventory';
@@ -43,7 +44,7 @@ function Numeric({ label, value, onChange, min = 0, max, step = 'any', optional 
 }
 
 export function OpticalSandbox({ inventory, onClose }: { inventory: Inventory | null; onClose: () => void }) {
-  const [scenario, setScenario] = useState(demo);
+  const [scenario, setScenario] = useState<Scenario>(() => demoEnabled ? demo : { tx_dbm: NaN, sensitivity_dbm: NaN, reserve_db: NaN, components: [] });
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [service, setService] = useState('');
   const [linkedService, setLinkedService] = useState('');
@@ -87,9 +88,9 @@ export function OpticalSandbox({ inventory, onClose }: { inventory: Inventory | 
           update(await load<Scenario>(`${servicePath(service)}/scenario?service_id=${service}`));
           setLinkedService(service); setSample(null);
         })}>Copiar caminho para o sandbox</button>
-        <button className="inv-secondary" type="button" disabled={busy} onClick={() => {
+        {demoEnabled && <button className="inv-secondary" type="button" disabled={busy} onClick={() => {
           update(demo); setLinkedService(''); setSample(null); setError('');
-        }}>Carregar exemplo fictício</button>
+        }}>Carregar exemplo fictício</button>}
       </section>
       <form className="inv-stack" onSubmit={event => { event.preventDefault(); void run(async () => setOutcome(await load('/calculate', scenario))); }}>
         <fieldset className="correlation-fields inv-stack" disabled={busy}>

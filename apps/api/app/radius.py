@@ -44,7 +44,7 @@ def normalize(row, cutoff, now):
 @router.post("/sessions")
 def sessions(query: SessionQuery, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    mode = os.getenv("SOUL_RADIUS_SOURCE", "demo")
+    mode = os.getenv("SOUL_RADIUS_SOURCE", "disabled")
     try:
         now = datetime.now(UTC)
         freshness = int(os.getenv("SOUL_RADIUS_MAX_AGE_SECONDS", "900"))
@@ -71,7 +71,7 @@ def subscriber_states(usernames):
 def subscriber_observations(usernames):
     from .radius_sources import SUMMARIES
 
-    mode = os.getenv("SOUL_RADIUS_SOURCE", "demo")
+    mode = os.getenv("SOUL_RADIUS_SOURCE", "disabled")
     if mode == "disabled":
         return {}, "disabled"
     if not usernames:
