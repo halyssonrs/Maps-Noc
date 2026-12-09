@@ -180,3 +180,7 @@ Passaram 54 testes de API, sete testes de navegador, o build e a validação do 
 ### Preparação conjunta em VM Linux
 
 O setup de produção inicializa a configuração local sem substituir valores existentes, monta os segredos de cada integração separadamente e permite verificar Zabbix e NetBox nos contêineres antes de subir a pilha. O checklist do primeiro POP e do grupo piloto está no [guia da VM](docs/piloto-zabbix-netbox.md). A validação contra as fontes reais exige conectividade HTTPS e credenciais de leitura na VM de destino.
+
+### Cadastro de usuários no painel
+
+A migração 021 habilita cadastro e listagem web para administradores. A criação aceita os perfis administrador e somente leitura, valida a sessão administrativa também no banco e registra auditoria sem credenciais. O CLI é mantido para a primeira conta administrativa e manutenção das contas existentes.

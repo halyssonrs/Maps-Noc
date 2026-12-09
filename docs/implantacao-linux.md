@@ -63,7 +63,9 @@ Esse teste percorre o proxy real, verifica o certificado, a resposta de saúde, 
 | `operator` | Inventário, mapa, cadastro, correlação, consultas RADIUS e leitura de hosts e itens Zabbix |
 | `admin` | Permissões do operador, configuração e sincronização do Zabbix e consulta dos eventos de auditoria |
 
-As contas são locais. O CLI permite criar, trocar senha, alterar perfil, desativar e reativar. Cada uma dessas mudanças revoga as sessões existentes da conta alterada. A sessão tem duração máxima de oito horas. A proteção de login limita tentativas numa janela de cinco minutos por conta, origem e orçamento global.
+As contas são locais. Depois de criar a **primeira conta administrativa** pelo comando acima, entre com ela pelo HTTPS e abra **Usuários** na barra superior. Cadastre com **Administrador** (admin do Maps NOC, não root da VM) ou **Somente leitura** (apenas o resumo agregado de monitoramento). A tela lista contas e não mostra senhas. Cadastros são auditados sem segredos. A migração 021 habilita esse fluxo; o perfil Operador existente não é alterado.
+
+O CLI permite criar, trocar senha, alterar perfil, desativar e reativar. Cada uma dessas mudanças revoga as sessões existentes da conta alterada. A sessão tem duração máxima de oito horas. A proteção de login limita tentativas numa janela de cinco minutos por conta, origem e orçamento global.
 
 ```sh
 bash scripts/production.sh run --rm --no-deps account-admin create operador-noc operator
@@ -154,7 +156,7 @@ bash scripts/production.sh up -d --build --wait
 bash scripts/test-production.sh https://noc.example.test
 ```
 
-`inventory-migrate` registra versões em `noc.schema_migration`, usa bloqueio transacional e aplica somente versões ausentes. A instalação atual executa 001 no bootstrap e 002 a 019 no serviço de migração. Se a migração falhar, verifique os logs antes de repetir. Se a atualização mudar o esquema e a versão anterior não puder operá-lo, restaure o backup anterior em um banco separado e volte o código ao commit correspondente. Não remova volumes como parte da atualização.
+`inventory-migrate` registra versões em `noc.schema_migration`, usa bloqueio transacional e aplica somente versões ausentes. A instalação atual executa 001 no bootstrap e 002 a 021 no serviço de migração. Se a migração falhar, verifique os logs antes de repetir. Se a atualização mudar o esquema e a versão anterior não puder operá-lo, restaure o backup anterior em um banco separado e volte o código ao commit correspondente. Não remova volumes como parte da atualização.
 
 ## 9. Restaurar e recuperar
 

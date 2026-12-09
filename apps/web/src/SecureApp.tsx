@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { LogOut, Network, ScrollText } from 'lucide-react';
+import { LogOut, Network, ScrollText, Users } from 'lucide-react';
 import { App } from './App';
+import { UsersPanel } from './users/UsersPanel';
 import { stateLabels, type EquipmentState } from './monitoring';
 
 type Account = { username: string; role: 'admin' | 'operator' | 'viewer' };
@@ -82,7 +83,7 @@ export function SecureApp() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [audit, setAudit] = useState(false);
+  const [section, setSection] = useState<'map' | 'audit' | 'users'>('map');
 
   const sessionRevision = useRef(0);
   const check = useCallback(async () => {
@@ -95,7 +96,7 @@ export function SecureApp() {
         if (revision === sessionRevision.current) { setAccount(current); setError(''); }
       } else if (response.status === 401) {
         setAccount(null);
-        setAudit(false);
+        setSection('map');
       } else {
         throw new Error();
       }
@@ -148,7 +149,7 @@ export function SecureApp() {
       if (!response.ok && response.status !== 401) throw new Error();
       sessionRevision.current++;
       setAccount(null);
-      setAudit(false);
+      setSection('map');
     } catch {
       setError('Falha ao encerrar a sessão. Tente novamente.');
     } finally {
@@ -175,11 +176,16 @@ export function SecureApp() {
     <header className="ops-bar">
       <span><strong>{account.username}</strong> · {roles[account.role]}</span>
       <div className="inv-tabs">
-        {account.role === 'admin' && <button onClick={() => setAudit(!audit)}><ScrollText size={15} />{audit ? 'Voltar ao mapa' : 'Auditoria'}</button>}
+        {account.role === 'admin' && <>
+          <button aria-pressed={section === 'users'} onClick={() => setSection(section === 'users' ? 'map' : 'users')}><Users size={15} />{section === 'users' ? 'Voltar ao mapa' : 'Usuários'}</button>
+          <button aria-pressed={section === 'audit'} onClick={() => setSection(section === 'audit' ? 'map' : 'audit')}><ScrollText size={15} />{section === 'audit' ? 'Voltar ao mapa' : 'Auditoria'}</button>
+        </>}
         <button disabled={busy} onClick={() => void logout()}><LogOut size={15} /> Sair</button>
       </div>
     </header>
     {error && <p className="inv-error" role="alert">{error}</p>}
-    {account.role === 'viewer' ? <Overview /> : audit ? <AuditLog /> : <App role={account.role} />}
+    {account.role === 'viewer' ? <Overview /> :
+      account.role === 'admin' && section === 'users' ? <UsersPanel /> :
+      account.role === 'admin' && section === 'audit' ? <AuditLog /> : <App role={account.role} />}
   </div>;
 }

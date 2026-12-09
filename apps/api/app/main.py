@@ -44,6 +44,7 @@ from .schemas import (
 )
 from .security import enabled
 from .security import router as auth_router
+from .user_admin import router as user_admin_router
 from .topology import (
     CTO_OCCUPANCY,
     lock_topology,
@@ -974,6 +975,7 @@ app.include_router(radius_router)
 app.include_router(correlation_router)
 app.include_router(operations_router)
 app.include_router(auth_router)
+app.include_router(user_admin_router)
 app.include_router(noc_router)
 app.include_router(optical_sandbox_router)
 app.include_router(gis_router)

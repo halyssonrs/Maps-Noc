@@ -248,6 +248,10 @@ A API oferece `GET /api/v1/correlation` para listagem paginada, `POST /api/v1/co
 
 Use o perfil de produção com Caddy, autenticação, perfis de acesso, auditoria, Prometheus e backup cifrado. O manual inclui preparação da VM, contas, TLS, atualização de esquema, backup e recuperação. [Manual de implantação e recuperação](docs/implantacao-linux.md)
 
+### Usuários e permissões
+
+Com autenticação habilitada, **Usuários** aparece na barra superior apenas para administradores. A tela cadastra **Administrador** ou **Somente leitura** e lista as contas existentes. Somente leitura mostra o resumo agregado, sem edição ou dados de assinantes. A migração 021 é necessária. A primeira conta administrativa e a manutenção das contas existentes continuam disponíveis pelo [CLI do manual](docs/implantacao-linux.md#4-contas-perfis-e-dados-dos-assinantes).
+
 ## Painel NOC em tempo real
 
 Abra **Painel NOC** no mapa. Use os filtros de cidade, POP, OLT e porta PON para recortar os indicadores e o mapa. Cadastre a cidade ao criar ou editar um POP. Um POP sem cidade continua disponível na visão geral. A seleção de OLT ou PON mostra enlaces de backbone associados ao POP correspondente.

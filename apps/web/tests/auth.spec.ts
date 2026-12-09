@@ -24,6 +24,34 @@ test('protege a área da aplicação e exibe apenas resumo para consulta', async
   await expect(page.getByText('Online', { exact: true })).toBeVisible();
   await expect(page.getByTestId('map-canvas')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Auditoria' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Usuários' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
+});
+
+test('administrador cadastra uma conta somente leitura no menu Usuários', async ({ page }) => {
+  test.skip(process.env.SOUL_TEST_AUTH !== 'true', 'Requer frontend com autenticação habilitada.');
+  const users: { id: number; username: string; role: string; active: boolean }[] = [];
+  await page.route('**/api/v1/auth/session', route => route.fulfill({ json: { username: 'admin-teste', role: 'admin' } }));
+  await page.route('**/api/v1/auth/users*', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { users, next: null } });
+    const fields = route.request().postDataJSON();
+    expect(fields).toEqual({ username: 'leitor-teste', role: 'viewer', password: 'senha-ficticia-longa' });
+    const user = { id: 1, username: fields.username, role: fields.role, active: true };
+    users.push(user);
+    return route.fulfill({ status: 201, json: user });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Usuários' }).click();
+  await page.getByLabel('Usuário', { exact: true }).fill('leitor-teste');
+  await expect(page.getByLabel('Perfil')).toHaveValue('viewer');
+  await page.getByLabel('Senha', { exact: true }).fill('senha-ficticia-longa');
+  await page.getByLabel('Confirme a senha').fill('senha-incorreta-longa');
+  await page.getByRole('button', { name: 'Cadastrar usuário' }).click();
+  await expect(page.getByRole('alert')).toHaveText('As senhas não coincidem.');
+  expect(users).toHaveLength(0);
+  await page.getByLabel('Confirme a senha').fill('senha-ficticia-longa');
+  await page.getByRole('button', { name: 'Cadastrar usuário' }).click();
+  await expect(page.getByText('Usuário leitor-teste cadastrado.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Contas cadastradas' }).getByText('Somente leitura · Ativo')).toBeVisible();
 });

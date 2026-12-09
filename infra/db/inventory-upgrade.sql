@@ -137,6 +137,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 20) AS netbox_in
 
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 21) AS user_admin_upgraded \gset
+\if :user_admin_upgraded
+\else
+    \ir /opt/soul/migrations/021_web_user_admin.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -164,6 +170,7 @@ GRANT SELECT, UPDATE ON noc.zabbix_sync TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.onu_registration, noc.service_correlation TO soul_api;
 GRANT SELECT, INSERT ON noc.port_history TO soul_api;
 GRANT SELECT ON noc.schema_migration, noc.operator_account TO soul_api;
+GRANT EXECUTE ON FUNCTION noc.create_web_account(text, text, text, text, uuid) TO soul_api;
 GRANT SELECT, INSERT, DELETE ON noc.operator_session TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.login_attempt TO soul_api;
 GRANT SELECT, INSERT ON noc.audit_event TO soul_api;
