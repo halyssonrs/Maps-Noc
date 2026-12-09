@@ -104,6 +104,8 @@ export function GeogridImport({ onMap, onSaved, canUndo }: {
         setFile(event.target.files?.[0] ?? null);
         setMapping({}); setPreview(null); setReport(null); setFields([]); setError(''); setConfirmUndo(false);
       }} /></label>
+      <p className="inv-muted">Para importar uma CTO, informe no campo <strong>Poste da CTO</strong> o identificador do poste físico,
+        não o código de catálogo. Use “01” somente se esse for o identificador do poste que suporta a CTO.</p>
       {fields.length > 0 && <details className="inv-record">
         <summary>Mapear campos do arquivo</summary>
         <div className="inv-form">{Object.entries(mappingFields).map(([key, label]) => {

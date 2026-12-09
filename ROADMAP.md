@@ -196,3 +196,5 @@ Instalações novas partem sem inventário ou telemetria fictícios. Os exemplos
 A migração 023 acrescenta códigos padrão globais por tipo e reaproveita os códigos explícitos dos modelos existentes. O cadastro, a listagem e a exportação distinguem o código herdado do identificador físico, sem mudar vínculos nem preencher códigos fictícios. [Como configurar](README.md#códigos-de-catálogo-por-tipo-ou-modelo)
 
 Passaram 95 testes da API em PostgreSQL 17/PostGIS 3.5 descartável, seis cenários no Chromium, a compilação TypeScript/Vite e a validação do Compose. A atualização 022 → 023 e sua reexecução foram verificadas, sem modificar os ativos preexistentes. A migração na VM operacional permanece pendente.
+
+O assistente de migração distingue o identificador físico do código de catálogo. A prévia aceita `01` como suporte quando esse é o identificador do poste real e não utiliza coincidência de catálogo para vincular uma CTO.
