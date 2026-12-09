@@ -153,10 +153,10 @@ class NetBoxClient:
         return data
 
     def sites(self) -> list[dict[str, Any]]:
-        return self.paginate("sites/sites/")
+        return self.paginate("dcim/sites/")
 
     def locations(self) -> list[dict[str, Any]]:
-        return self.paginate("sites/locations/")
+        return self.paginate("dcim/locations/")
 
     def racks(self) -> list[dict[str, Any]]:
         return self.paginate("dcim/racks/")
@@ -174,7 +174,7 @@ class NetBoxClient:
         return self.paginate("dcim/interfaces/")
 
     def ip_addresses(self) -> list[dict[str, Any]]:
-        return self.paginate("ip-addresses/ip-addresses/")
+        return self.paginate("ipam/ip-addresses/")
 
     def prefixes(self) -> list[dict[str, Any]]:
         return self.paginate("ipam/prefixes/")

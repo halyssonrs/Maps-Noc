@@ -132,11 +132,11 @@ def page(*results: dict[str, Any]) -> dict[str, Any]:
 def netbox_payloads_data() -> dict[str, list[dict[str, Any]]]:
     return {
         "/api/status/": [page({"netbox_version": "4.3.4"})],
-        "/api/sites/sites/": [
+        "/api/dcim/sites/": [
             page({"id": 1, "name": "POP Centro", "slug": "pop-centro", "latitude": -3.7319, "longitude": -38.5267}),
             page({"id": 2, "name": "POP Sem Coordenadas", "slug": "pop-sem-coords"}),
         ],
-        "/api/sites/locations/": [page({"id": 11, "name": "Razão 1", "site": {"id": 1}})],
+        "/api/dcim/locations/": [page({"id": 11, "name": "Razão 1", "site": {"id": 1}})],
         "/api/dcim/racks/": [
             page({"id": 20, "name": "Rack OLT", "site": {"id": 1}, "u_height": 42}),
             page({"id": 21, "name": "Rack Sem Altura", "site": {"id": 1}, "u_height": 0}),
@@ -172,7 +172,7 @@ def netbox_payloads_data() -> dict[str, list[dict[str, Any]]]:
                  "type": {"label": "1000BASE-LX"}},
             )
         ],
-        "/api/ip-addresses/ip-addresses/": [
+        "/api/ipam/ip-addresses/": [
             page({"id": 1000, "address": "10.10.0.10/24",
                   "assigned_object": {"object_type": "dcim.interface", "interface": {"id": 100}}})
         ],
@@ -193,9 +193,10 @@ def netbox_payloads() -> dict[str, list[dict[str, Any]]]:
     return netbox_payloads_data()
 
 
-def test_fetcher_read_only_and_paginates(netbox_payloads):
+@pytest.mark.parametrize("api_suffix", ["", "/api/"])
+def test_fetcher_read_only_and_paginates(netbox_payloads, api_suffix):
     with fake_netbox(netbox_payloads) as fake:
-        client = NetBoxClient(fake.url(), token="test-netbox-token")
+        client = NetBoxClient(fake.url() + api_suffix, token="test-netbox-token")
         try:
             dump = fetch_dump(client, {1})
         finally:
@@ -205,7 +206,11 @@ def test_fetcher_read_only_and_paginates(netbox_payloads):
     assert {"GET"} == {method for method, _, _ in fake.calls}
     assert [site["id"] for site in dump.sites] == [1]
     assert [device["id"] for device in dump.devices] == [10, 11, 12, 13, 14]
-    assert any(path == "/api/dcim/devices/" for _, path, _ in fake.calls)
+    paths = [path for _, path, _ in fake.calls]
+    assert paths.count("/api/dcim/sites/") == 2
+    assert "/api/dcim/locations/" in paths
+    assert "/api/ipam/ip-addresses/" in paths
+    assert "/api/dcim/devices/" in paths
     # O token é enviado apenas no cabeçalho de autorização.
     assert all(headers.get("Authorization") == "Token test-netbox-token" for _, _, headers in fake.calls)
 
