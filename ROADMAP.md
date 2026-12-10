@@ -294,3 +294,7 @@ O Esquema óptico do POP mostra as portas registradas e permite abrir a conexão
 ### Cabeamento interativo no rack
 
 A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. Desenha a prévia antes de confirmar ligações OLT → DIO/ODF, mostra os vínculos nas portas e compartilha o mesmo inventário com o Esquema óptico. A primeira etapa não edita cabos Ethernet nem inventa roteamento físico.
+
+### Gabinete físico do rack inspirado no Packet Tracer
+
+A vista padrão do rack usa uma moldura de gabinete com trilhos numerados, lateral, porta, áreas sem equipamentos e canaleta para vínculos já registrados. Reutiliza a montagem do NetBox e o catálogo de fotos; não substitui a aba Cabeamento nem desenha conexões para outra face como se fossem locais.

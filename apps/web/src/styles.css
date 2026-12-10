@@ -1120,102 +1120,18 @@ h3.inv-section-title { justify-content: flex-start; }
 .cable-color-preview { display: flex; align-items: center; gap: 7px; }
 .cable-color-preview i { width: 16px; height: 10px; border: 1px solid #8390a1; border-radius: 2px; }
 
-/* Physical rack elevation. Each strip is 1U; half-U equipment can share a strip. */
+
+/* Rack controls and assets without a position. Cabinet skin lives in rackCabinet.css. */
 .rack-netbox { display: grid; gap: 10px; min-width: 0; width: 100%; }
 .rack-face-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .rack-face-picker > small { margin-left: auto; color: #a5b8cc; }
-.rack-elevation-frame { display: grid; grid-template-columns: 3rem minmax(0, 1fr); min-width: 0;
-  padding: 3px; border: 1px solid #374a60; border-radius: 7px; background: #101c2b; }
-.rack-elevation-units { display: grid; grid-auto-rows: 34px; color: #a1b7cd; font-size: 11px; font-variant-numeric: tabular-nums; }
-.rack-elevation-units > div { display: grid; place-items: center; border-bottom: 1px solid #283b51; }
-.rack-elevation-bays { position: relative; min-width: 0; border-inline: 4px solid #37475a;
-  background: repeating-linear-gradient(to bottom, #111b29 0 33px, #2b3c51 33px 34px); }
-.rack-elevation-device { position: absolute; left: 2px; right: 2px; display: flex; align-items: center; gap: 5px;
-  padding: 0 5px; border: 1px solid #506983; border-radius: 4px; color: #e1effe; text-align: left;
-  overflow: hidden; background: #233a51; }
-.rack-elevation-device:hover, .rack-elevation-device:focus-visible { background: #315978; z-index: 1; }
-.rack-elevation-device[data-opposite="true"] { background: repeating-linear-gradient(145deg,#263646 0 5px,#203041 5px 10px); }
-.rack-asset-glyph { width: 26px; height: 26px; flex-shrink: 0; }
-.rack-elevation-device[data-half="true"] .rack-asset-glyph { width: 16px; height: 16px; }
-.rack-elevation-device-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.rack-elevation-device-name :is(strong, small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rack-elevation-device-name strong { flex-shrink: 0; font-size: 11px; max-width: 65%; }
-.rack-elevation-device-name small, .rack-elevation-device-meta { color: #b9cfe3; font-size: 10px; }
-.rack-elevation-device-meta { flex-shrink: 0; white-space: nowrap; }
 .rack-unpositioned { display: flex; flex-wrap: wrap; gap: 5px; }
 .rack-unpositioned > h3 { display: flex; width: 100%; align-items: center; gap: 5px; font-size: 12px; }
-@media (max-width: 560px) {
-  .rack-elevation-frame { grid-template-columns: 2.1rem minmax(0, 1fr); }
-  .rack-elevation-device-name small { display: none; }
-  .rack-face-picker > small { margin-left: 0; }
-}
-
-/* A schematic cabinet with the same accessible controls and U geometry as 2D. */
 .rack-rotation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .rack-rotation label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .rack-rotation input { width: clamp(80px, 20vw, 140px); accent-color: #46c9eb; }
 .rack-schematic-note { margin: 0; font-size: 11px; }
-.rack-perspective {
-  --rack-depth: clamp(42px, 12vw, 100px);
-  perspective: 1200px;
-  perspective-origin: center 130px;
-  padding: 28px clamp(32px, 7vw, 86px);
-  border: 1px solid #2a4057;
-  border-radius: 10px;
-  background: radial-gradient(ellipse at 50% 0, #20374b, #09131e 74%);
-}
-.rack-perspective .rack-elevation-frame {
-  position: relative;
-  width: min(100%, 570px);
-  margin-inline: auto;
-  transform: rotateY(var(--rack-angle));
-  transform-origin: center 130px;
-  transform-style: preserve-3d;
-  padding: 8px;
-  border: 2px solid #596d82;
-  border-radius: 5px;
-  background: linear-gradient(90deg, #374a60, #172534 13%, #243748 91%, #405367);
-  box-shadow: 0 8px 24px #02080e;
-}
-.rack-perspective .rack-elevation-frame::before,
-.rack-perspective .rack-elevation-frame::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  box-sizing: border-box;
-  inset-block: -2px;
-  width: var(--rack-depth);
-  border: 2px solid #586d82;
-  background: repeating-linear-gradient(to bottom, #1b2d3d 0 15px, #23394c 15px 17px);
-}
-.rack-perspective .rack-elevation-frame::before {
-  left: -2px;
-  transform-origin: left center;
-  transform: rotateY(90deg);
-}
-.rack-perspective .rack-elevation-frame::after {
-  right: -2px;
-  transform-origin: right center;
-  transform: rotateY(-90deg);
-}
-.rack-perspective .rack-elevation-bays {
-  border-inline-color: #768ba0;
-  box-shadow: inset 0 0 15px #040d19;
-}
-.rack-perspective .rack-elevation-device[data-opposite="false"] {
-  background: linear-gradient(#354d61, #1e3246 52%, #122232 95%);
-  border-color: #70899e;
-  box-shadow: inset 0 1px #839aab70, 0 2px 2px #07121c90;
-}
-.rack-perspective .rack-elevation-device[data-opposite="false"]:is(:hover, :focus-visible) {
-  background: #315978;
-  outline: 2px solid #71d7eb;
-  outline-offset: -2px;
-}
-@media (max-width: 560px) {
-  .rack-perspective { padding-inline: 26px; }
-  .rack-perspective .rack-elevation-frame { padding: 4px; }
-}
+@media (max-width: 560px) { .rack-face-picker > small { margin-left: 0; } }
 
 /* Technical sheet: neutral page, optical connectors facing a central wiring lane. */
 .pop-optical-sheet { border-radius: 8px; padding: clamp(.4rem, 1.3vw, 1rem); }
@@ -1236,11 +1152,6 @@ h3.inv-section-title { justify-content: flex-start; }
 .cto-sheet-svg [data-active-port="true"] .port-label { fill: #085da0; }
 
 
-/* Frontal photos supplied by operators; preserve slot size and face semantics. */
-.rack-equipment-photo {
-  width: clamp(40px, 42%, 220px); height: 100%; min-width: 0; flex-shrink: 1;
-  object-fit: contain; object-position: left center;
-}
 .pop-equipment-photo { width: 44px; height: 28px; object-fit: contain; flex-shrink: 0; }
 .pop-equipment-photo-detail {
   display: block; width: min(100%, 480px); max-height: 160px; object-fit: contain;

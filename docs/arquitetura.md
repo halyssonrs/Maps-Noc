@@ -324,3 +324,7 @@ O painel usa os registros do inventário e a imagem frontal já mantida no catá
 ### Editor de cabeamento do rack
 
 O cliente usa as posições e a face da elevação, mas exibe botões esquemáticos para as portas reais do inventário. A linha tracejada é estado local e não é gravada. A confirmação chama a rota de ligações existente, com o identificador do modelo de cordão; as validações do backend e a migração 034 são reutilizadas. O SVG desenha apenas as duas pontas da mesma vista, a partir das posições dos botões; isso não expressa rota, comprimento ou cruzamento físico.
+
+### Gabinete físico dos racks
+
+A vista física é composta no frontend; não há mudança na importação nem no banco. Altura, posição inicial, ordem de numeração e ocupação por face permanecem vindas da elevação importada. Vãos vazios, canaleta, porta e profundidade visual são elementos esquemáticos. Pontos em chassis sem foto representam somente portas documentadas, sem inferir coordenadas de conectores. Só se traça uma curva quando ambos os equipamentos de uma ligação registrada estão visíveis e montados na mesma face.

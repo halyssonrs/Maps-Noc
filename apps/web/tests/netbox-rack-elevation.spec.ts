@@ -33,6 +33,9 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { ...asset, id: 9, kind: 'olt', code: 'OLT-LOCAL', mount_id: 7, slot: 2,
         vendor: ' PARKS de teste ', model: 'olt fictícia   8p' },
       { ...asset, id: 10, kind: 'olt', code: 'OLT-VARIANTE', mount_id: 7, slot: 1, vendor, model: 'OLT fictícia 16P' },
+      { ...asset, id: 11, kind: 'dio', code: 'DIO-01', vendor: 'Catálogo de teste', model: 'DIO 24F fictício' },
+      { ...asset, id: 12, kind: 'switch', code: 'SW-01', model: 'Switch fictício' },
+      { ...asset, id: 13, kind: 'optical_module', code: 'MOD-01' },
     ],
     rack_layouts: [{ rack_id: 2, start_unit: 1, descending: false }],
     rack_placements: [
@@ -40,15 +43,29 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { rack_id: 2, asset_id: 4, unit: 2, height: 2, face: 'rear', full_depth: false },
       { rack_id: 2, asset_id: 5, unit: 5.5, height: 1.5, face: 'front', full_depth: true },
       { rack_id: 2, asset_id: 6, unit: null, height: 0, face: null, full_depth: false },
+      { rack_id: 2, asset_id: 11, unit: 9, height: 1, face: 'front', full_depth: false },
+      { rack_id: 2, asset_id: 12, unit: 4, height: 1, face: 'front', full_depth: false },
+      { rack_id: 2, asset_id: 13, unit: 5, height: .5, face: 'front', full_depth: false },
     ],
-    cables: [], fibers: [], ports: [], customers: [], services: [], links: [], ctos: [], backbone: [],
+    cables: [], fibers: [], customers: [], services: [], ctos: [], backbone: [],
+    ports: [
+      ...Array.from({ length: 8 }, (_, i) => ({ id: 10 + i, asset_id: 3, label: `PON ${i + 1}`, kind: 'pon' })),
+      ...Array.from({ length: 16 }, (_, i) => ({ id: 20 + i, asset_id: 11, label: `Frente ${i + 1}`, kind: 'optical' })),
+      ...Array.from({ length: 24 }, (_, i) => ({ id: 40 + i, asset_id: 12, label: `ETH ${i + 1}`, kind: 'ethernet' })),
+      { id: 70, asset_id: 4, label: 'PON 1', kind: 'pon' },
+    ],
+    links: [
+      { id: 77, upstream_port_id: 10, downstream_port_id: 20, kind: 'patch', fiber_id: null },
+      { id: 78, upstream_port_id: 70, downstream_port_id: 21, kind: 'patch', fiber_id: null },
+    ],
     equipment_templates: [{ id: 20, name: model, kind: 'olt', vendor, model, has_image: true }], cable_templates: [],
   };
   // NetBox devices often share the POP coordinates. The house must still open the POP.
   await page.route('**/api/v1/inventory', route => route.fulfill({ json: inventory }));
   await page.route('**/api/v1/inventory/catalog/equipment/20/image', route => route.fulfill({
     contentType: 'image/png',
-    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6TQAAAAASUVORK5CYII=', 'base64'),
+    // Original synthetic image used to exercise the catalogue photo slot.
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAPAAAAAqCAIAAAACkkGMAAABhUlEQVR42u3WPU4CURDAcWo7GysrO28giOAusB98eAIbOistPYJnMJTScQcOYW3lSXyJyWZ8Tze7kei82X/yJyELU0zmF0Jvs90RmannXuuHx7CLJCNS27doAU2AJooRdD/JiNTWHnSaE6kN0ARoIjOgB2n+U9v9zlXzBUb+ZaRTHRI0UYSgJwWR2gDdrY5OTl23d/euz/dV8T78FejLSUHxZhK0XBDQgAb0147Pzpv09PxSxcgfjAC6Gehp6QU1paCDS7lsghYLtgY9nJZeUNM5El5qaBS0XBDQgAY0oAENaKgBWgXo17d3+dnVbO4FNZ0j4aVcJkHLBaXVim7dLzSgAR0L6EZ/OQANaEBDDdBaQY9mcy+o6RwJLzUyClou2B50tvCCmlLQwaVcNkGLBQENaEADGtBmQI+zhRfUdI6ElxobBS0XPABoiihAB6DzJcWbTdBiQUADutugr/MlkdoATYAmsgO6WBGprTXopFgRqQ3QBGgiQBNpBJ2WN0RqqwNNZKYPTHZTWE2T3eoAAAAASUVORK5CYII=', 'base64'),
   }));
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
   await page.goto('/');
@@ -67,27 +84,42 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   await rotation.focus();
   await rotation.press('End');
   await expect(rotation).toHaveValue('38');
-  await page.screenshot({ path: testInfo.outputPath('rack-3d.png') });
+  await elevation.locator('.rack-cabinet-stage').screenshot({ path: testInfo.outputPath('rack-3d.png') });
   await elevation.getByRole('button', { name: 'Elevação 2D' }).click();
   await expect(rotation).toHaveCount(0);
   const front = elevation.getByRole('region', { name: 'Vista frontal do rack' });
   const card = front.getByRole('button', { name: 'OLT-FRENTE · NetBox · U2 · 2U' });
   await expect(card).toBeVisible();
-  await expect(card.locator('img')).toHaveJSProperty('naturalWidth', 1);
+  await expect(front).toContainText('10 U · 4 U livres');
+  await expect(front.locator('.rack-cabinet-empty span')).toHaveCount(10);
+  await expect(front.locator('[data-cabinet-cord="77"]')).toHaveCount(1);
+  await expect(front.locator('[data-cabinet-cord="78"]')).toHaveCount(0);
+  await expect(front.getByRole('button', { name: 'MOD-01 · NetBox · U5 · 0,5U' })).toBeVisible();
+  await expect(card.locator('img')).toHaveJSProperty('naturalWidth', 240);
   await expect(card.locator('img')).toHaveAttribute('src', '/api/v1/inventory/catalog/equipment/20/image');
   const bounds = await card.boundingBox();
   expect(bounds?.height).toBe(68);
   await expect(front.getByRole('button', { name: /OLT-TRAS/ })).toHaveCount(0);
   await expect(elevation.getByRole('button', { name: 'ROTEADOR-0U · 0U' })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('frente-netbox.png') });
+  await elevation.locator('.rack-cabinet-stage').screenshot({ path: testInfo.outputPath('frente-netbox.png') });
+  await elevation.getByRole('checkbox', { name: 'Mostrar ligações' }).uncheck();
+  await expect(front.locator('[data-cabinet-cord]')).toHaveCount(0);
+  await elevation.getByRole('checkbox', { name: 'Mostrar ligações' }).check();
+  await elevation.getByRole('button', { name: 'Fechar porta do rack' }).click();
+  await expect(front.locator('.rack-cabinet-door-mesh')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await elevation.getByRole('button', { name: 'Abrir porta do rack' }).click();
+  await expect(card).toBeVisible();
 
   await elevation.getByRole('button', { name: 'Traseira', exact: true }).click();
   const rear = elevation.getByRole('region', { name: 'Vista traseira do rack' });
   const rearOlt = rear.getByRole('button', { name: 'OLT-TRAS · NetBox · U2 · 2U' });
   await expect(rearOlt).toBeVisible();
   await expect(rearOlt.locator('img')).toHaveCount(0);
+  await expect(rear.locator('[data-cabinet-cord]')).toHaveCount(0);
   await expect(rear.getByRole('button', { name: 'SERVIDOR · Ocupado pela outra face · U5,5 · 1,5U' })).toBeVisible();
   await expect(rear.getByRole('button', { name: /OLT-FRENTE/ })).toHaveCount(0);
+  await elevation.locator('.rack-cabinet-stage').screenshot({ path: testInfo.outputPath('traseira-netbox.png') });
 
   await page.getByRole('button', { name: /^RK-LOCAL/ }).first().click();
   const local = page.getByRole('region', { name: 'Elevação do rack local' });

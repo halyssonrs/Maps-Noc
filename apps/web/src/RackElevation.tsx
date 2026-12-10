@@ -1,35 +1,11 @@
+import { useMemo, useState } from 'react';
+import { DoorClosed, DoorOpen, RotateCcw, Server } from 'lucide-react';
+import type { EquipmentPhotoLookup } from './EquipmentPhoto';
+import type { Asset, Inventory, RackLayout, RackPlacement } from './inventory';
 import { RackWiring } from './RackWiring';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Box, RotateCcw, Server } from 'lucide-react';
-import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
-import { isHardwareKind, hardwareSprite, paintHardwareSprite } from './hardwareMapSymbols';
-import { isOpticalMarkerKind, markerHousingColor, paintOpticalMarker } from './assetMapSymbols';
-import { inventoryTitles, type Asset, type Inventory, type RackLayout, type RackPlacement } from './inventory';
+import { RackCabinet } from './RackCabinet';
 
 type Face = 'front' | 'rear';
-const u = (number: number) => number.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-const unitHeight = 34;
-
-export function EquipmentGlyph({ asset }: { asset: Asset }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const supported = isHardwareKind(asset.kind) || isOpticalMarkerKind(asset.kind);
-  useEffect(() => {
-    const ctx = canvas.current?.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, 80, 80);
-    ctx.save();
-    ctx.scale(2, 2);
-    if (isHardwareKind(asset.kind)) {
-      paintHardwareSprite(ctx, hardwareSprite(asset.kind, asset.marker_color,
-        [asset.vendor, asset.model].filter(Boolean).join(' '), asset.marker_style));
-    } else if (isOpticalMarkerKind(asset.kind)) {
-      paintOpticalMarker(ctx, asset.kind, markerHousingColor(asset.kind, asset.marker_color));
-    }
-    ctx.restore();
-  }, [asset.kind, asset.vendor, asset.model, asset.marker_color, asset.marker_style]);
-  return supported ? <canvas ref={canvas} width={80} height={80} className="rack-asset-glyph" aria-hidden="true" /> :
-    <Box className="rack-asset-glyph" size={22} aria-hidden="true" />;
-}
 
 interface Mounted extends RackPlacement {
   asset: Asset;
@@ -41,7 +17,9 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
 }) {
   const [face, setFace] = useState<Face>('front');
   const [mode, setMode] = useState<'3d' | '2d' | 'wiring'>('3d');
-  const [turn, setTurn] = useState(-24);
+  const [turn, setTurn] = useState(-16);
+  const [closed, setClosed] = useState(false);
+  const [showCords, setShowCords] = useState(true);
   const height = rack.slot_count ?? rack.capacity ?? 24;
   const start = layout?.start_unit ?? 1;
   const descending = layout?.descending ?? false;
@@ -74,44 +52,31 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
     </div>
     <div className="rack-face-picker" role="group" aria-label="Face do rack">
       <button type="button" className={face === 'front' ? 'inv-primary' : 'inv-secondary'}
-        aria-pressed={face === 'front'} onClick={() => setFace('front')}>Frente</button>
+        aria-pressed={face === 'front'} onClick={() => { setFace('front'); setClosed(false); }}>Frente</button>
       <button type="button" className={face === 'rear' ? 'inv-primary' : 'inv-secondary'}
-        aria-pressed={face === 'rear'} onClick={() => setFace('rear')}>Traseira</button>
+        aria-pressed={face === 'rear'} onClick={() => { setFace('rear'); setClosed(false); }}>Traseira</button>
 
     </div>
     {mode === '3d' && <div className="rack-rotation">
       <label>Girar rack <input type="range" min="-38" max="38" step="1" value={turn}
         onChange={event => setTurn(Number(event.currentTarget.value))} /></label>
-      <button type="button" className="inv-secondary" onClick={() => setTurn(-24)}>
+      <button type="button" className="inv-secondary" onClick={() => setTurn(-16)}>
         <RotateCcw size={14} aria-hidden="true" /> Restaurar ângulo
       </button>
     </div>}
     {mode === 'wiring' ? <RackWiring key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
       devices={active.filter(p => p.face === face).sort((a, b) => descending ? a.unit! - b.unit! : b.unit! - a.unit!)} /> :
-    <div className={mode === '3d' ? 'rack-scroll rack-perspective' : 'rack-scroll'}>
-      <div className="rack-elevation-frame" style={mode === '3d' ? { '--rack-angle': `${turn}deg` } as CSSProperties : undefined} role="region" aria-label={face === 'front' ? 'Vista frontal do rack' : 'Vista traseira do rack'}>
-        <div className="rack-elevation-units" aria-hidden="true">{units.map(unit => <div key={unit}>U{unit}</div>)}</div>
-        <div className="rack-elevation-bays" style={{ height: units.length * unitHeight }}>
-          {active.map(p => {
-            const unit = p.unit!;
-            const top = (descending ? unit - start : start + height - unit - p.height) * unitHeight;
-            const description = p.face !== face ? 'Ocupado pela outra face' : p.local ? 'Local' : 'NetBox';
-            return <button type="button" key={p.asset_id} className="rack-elevation-device"
-              data-opposite={p.face !== face} data-half={p.height < 1}
-              style={{ top, height: p.height * unitHeight }} onClick={() => onSelect(p.asset_id)}
-              aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
-              <EquipmentPhoto template={face === 'front' && p.face === 'front' ? photoFor(p.asset) : undefined}
-                className="rack-equipment-photo"><EquipmentGlyph asset={p.asset} /></EquipmentPhoto>
-              <span className="rack-elevation-device-name"><strong>{p.asset.code}</strong>
-                <small>{[p.asset.vendor, p.asset.model].filter(Boolean).join(' ') || inventoryTitles[p.asset.kind]}</small></span>
-              <small className="rack-elevation-device-meta">{description} · U{u(unit)} · {u(p.height)}U</small>
-            </button>;
-          })}
+      <>
+        <div className="rack-cabinet-controls">
+          <button type="button" className="inv-secondary" onClick={() => setClosed(value => !value)}>
+            {closed ? <DoorOpen size={15} /> : <DoorClosed size={15} />} {closed ? 'Abrir porta do rack' : 'Fechar porta do rack'}
+          </button>
+          <label><input type="checkbox" checked={showCords} onChange={e => setShowCords(e.target.checked)} /> Mostrar ligações</label>
         </div>
-      </div>
-    </div>
-    }
-    {mode === '3d' && <p className="inv-muted rack-schematic-note">Profundidade ilustrativa. As posições em U seguem o cadastro.</p>}
+        <RackCabinet data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
+          face={face} angled={mode === '3d'} turn={turn} closed={closed} showCords={showCords} photoFor={photoFor} onSelect={onSelect} />
+        <p className="inv-muted rack-schematic-note">Posições em U conforme cadastro. Gabinete, profundidade, conectores sem foto e trajeto das ligações são esquemáticos.</p>
+      </>}
     {withoutSlot.length > 0 && <div className="rack-unpositioned">
       <h3><Server size={15} /> Equipamentos sem posição em U ou 0U</h3>
       {withoutSlot.map(p => <button type="button" className="inv-secondary" key={p.asset_id} onClick={() => onSelect(p.asset_id)}>
