@@ -1,4 +1,4 @@
-import { ArrowLeft, Crosshair, GitFork, Route, X } from 'lucide-react';
+import { ArrowLeft, Crosshair, GitFork, Pencil, Route, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { FiberSwatch } from './CableInterior';
@@ -6,9 +6,9 @@ import { cableFiberLayout, fiberStatus, fiberStatuses, type LaidFiber } from './
 import { indexCableTrace, traceDirections, traceScopes, type TraceScope } from './cableTrace';
 import type { CableRecord, Inventory } from './inventory';
 
-export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap }: {
+export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap, onEdit }: {
   data: Inventory; cable: CableRecord; initialFiberId?: number; autoTrace?: boolean; onClose: () => void;
-  onBox: (boxId: number, fiberId: number) => void; onMap: (features: FeatureCollection) => void;
+  onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId: number) => void; onMap: (features: FeatureCollection) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
@@ -61,7 +61,13 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
     <header className="cable-diagram-header">
       <div><p>Inventário óptico</p><h1 id="cable-diagram-title">Diagrama do cabo · {cable.code}</h1>
         <p>{cable.name} · {count} FO{groups.some(([tube]) => tube > 0) ? ` · ${groups.filter(([tube]) => tube > 0).length} tubos` : ''}</p></div>
-      <button type="button" className="inv-secondary" aria-label="Fechar diagrama do cabo" onClick={onClose}><X size={17} /> Fechar</button>
+      <div className="inv-actions">
+        {onEdit && <>
+          <button type="button" className="inv-secondary" onClick={() => onEdit('ends')}><GitFork size={16} /> Vincular pontas</button>
+          <button type="button" className="inv-secondary" onClick={() => onEdit('edit')}><Pencil size={16} /> Editar cabo</button>
+        </>}
+        <button type="button" className="inv-secondary" aria-label="Fechar diagrama do cabo" onClick={onClose}><X size={17} /> Fechar</button>
+      </div>
     </header>
 
     <div className="cable-diagram-body">

@@ -16,6 +16,8 @@ export interface Path {
   id: string;
   kind: 'route' | 'measure';
   points: Coordinate[];
+  cableEdit?: boolean;
+  selected?: number;
 }
 
 export interface MapLayers {
@@ -185,6 +187,10 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-path-point', type: 'circle', source: 'noc-paths', filter: ['==', ['geometry-type'], 'Point'],
     paint: { 'circle-color': ['match', ['get', 'kind'], 'measure', '#f9cc74', '#6aa9ff'], 'circle-radius': 4,
       'circle-stroke-color': '#0c1722', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'noc-cable-vertices', type: 'circle', source: 'noc-paths', filter: ['has', 'cable_vertex'],
+    paint: { 'circle-radius': ['case', ['==', ['get', 'selected'], true], 9, 6],
+      'circle-color': ['case', ['==', ['get', 'selected'], true], '#ffe790', '#7be7f5'],
+      'circle-stroke-color': '#101e2a', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'noc-search-point', type: 'circle', source: 'noc-search',
     paint: { 'circle-color': '#68b3ff', 'circle-radius': 6, 'circle-stroke-width': 3, 'circle-stroke-color': '#eef7ff',
       'circle-translate': [0, -26] } });
@@ -226,9 +232,9 @@ export function syncImports(map: Map, imports: ImportLayer[]): void {
 }
 
 export function syncPaths(map: Map, paths: Path[], draft: Path | null): void {
-  const features = (draft ? [...paths, draft] : paths).flatMap(({ points, kind }) => {
-    const features: Feature<Geometry>[] = points.map((coordinates) => ({
-      type: 'Feature', properties: { kind }, geometry: { type: 'Point', coordinates },
+  const features = (draft ? [...paths, draft] : paths).flatMap(({ points, kind, cableEdit, selected }) => {
+    const features: Feature<Geometry>[] = points.map((coordinates, index) => ({
+      type: 'Feature', properties: { kind, ...(cableEdit ? { cable_vertex: index, selected: selected === index } : {}) }, geometry: { type: 'Point', coordinates },
     }));
     if (points.length > 1) {
       features.unshift({ type: 'Feature', properties: { kind }, geometry: { type: 'LineString', coordinates: points } });

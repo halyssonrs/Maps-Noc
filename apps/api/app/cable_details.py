@@ -46,15 +46,24 @@ def edit_cable_details(db, record_id, data, changes, params):
     ).fetchone()
     if not row:
         raise HTTPException(404, "Cabo não encontrado.")
+    changed_end = any(
+        field.endswith(("_asset_id", "_site_id")) and row[field] != getattr(data, field)
+        for field in fields
+    )
     row.update({field: getattr(data, field) for field in fields})
     terminals = validate_cable_details(db, row)
-    if terminals and db.execute(
+    if changed_end and terminals and db.execute(
         """SELECT 1 FROM noc.fiber f JOIN noc.optical_edge e ON e.fiber_id = f.id
            JOIN noc.port u ON u.id = e.upstream_port_id JOIN noc.port d ON d.id = e.downstream_port_id
-           WHERE f.cable_id = %s AND NOT (%s::bigint[] <@ ARRAY[u.asset_id, d.asset_id]) LIMIT 1""",
+           JOIN noc.asset ua ON ua.id = u.asset_id JOIN noc.asset da ON da.id = d.asset_id
+           WHERE f.cable_id = %s AND EXISTS (
+               SELECT FROM noc.asset a WHERE a.id = ANY(%s::bigint[])
+                 AND a.id NOT IN (u.asset_id, d.asset_id)
+                 AND NOT (a.kind IN ('cto', 'splice') AND a.id IN (COALESCE(ua.mount_id, 0), COALESCE(da.mount_id, 0)))
+           ) LIMIT 1""",
         (record_id, terminals),
     ).fetchone():
-        raise HTTPException(409, "As terminações informadas conflitam com fibras já conectadas.")
+        raise HTTPException(409, "A alteração conflita com fibras já conectadas. Confira as terminações no editor de fusões.")
     for name in fields:
         changes.append(sql.SQL("{} = %s").format(sql.Identifier(name)))
         params.append(row[name])

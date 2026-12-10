@@ -234,3 +234,7 @@ A abertura pelo mapa mostra cabos por direção, tubos, portas, splitters e um r
 ### Rastreio da fibra a partir da caixa ou do cabo
 
 O operador escolhe ambos os sentidos ou recorta a navegação para montante/jusante. O mapa distingue o cabo inicial dos demais trechos e localiza a porta em que o registro termina sem continuidade. O recorte não altera dados nem atribui falha óptica. [Guia de rastreio](README.md#rastrear-fibra). A homologação na VM permanece pendente.
+
+### Vincular pontas e editar o traçado de cabos pelo mapa
+
+A ficha do cabo abre ações explícitas de vincular A/Z e editar. As caixas podem ser escolhidas diretamente no mapa. Vértices do traçado existente podem ser movidos, inseridos e removidos no rascunho. O salvamento preserva IDs de fibras e conexões. [Guia](README.md#vincular-e-editar-um-cabo-pelo-mapa). A homologação na VM permanece pendente.

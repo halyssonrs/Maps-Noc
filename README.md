@@ -403,6 +403,12 @@ Informe a metragem medida sem reserva quando disponível. A ficha separa a dist�
 
 Escolha **Origem do cabo** e **Destino do cabo** para terminar o cabo em DIO, caixa de emenda, splitter, CTO, ODF, OLT ou ONU. Em **Inventário → Conexões**, selecione a fibra e as portas correspondentes. Para unir dois cabos, termine suas fibras em uma entrada e uma saída do mesmo equipamento e use **Fundir fibras de dois cabos**. O seletor exibe o cabo, a fibra, o tubo, a posição e o padrão de cada lado. A fusão faz parte do caminho óptico e é removida automaticamente se uma de suas terminações for removida.
 
+### Vincular e editar um cabo pelo mapa
+
+1. Clique no cabo e escolha **Vincular pontas**. Indique a origem A e o destino Z pela lista ou use **Escolher no mapa** para clicar na CTO ou caixa de emenda. Clique em **Salvar vínculos**. Para vincular várias caixas em sequência, cadastre um trecho de cabo entre cada par de caixas; cruzar uma CTO no desenho não é o mesmo que terminar nela.
+2. No diagrama, escolha **Editar cabo** para mudar o nome, a metragem medida, a reserva técnica ou as observações. Em **Editar traçado no mapa**, arraste um vértice ou selecione-o e use **Mover vértice**. Use **Inserir vértice** e clique perto do trecho desejado, ou selecione um vértice para removê-lo.
+3. Clique em **Aplicar traçado** para voltar à ficha e depois em **Salvar cadastro**. Cancelar no mapa conserva o traçado anterior. Editar o traçado não recria fibras, não desfaz fusões e não muda os vínculos A/Z. A API recusa mudanças de ponta incompatíveis com fibras já ligadas.
+
 Abra **Ficha de cabo** para examinar o interior e administrar os estados das fibras. Uma ligação marca a fibra como **Ocupada**. Em fibras livres, use **Reservar**. **Manutenção** pode ser anotada com ou sem ligação existente. Para criar uma nova ligação, a fibra deve estar **Livre**.
 
 ## Migrar inventário do GeoGrid Maps

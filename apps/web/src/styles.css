@@ -1051,3 +1051,14 @@ h3.inv-section-title { justify-content: flex-start; }
 .trace-gap-list small { display: block; color: #f0dbc8; }
 .cable-diagram-header { position: sticky; inset-block-start: 0; z-index: 2; background: #111e2c; }
 .cable-trace { scroll-margin-block-start: 6rem; }
+
+.cable-terminal-fields { min-width: 0; display: grid; gap: .45rem; padding: .6rem; border: 1px solid #36536a; border-radius: .5rem; }
+.cable-terminal-fields legend { padding-inline: .25rem; font-weight: 700; }
+.cable-terminal-field { display: grid; gap: .35rem; align-content: start; min-width: 0; }
+.cable-terminal-field button { justify-self: start; }
+.cable-route-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .35rem 0; }
+.cable-route-actions label { display: flex; align-items: center; gap: .25rem; font-size: .8rem; }
+.cable-route-actions button, .cable-route-actions select { display: inline-flex; align-items: center; gap: .25rem;
+  padding: .3rem; color: #ebf6fc; background: #1c384b; border: 1px solid #56738a; border-radius: .35rem; font-size: .75rem; }
+.cable-route-actions button[aria-pressed="true"] { outline: 2px solid #78e2eb; outline-offset: -2px; }
+.cable-route-actions button:disabled { opacity: .5; }

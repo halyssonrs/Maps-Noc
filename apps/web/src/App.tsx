@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import type { FeatureCollection } from 'geojson';
 import { assets, categories, connections, type Coordinate, type NetworkKind, type SearchResult } from './data';
 import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
+import { CableRouteTools } from './CableRouteTools';
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
 import { ArchiveDialog, TrashPanel, type DeletionTarget, type DeletableEntity } from './deletionUi';
 import { BaseSwitcher } from './BaseSwitcher';
@@ -26,7 +27,7 @@ import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
 import type { EditableRecord, MapPick } from './InventoryForm';
-import { networkFrom, nearestPole, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type Trace } from './inventory';
+import { networkFrom, nearestPole, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type CableRecord, type Trace } from './inventory';
 
 const icons = {
   pop: Server, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
@@ -218,6 +219,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const traceGaps = useMemo(() => spliceTrace?.features.flatMap(feature => feature.geometry.type === 'Point' && feature.properties?.kind === 'trace-gap'
     ? [{ label: String(feature.properties.label), reason: String(feature.properties.reason), id: Number(feature.properties.port_id),
       point: feature.geometry.coordinates as Coordinate }] : []) ?? [], [spliceTrace]);
+  const cableTerminals = useMemo(() => new Set(inventory?.assets.filter(asset => asset.kind === 'cto' || asset.kind === 'splice').map(asset => asset.id)), [inventory?.assets]);
   const spliceBox = inventory?.assets.find(asset => asset.id === spliceEditorId);
   const diagramCable = inventory?.cables.find(cable => cable.id === cableView?.id);
   const showingDemo = demoEnabled && !role && !inventory;
@@ -350,6 +352,17 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
 
   function handleSelection(next: Selection | null) {
     setContextMenu(null);
+    if (picker?.kind === 'terminal') {
+      const asset = inventory?.assets.find(item => item.id === next?.assetId && (item.kind === 'cto' || item.kind === 'splice'));
+      if (!asset) {
+        setNotice({ text: 'Escolha uma CTO ou caixa de emenda cadastrada. Pontos pendentes não podem ser vinculados.', error: true });
+        return;
+      }
+      picker.receive(asset.id);
+      setPicker(null);
+      setNotice(null);
+      return;
+    }
     setSelection(next);
     if (!next || !inventory || geogridPreview) return;
     if (editLocation) {
@@ -386,7 +399,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     if (site) openPop(site.id);
   }
 
-  const pickLocation = useCallback((point: Coordinate) => {
+  const pickLocation = useCallback((point: Coordinate, insertAfter?: number) => {
     if (picker?.kind === 'point') {
       const pole = picker.inventoryKind === 'cto' || picker.inventoryKind === 'splice'
         ? nearestPole(point, inventory)
@@ -396,8 +409,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     } else {
       setPicker((current) => {
         if (current?.kind !== 'line') return current;
+        if (current.editing) {
+          const previous = [...(current.previous ?? []).slice(-24), current.points];
+          if (current.action === 'insert' && insertAfter !== undefined && current.points.length < 5000) {
+            const selected = insertAfter + 1;
+            return { ...current, selected, action: 'select', previous,
+              points: [...current.points.slice(0, selected), point, ...current.points.slice(selected)] };
+          }
+          if (current.action === 'move' && current.selected !== undefined) {
+            return { ...current, action: 'select', previous,
+              points: current.points.map((value, index) => index === current.selected ? point : value) };
+          }
+          return current;
+        }
         const previous = current.points.at(-1);
-        if (previous?.[0] === point[0] && previous[1] === point[1]) return current;
+        if (current.points.length >= 5000 || (previous?.[0] === point[0] && previous[1] === point[1])) return current;
         return { ...current, points: [...current.points, point] };
       });
     }
@@ -466,6 +492,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     }
   }
 
+  function openCableEdit(record: CableRecord, cableMode: 'edit' | 'ends') {
+    setContextMenu(null); setCableView(null); setSelection(null); setSpliceEditorId(null); setNocOpen(false);
+    setDrawer(false); setPicker(null); setEditLocation(false); setInventoryOpen(true);
+    setRegistration({ kind: 'cable', record, cableMode });
+  }
+
   function editTarget(selection: Selection, mode: 'edit' | 'move') {
     const target = selectionTarget(selection);
     if (!target) {
@@ -473,6 +505,9 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       return;
     }
     setContextMenu(null);
+    if (target.kind === 'cable' && 'route_m' in target.record && role !== 'viewer') {
+      openCableEdit(target.record, 'edit'); return;
+    }
     if (mode === 'move') {
       setEditLocation(true);
       setSelection(selection);
@@ -679,8 +714,17 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
 
           <div className="map-viewport">
             <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
-              draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points } : draft}
-              network={network} trace={tracedFeatures} onPick={picker ? pickLocation : null}
+              draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
+              network={network} trace={tracedFeatures} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
+              cableAction={picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
+              onCableVertex={(index, point) => setPicker(current => {
+                if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;
+                if (!point) return { ...current, selected: index, action: 'select' };
+                return { ...current, selected: index, action: 'select',
+                  previous: [...(current.previous ?? []).slice(-24), current.points],
+                  points: current.points.map((value, i) => i === index ? point : value) };
+              })}
+              onPick={picker && picker.kind !== 'terminal' ? pickLocation : null}
               searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
               onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
               onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })}
@@ -699,18 +743,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               <Crosshair size={17} /> Selecione a posição no mapa
               <button type="button" className="plain-button" onClick={() => setPicker(null)} aria-label="Cancelar seleção no mapa"><X size={16} /></button>
             </div>}
-            {picker?.kind === 'line' && <section className="draft-view cable-draft" aria-label="Traçado do cabo">
-              <div className="draft-head"><div><h2>Traçado do cabo</h2><p>{picker.points.length} {picker.points.length === 1 ? 'vértice' : 'vértices'} · clique no mapa</p></div>
-                <output aria-label="Comprimento do cabo">{formatDistance(routeLength(picker.points))}</output></div>
-              <div className="draft-actions">
-                <button type="button" onClick={() => setPicker(null)}>Cancelar</button>
-                <button type="button" aria-label="Desfazer vértice" title="Desfazer vértice" disabled={!picker.points.length}
-                  onClick={() => setPicker({ ...picker, points: picker.points.slice(0, -1) })}><Undo2 size={16} /></button>
-                <button type="button" className="accent-button" disabled={picker.points.length < 2} onClick={() => {
-                  picker.receive(picker.points); setPicker(null);
-                }}><Check size={16} /> Aplicar traçado</button>
-              </div>
-            </section>}
+            {picker?.kind === 'terminal' && <div className="pick-message" role="status">
+              <Crosshair size={17} /> Clique na CTO ou caixa de emenda da {picker.end === 'origin' ? 'origem' : 'ponta de destino'}.
+              <button type="button" className="plain-button" onClick={() => setPicker(null)} aria-label="Cancelar escolha da ponta"><X size={16} /></button>
+            </div>}
+            {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
+              onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
             {tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
               <div className="trace-map-heading">
                 <span><i /> {traceSeed ? `${traceSeed.cable} · FO ${traceSeed.strand}` : 'Caminho óptico'}</span>
@@ -787,6 +825,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           onGeogridMap={collection => { setContextMenu(null); setSelection(null); setEditLocation(false); setDraft(null); setGeogridPreview(collection); }}
           onPick={(request) => {
             setDraft(null);
+            setSelection(null);
+            setDrawer(false);
             setPicker(request);
             if (request.kind === 'line' && request.points.length >= 2) map.current?.fit({
               type: 'FeatureCollection', features: [{
@@ -825,7 +865,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           }} /></Suspense>}
         {diagramCable && inventory && <Suspense fallback={null}>
           <CableDiagram key={`${diagramCable.id}:${cableView?.fiberId ?? ''}:${Boolean(cableView?.autoTrace)}`} data={inventory} cable={diagramCable}
-            initialFiberId={cableView?.fiberId} autoTrace={cableView?.autoTrace} onClose={() => setCableView(null)}
+            initialFiberId={cableView?.fiberId} autoTrace={cableView?.autoTrace}
+            onEdit={role !== 'viewer' ? mode => openCableEdit(diagramCable, mode) : undefined} onClose={() => setCableView(null)}
             onBox={(id, fiberId) => {
               setCableView(null); setSelection(null); setInventoryOpen(false); setNocOpen(false);
               setSpliceFiberId(fiberId); setSpliceEditorId(id);

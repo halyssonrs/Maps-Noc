@@ -131,3 +131,35 @@ def test_catalog_layout_states_and_trace_across_color_standards():
     assert client.delete(f"{base}/links/{first_edge}").status_code == 204
     assert status(first) == "free"
     assert splice_id not in {row["id"] for row in client.get(base).json()["links"]}
+
+
+def test_rebinding_cable_to_the_cto_with_a_mounted_splitter_preserves_connected_fiber():
+    tag = uuid4().hex[:8]
+
+    def asset(kind, **extra):
+        return post("/assets", {"code": f"{kind}-{tag}", "kind": kind, "name": kind, "point": point, **extra})
+
+    pole = asset("pole")
+    cto = asset("cto", mount_id=pole, cto_capacity=4)
+    other_box = asset("splice", mount_id=pole)
+    splitter = asset("splitter", mount_id=cto, capacity=2)
+    olt = asset("olt")
+    up = post("/ports", {"asset_id": olt, "label": "PON", "kind": "pon", "direction": "out"})
+    down = post("/ports", {"asset_id": splitter, "label": "IN", "kind": "optical", "direction": "in"})
+    line = [point, [-46.602, -23.55]]
+    cable = post("/cables", {"code": f"LINK-{tag}", "name": "Cabo teste", "line": line, "strand_count": 2,
+                             "origin_asset_id": olt, "destination_asset_id": splitter})
+    snapshot = client.get(base).json()
+    fibers = [row["id"] for row in snapshot["fibers"] if row["cable_id"] == cable]
+    link = post("/links", {"upstream_port_id": up, "downstream_port_id": down, "kind": "fiber", "fiber_id": fibers[0]})
+    assert client.patch(f"{base}/cables/{cable}", json={"destination_asset_id": cto}).status_code == 200
+    changed_line = [point, [-46.601, -23.551], line[-1]]
+    assert client.patch(f"{base}/cables/{cable}", json={"line": changed_line, "name": "Traçado revisto", "measured_m": 125}).status_code == 200
+    rejected = client.patch(f"{base}/cables/{cable}", json={"destination_asset_id": other_box, "line": line})
+    assert rejected.status_code == 409 and "fibras já conectadas" in rejected.text
+    snapshot = client.get(base).json()
+    record = next(row for row in snapshot["cables"] if row["id"] == cable)
+    assert record["destination_asset_id"] == cto and record["name"] == "Traçado revisto"
+    assert record["geometry"]["coordinates"] == changed_line
+    assert [row["id"] for row in snapshot["fibers"] if row["cable_id"] == cable] == fibers
+    assert next(row for row in snapshot["links"] if row["id"] == link)["fiber_id"] == fibers[0]

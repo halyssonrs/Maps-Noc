@@ -264,3 +264,7 @@ A visão lateral é uma projeção dos mesmos nós e arestas do editor. Os cabos
 ### Recortes e lacunas do rastreio no mapa
 
 O botão por fibra no editor abre a mesma projeção A/Z, sem duplicar o percurso. O recorte usa a caminhada selecionada e conserva a fibra inicial e seus dois extremos. A geometria GeoJSON recebe marcadores de lacuna por porta quando a posição do seu equipamento está disponível; a interface usa os identificadores para localizar a porta pelo mapa. PON de origem e ONU de destino são finais válidos. Portas sem continuidade não são convertidas em eventos de alarme. O recurso usa apenas o inventário salvo.
+
+### Vínculos A/Z e edição cartográfica de cabos
+
+A escolha cartográfica usa IDs de CTOs e caixas ativas, sem inferência por proximidade e sem gerar portas ou conexões. O traçado é editado em uma camada temporária: a inserção escolhe o trecho mais próximo em pixels e as coordenadas WGS84 são persistidas apenas no PATCH confirmado. Editar geometrias ou atributos não recria fibras. Na troca de ponta, o backend inclui portas de equipamentos diretamente montados na CTO/caixa ao validar vínculos ópticos existentes e mantém o bloqueio transacional. A operação não introduz migração.

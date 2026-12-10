@@ -22,6 +22,7 @@ export type MapRegistration = {
   line?: Coordinate[];
   mountId?: number;
   focusReserve?: boolean;
+  cableMode?: 'edit' | 'ends';
 };
 
 interface Props {
@@ -136,6 +137,13 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
     setRegisterNotice(null);
   }, [kind, query]);
 
+  useEffect(() => {
+    if (!registration) return;
+    setTab('register');
+    setKind(registration.kind);
+    setForm({ geometry: registration, record: registration.record });
+  }, [registration]);
+
   async function refresh() {
     onTrace(null);
     await onReload();
@@ -187,7 +195,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
         <button type="button" className="inv-secondary" onClick={() => void onReload()}><RefreshCw size={15} /> Recarregar inventário</button>
       </div>}
       {data && tab === 'register' && (
-        form ? <InventoryForm key={`${kind}-${form.record?.id ?? 'new'}`} data={data} kind={kind} record={form.record} mapGeometry={form.geometry} projectId={projectId ?? undefined} onPick={onPick}
+        form ? <InventoryForm key={`${kind}-${form.record?.id ?? 'new'}-${form.geometry?.cableMode ?? ''}`} data={data} kind={kind} record={form.record} mapGeometry={form.geometry} projectId={projectId ?? undefined} onPick={onPick}
           onCancel={() => setForm(null)} onSaved={async (code) => { setForm(null); setSaved(code ? `Cadastro salvo. Código: ${code}.` : 'Cadastro salvo.'); await refresh(); }} />
           : <div className="inv-stack">
             <div className="inv-form">

@@ -36,7 +36,10 @@ interface MapCanvasProps extends MapLayers {
   onSelect: (selection: Selection | null) => void;
   onContextMenu?: (payload: { x: number; y: number; selection: Selection }) => void;
   onVertex: (point: Coordinate) => void;
-  onPick: ((point: Coordinate) => void) | null;
+  onPick: ((point: Coordinate, insertAfter?: number) => void) | null;
+  terminalPick?: ReadonlySet<number>;
+  cableAction?: 'select' | 'insert' | 'move';
+  onCableVertex?: (index: number, point?: Coordinate) => void;
   onCluster: () => void;
 }
 
@@ -171,14 +174,78 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       zoomTarget.current = null;
       latest.current.onZoom(map.getZoom());
     });
+    const draftVertexLayer = 'noc-cable-vertices';
+    function vertexAt(event: MapMouseEvent): number | undefined {
+      if (!map.getLayer(draftVertexLayer)) return;
+      const vertex = map.queryRenderedFeatures(event.point, { layers: [draftVertexLayer] })[0]?.properties?.cable_vertex;
+      if (typeof vertex === 'number') return vertex;
+    }
+    function closestSegment(event: MapMouseEvent, points: Coordinate[]): number | undefined {
+      let best: number | undefined;
+      let limit = 45 * 45;
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = map.project(points[i]), z = map.project(points[i + 1]);
+        const dx = z.x - a.x, dy = z.y - a.y;
+        const t = Math.max(0, Math.min(1, ((event.point.x - a.x) * dx + (event.point.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        const d2 = (event.point.x - a.x - t * dx) ** 2 + (event.point.y - a.y - t * dy) ** 2;
+        if (d2 < limit) { limit = d2; best = i; }
+      }
+      return best;
+    }
+    let grab: { index: number; x: number; y: number; point?: Coordinate } | undefined;
+    let suppressClick = false;
+    map.on('mousedown', event => {
+      if (latest.current.cableAction !== 'select' || event.originalEvent.button !== 0) return;
+      const index = vertexAt(event);
+      if (index === undefined) return;
+      event.preventDefault();
+      grab = { index, x: event.point.x, y: event.point.y };
+    });
     map.on('mousemove', (event) => {
+      const state = latest.current;
+      if (grab && state.draft?.cableEdit) {
+        if (grab.point || Math.hypot(event.point.x - grab.x, event.point.y - grab.y) > 3) {
+          const { lng, lat } = event.lngLat.wrap();
+          grab.point = [lng, lat];
+          syncPaths(map, state.paths, { ...state.draft, selected: grab.index,
+            points: state.draft.points.map((point, index) => index === grab?.index ? [lng, lat] : point) });
+          map.getCanvas().style.cursor = 'grabbing';
+        }
+        return;
+      }
       const layers = [clusterLayer, ...selectableLayers].filter((id) => map.getLayer(id));
       const hit = layers.length > 0 && map.queryRenderedFeatures(event.point, { layers }).length > 0;
-      map.getCanvas().style.cursor = latest.current.draft || latest.current.onPick ? 'crosshair' : hit ? 'pointer' : '';
+      map.getCanvas().style.cursor = state.cableAction === 'select' && vertexAt(event) !== undefined ? 'grab'
+        : state.draft || state.onPick || state.terminalPick ? 'crosshair' : hit ? 'pointer' : '';
     });
+    function releaseGrab() {
+      if (!grab) return;
+      if (grab.point) {
+        latest.current.onCableVertex?.(grab.index, grab.point);
+        suppressClick = true;
+        window.setTimeout(() => { suppressClick = false; }, 0);
+      }
+      grab = undefined;
+    }
+    map.on('mouseup', releaseGrab);
+    window.addEventListener('mouseup', releaseGrab);
 
     async function onMapClick(event: MapMouseEvent) {
+      if (suppressClick) { suppressClick = false; return; }
       const state = latest.current;
+      if (state.cableAction && state.draft?.cableEdit) {
+        const { lng, lat } = event.lngLat.wrap();
+        if (state.cableAction === 'select') {
+          const index = vertexAt(event);
+          if (index !== undefined) state.onCableVertex?.(index);
+        } else if (state.cableAction === 'move') state.onPick?.([lng, lat]);
+        else {
+          const index = closestSegment(event, state.draft.points);
+          if (index === undefined) state.onNotice('Clique mais perto do trecho onde deseja inserir o vértice.', true);
+          else state.onPick?.([lng, lat], index);
+        }
+        return;
+      }
       if (state.draft || state.onPick) {
         const { lng, lat } = event.lngLat.wrap();
         (state.onPick ?? state.onVertex)([lng, lat]);
@@ -188,6 +255,22 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       const cluster = map.getLayer(clusterLayer)
         ? map.queryRenderedFeatures(event.point, { layers: [clusterLayer] })[0]
         : undefined;
+      if (state.terminalPick && map.getLayer('noc-marker')) {
+        const candidates = map.queryRenderedFeatures(event.point, { layers: ['noc-marker'] }).filter(feature =>
+          typeof feature.properties.asset_id === 'number' && state.terminalPick?.has(feature.properties.asset_id));
+        const unique = new Set(candidates.map(feature => feature.properties.asset_id));
+        if (unique.size > 1) {
+          state.onNotice('Há mais de uma caixa neste ponto. Amplie o mapa ou cancele e escolha pelo código na lista.', true);
+          return;
+        }
+        const terminal = candidates[0];
+        if (terminal) {
+          state.onSelect({ name: String(terminal.properties.name), detail: String(terminal.properties.detail ?? ''),
+            kind: terminal.properties.kind, assetId: terminal.properties.asset_id });
+          return;
+        }
+        if (!cluster) { state.onSelect(null); return; }
+      }
       const hit = cluster ?? (layers.length ? map.queryRenderedFeatures(event.point, { layers })[0] : undefined);
       if (!hit) {
         state.onSelect(null);
@@ -295,6 +378,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
 
     return () => {
       stopped = true;
+      window.removeEventListener('mouseup', releaseGrab);
       window.clearTimeout(tileDeadline);
       styleAbort.abort();
       map.remove();

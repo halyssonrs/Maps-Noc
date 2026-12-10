@@ -10,7 +10,15 @@ import {
 export type EditableRecord = LocationRecord | Asset | CableRecord | Port;
 export type MapPick =
   | { kind: 'point'; inventoryKind?: InventoryKind; receive: (point: Coordinate, mountId?: number) => void }
-  | { kind: 'line'; points: Coordinate[]; receive: (points: Coordinate[]) => void };
+  | { kind: 'terminal'; end: CableEnd; receive: (assetId: number) => void }
+  | { kind: 'line'; points: Coordinate[]; receive: (points: Coordinate[]) => void;
+      editing?: boolean; selected?: number; action?: 'select' | 'insert' | 'move'; previous?: Coordinate[][] };
+
+const cableEnds = ['origin', 'destination'] as const;
+type CableEnd = typeof cableEnds[number];
+const endLabel: Record<CableEnd, string> = { origin: 'Origem do cabo', destination: 'Destino do cabo' };
+const endValue = (cable: CableRecord | undefined, end: CableEnd) => cable?.[`${end}_site_id`] ? `site:${cable[`${end}_site_id`]}`
+  : cable?.[`${end}_asset_id`] ? `asset:${cable[`${end}_asset_id`]}` : '';
 export type PickLocation = (request: MapPick) => void;
 
 function coordinates(line: Coordinate[]) {
@@ -31,7 +39,7 @@ interface Props {
   data: Inventory;
   kind: InventoryKind;
   record?: EditableRecord;
-  mapGeometry?: { point?: Coordinate; line?: Coordinate[]; mountId?: number; focusReserve?: boolean };
+  mapGeometry?: { point?: Coordinate; line?: Coordinate[]; mountId?: number; focusReserve?: boolean; cableMode?: 'edit' | 'ends' };
   projectId?: number;
   onPick: PickLocation;
   onCancel: () => void;
@@ -45,6 +53,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const isCable = kind === 'cable';
   const automaticCode = hasAutomaticCode(kind);
   const cable = record && 'route_m' in record ? record : undefined;
+  const endsOnly = Boolean(cable && mapGeometry?.cableMode === 'ends');
+  const [ends, setEnds] = useState(() => ({ origin: endValue(cable, 'origin'), destination: endValue(cable, 'destination') }));
   const isAsset = inventoryTable(kind) === 'assets';
   const [longitude, setLongitude] = useState(initialPoint?.[0].toString() ?? '');
   const [latitude, setLatitude] = useState(initialPoint?.[1].toString() ?? '');
@@ -67,9 +77,23 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const terminals = data.assets.filter(asset => ['dio', 'splice', 'cto', 'odf', 'olt', 'ont', 'splitter', 'pole'].includes(asset.kind));
   const terminalOptions = <>
     <option value="">Sem terminação</option>
-    <optgroup label="Equipamentos e postes">{terminals.map(asset => <option key={asset.id} value={`asset:${asset.id}`}>{asset.code}</option>)}</optgroup>
+    <optgroup label="CTOs e caixas de emenda">{terminals.filter(asset => asset.kind === 'cto' || asset.kind === 'splice').map(asset =>
+      <option key={asset.id} value={`asset:${asset.id}`}>{asset.code} · {asset.name}</option>)}</optgroup>
+    <optgroup label="Outros equipamentos e postes">{terminals.filter(asset => asset.kind !== 'cto' && asset.kind !== 'splice').map(asset =>
+      <option key={asset.id} value={`asset:${asset.id}`}>{asset.code} · {asset.name}</option>)}</optgroup>
     <optgroup label="POPs">{data.sites.map(site => <option key={site.id} value={`site:${site.id}`}>{site.code}</option>)}</optgroup>
   </>;
+  const terminalFields = <fieldset className="cable-terminal-fields">
+    <legend>Pontas do cabo</legend>
+    <p className="inv-muted">Vincule as caixas das pontas A e Z. O vínculo não muda o traçado nem cria fusões.</p>
+    <div className="inv-grid">{cableEnds.map(end => <div key={end} className="cable-terminal-field">
+      <label>{endLabel[end]}<select name={end} value={ends[end]} onChange={event => setEnds({ ...ends, [end]: event.target.value })}>{terminalOptions}</select></label>
+      <button type="button" className="inv-secondary" aria-label={`Escolher CTO ou caixa no mapa para ${end === 'origin' ? 'a origem' : 'o destino'}`}
+        onClick={() => onPick({ kind: 'terminal', end, receive: assetId => setEnds(current => ({ ...current, [end]: `asset:${assetId}` })) })}>
+        <Crosshair size={15} /> Escolher no mapa
+      </button>
+    </div>)}</div>
+  </fieldset>;
   const showSpecs = isAsset && kind !== 'pole';
   const requiresSupport = isAsset && (kind === 'cto' || kind === 'splice');
   let drawnLength: number | null = null;
@@ -85,21 +109,27 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
     const values = new FormData(event.currentTarget);
     const get = (key: string) => String(values.get(key) ?? '').trim();
     const id = (key: string) => get(key) ? Number(get(key)) : null;
-    const payload: Record<string, unknown> = { notes: get('notes') };
+    const payload: Record<string, unknown> = endsOnly ? {} : { notes: get('notes') };
     try {
       if (kind === 'pop') payload.city = get('city') || null;
       if (isCable) {
-        Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve),
-          measured_m: get('measured') ? Number(get('measured')) : null });
-        for (const end of ['origin', 'destination'] as const) {
-          const [entity, key] = get(end).split(':');
+        if (!endsOnly) {
+          if (cable) payload.name = get('name');
+          Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve),
+            measured_m: get('measured') ? Number(get('measured')) : null });
+          if (!cableTemplate) Object.assign(payload, {
+            vendor: get('cableVendor') || null, model: get('cableModel') || null,
+            construction: get('construction') || null, tube_count: id('tubes'),
+          });
+        }
+        for (const end of cableEnds) {
+          if (cable && ends[end] === endValue(cable, end)) continue;
+          const [entity, key] = ends[end].split(':');
           payload[`${end}_asset_id`] = entity === 'asset' ? Number(key) : null;
           payload[`${end}_site_id`] = entity === 'site' ? Number(key) : null;
         }
-        if (!cableTemplate) Object.assign(payload, {
-          vendor: get('cableVendor') || null, model: get('cableModel') || null,
-          construction: get('construction') || null, tube_count: id('tubes'),
-        });
+        if (ends.origin && ends.origin === ends.destination) throw new Error('Origem e destino devem ser distintos.');
+        if (endsOnly && Object.keys(payload).length === 0) { await onSaved(); return; }
       }
       else if (!isPort) {
         const point = [Number(longitude.replace(',', '.')), Number(latitude.replace(',', '.'))];
@@ -145,6 +175,14 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
     }
   }
 
+  if (endsOnly) return <form className="inv-form" onSubmit={submit}>
+    <div className="inv-section-title"><h3>Vincular pontas · {cable?.code}</h3>
+      <button className="plain-button" type="button" onClick={onCancel} aria-label="Cancelar edição"><X size={17} /></button></div>
+    {terminalFields}
+    {failure && <p className="inv-error" role="alert">{failure}</p>}
+    <button className="inv-primary" type="submit" disabled={pending}><Save size={16} /> Salvar vínculos</button>
+  </form>;
+
   return (
     <form className="inv-form" onSubmit={submit}>
       <div className="inv-section-title">
@@ -165,6 +203,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           {data.projects?.filter(project => !project.archived).map(project => <option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}
         </select></label>}
       {isCable && <>
+        {cable && <label>Nome do cabo<input name="name" required maxLength={180} defaultValue={cable.name} /></label>}
+        {terminalFields}
         {!cableTemplate && <div className="inv-grid">
           <label>Fabricante do cabo<input name="cableVendor" maxLength={180} defaultValue={cable?.vendor ?? ''} /></label>
           <label>Modelo do cabo<input name="cableModel" maxLength={180} defaultValue={cable?.model ?? ''} /></label>
@@ -173,11 +213,6 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           </select></label>
           <label>Quantidade de tubos<input name="tubes" type="number" min={1} max={864} defaultValue={cable?.tube_count ?? ''} /></label>
         </div>}
-        <div className="inv-grid">
-          {(['origin', 'destination'] as const).map(end => <label key={end}>{end === 'origin' ? 'Origem do cabo' : 'Destino do cabo'}
-            <select name={end} defaultValue={cable?.[`${end}_site_id`] ? `site:${cable[`${end}_site_id`]}` :
-              cable?.[`${end}_asset_id`] ? `asset:${cable[`${end}_asset_id`]}` : ''}>{terminalOptions}</select></label>)}
-        </div>
         <label>Metragem medida sem reserva (m)<input name="measured" type="number" min="0.01" max={1000000}
           step="0.01" value={measured} onChange={event => setMeasured(event.target.value)} /></label>
       </>}
@@ -211,7 +246,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         <>
           <button className="inv-secondary" type="button" onClick={() => {
             try {
-              onPick({ kind: 'line', points: parseLine(line), receive: (points) => setLine(coordinates(points)) });
+              const points = parseLine(line);
+              onPick({ kind: 'line', points, editing: points.length >= 2, receive: (next) => setLine(coordinates(next)) });
             } catch (error) {
               setFailure(error instanceof Error ? error.message : 'Verifique as coordenadas do cabo.');
             }
