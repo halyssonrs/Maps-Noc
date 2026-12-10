@@ -426,7 +426,9 @@ A migração 025 adiciona a fila de pendências. Não cria postes automaticament
 
 Clique em uma CTO ou caixa de emenda no mapa para abrir o diagrama. Use **Splitter** para instalar componentes balanceados de 1:2 a 1:64, desbalanceados ou personalizados. Na divisão personalizada, informe de 2 a 64 saídas e a porcentagem de cada uma. Use **Editar splitter** para alterar a identificação e as perdas. O perfil de um splitter instalado conserva o número de portas.
 
-O diagrama mostra os cabos terminados na caixa por tubo, fibra e paleta do catálogo. Arraste uma saída à direita até uma entrada à esquerda ou use **Selecionar terminais**. Para fibra livre, informe a porta da outra ponta do cabo. **Desfazer** e **Refazer** atuam no rascunho. **Salvar diagrama** grava componentes, conexões e posições em uma transação.
+Em **Visão da caixa**, veja os cabos de entrada e saída, os splitters, as portas e as fusões salvas. Expanda um cabo e seu tubo para escolher uma fibra como **Origem**; no outro cabo, escolha a fibra como **Destino**. A prévia identifica as duas pontas antes de **Conectar terminais**. Terminais ocupados, fibras reservadas ou em manutenção não podem ser reaproveitados no mesmo lado. Para uma fibra sem ligação, selecione também uma porta remota livre. Um cabo sem fibras aparece para consulta, mas não gera terminais automaticamente.
+
+Arrastar entre os conectores no desenho também continua disponível. **Desfazer** e **Refazer** atuam no rascunho. A lista distingue a fusão do rascunho da fusão já salva. Só **Salvar diagrama** grava os componentes, conexões e posições.
 
 Em **Orçamento óptico da saída**, selecione uma porta já salva para consultar a potência estimada, as perdas e o caminho até a OLT. Use **Mostrar caminho no mapa** para localizar o traçado. O painel NOC abre o mesmo editor a partir da lista de CTOs com impacto coletivo. Os cálculos usam 1490 nm e indicam quando dependem de parâmetros de referência.
 

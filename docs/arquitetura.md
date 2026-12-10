@@ -256,3 +256,7 @@ A prévia distingue bloqueios ao arquivamento de bloqueios por histórico ou int
 ### Diagrama A/Z e rastreamento por fibra
 
 O painel do cabo reutiliza `cableFiberLayout` e faz uma projeção de leitura sobre o mesmo retrato autenticado de inventário usado pelo editor. O índice de continuidade usa IDs de porta/fibra e as referências explícitas das fusões, separando os vínculos ópticos dos extremos geográficos. O percurso começa no segmento selecionado e visita as adjacências de montante/jusante uma vez por direção, incluindo as divisões cadastradas. Terminações abertas são exibidas sem extrapolação. O mapa recebe as geometrias dos cabos efetivamente percorridos e dos equipamentos das portas; não desenha novas ligações entre coordenadas. Editar e salvar continuam no editor da caixa, sob as regras e revisões existentes. Não há endpoint novo nem migração.
+
+### Visão da caixa e seleção guiada de terminais
+
+A visão lateral é uma projeção dos mesmos nós e arestas do editor. Os cabos usam terminações ópticas quando registradas e, para fibras não ligadas, as extremidades explicitamente cadastradas. A seleção usa a identidade do terminal e o lado (origem ou destino); uma conexão daquele lado ou um estado de reserva/manutenção impede o reaproveitamento. A lista mostra as referências de cabo e fibra da emenda quando persistidas. A escolha de portas remotas considera o retrato recebido e o rascunho. A API continua sendo a autoridade para concorrência, ocupação e ciclos no salvamento; não há migração nem gravação externa.

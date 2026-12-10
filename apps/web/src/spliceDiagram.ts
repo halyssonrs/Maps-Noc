@@ -17,6 +17,7 @@ export interface Group { title?: string; terminals: Terminal[]; mark?: CableMark
 export type BoxNode = Node<{
   label: string; detail: string; groups: Group[]; category: 'box' | 'component' | 'cable';
   asset?: Asset; profile?: SplitterProfile; draftId?: string; focusFiberId?: number;
+  cableId?: number; cableSides?: Side[];
 }, 'optical'>;
 
 export function handleId(end: End, side: Side): string {
@@ -33,6 +34,14 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
   const ports = new Map(data.ports.map(port => [port.id, port]));
   const fiberLinks = new Map(data.links.filter(link => link.fiber_id !== null && !removed.has(link.id)).map(link => [link.fiber_id, link]));
   const fibers = new Map(data.fibers.map(fiber => [fiber.id, fiber]));
+  const links = new Map(data.links.map(link => [link.id, link]));
+  const cablesById = new Map(data.cables.map(cable => [cable.id, cable]));
+  function fiberReference(edgeId: number | null | undefined) {
+    const fiberId = edgeId == null ? undefined : links.get(edgeId)?.fiber_id;
+    const fiber = fiberId == null ? undefined : fibers.get(fiberId);
+    const cable = fiber && cablesById.get(fiber.cable_id);
+    return fiber && cable ? `${cable.code} · FO ${fiber.strand}` : undefined;
+  }
   const cableIds = new Set<number>();
   for (const [id, link] of fiberLinks) {
     const fiber = id === null ? undefined : fibers.get(id);
@@ -86,19 +95,25 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
           remoteAsset: remote?.kind === 'pole' ? null : remote?.id };
       }),
     }));
-    const isIncoming = groups.some(group => group.terminals.some(terminal => terminal.sides.includes('source')));
-    node(`c:${cable.id}`, { label: cable.code, detail: cable.name, category: 'cable', groups },
+    const cableSides = [...new Set(groups.flatMap(group => group.terminals.flatMap(terminal => terminal.sides)))];
+    if (!groups.length) {
+      if (destination) cableSides.push('source');
+      if (origin) cableSides.push('target');
+    }
+    const isIncoming = cableSides.includes('source');
+    node(`c:${cable.id}`, { label: cable.code, detail: cable.name, category: 'cable', groups, cableId: cable.id, cableSides },
       { x: isIncoming ? 15 : 1030, y: (isIncoming ? incoming++ : outgoing++) * 440 });
   }
 
-  const edges: Edge[] = [];
-  function edge(id: string, from: End, to: End, pending = false) {
+  const edges: Edge<{ pending: boolean; label: string; references?: { source?: string; target?: string } }>[] = [];
+  function edge(id: string, from: End, to: End, pending = false, label = 'Ligação óptica',
+    references?: { source?: string; target?: string }) {
     const a = handleId(from, 'source'), z = handleId(to, 'target');
     const source = handles.get(a), target = handles.get(z);
     if (!source || !target) return;
     edges.push({ id, source: source.nodeId, sourceHandle: a, target: target.nodeId, targetHandle: z,
       style: { stroke: source.terminal.color ?? target.terminal.color ?? '#58d2db', strokeWidth: 2,
-        strokeDasharray: pending ? '5 4' : undefined }, data: { pending } });
+        strokeDasharray: pending ? '5 4' : undefined }, data: { pending, label, references } });
   }
   function portEnd(id: number): End {
     const fiber = ports.get(id)?.editor_fiber_id;
@@ -112,11 +127,14 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
       if (down.kind === 'port') edge(`edge:${link.id}:in`, fiber, down);
       if (up.kind === 'port') edge(`edge:${link.id}:out`, up, fiber);
     } else {
-      edge(`edge:${link.id}`, up, down);
+      edge(`edge:${link.id}`, up, down, false,
+        link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' : 'Emenda ou jumper',
+        { source: fiberReference(link.splice_in_edge_id), target: fiberReference(link.splice_out_edge_id) });
     }
   }
   draft.actions.forEach((action, index) => {
-    if (action.op === 'connect') edge(`draft:${index}`, action.source, action.target, true);
+    if (action.op === 'connect') edge(`draft:${index}`, action.source, action.target, true,
+      action.source.kind === 'fiber' && action.target.kind === 'fiber' ? 'Fusão' : 'Ligação óptica');
   });
   const successors = new Map<string, string[]>();
   const addSuccessor = (up: string, down: string) => successors.set(up, [...(successors.get(up) ?? []), down]);

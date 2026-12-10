@@ -1,0 +1,100 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { FiberSwatch } from './CableInterior';
+import { handleId, type BoxNode, type Side, type Terminal, type spliceDiagram } from './spliceDiagram';
+
+type Diagram = ReturnType<typeof spliceDiagram>;
+type Occupied = ReadonlySet<string>;
+
+function Fold({ title, children }: { title: ReactNode; children: () => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <details className="splice-inspection-fold" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{title}</summary>
+    {open && children()}
+  </details>;
+}
+
+const roleLabel: Record<Side, string> = { source: 'Origem', target: 'Destino' };
+
+function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect }: {
+  terminal: Terminal; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void;
+}) {
+  const blocked = terminal.status === 'reserved' ? 'Reservada' : terminal.status === 'maintenance' ? 'Em manutenção' : null;
+  return <li>
+    <span><FiberSwatch {...terminal} />{terminal.label}
+      {terminal.direction && <small> · {terminal.direction === 'in' ? 'Entrada' : 'Saída'}</small>}
+    </span>
+    {!terminal.sides.length && <small> Sem ponta local identificada</small>}
+    <div className="splice-terminal-choices">
+      {terminal.sides.map(side => {
+        const key = handleId(terminal.end, side);
+        const used = occupied.has(key);
+        const label = blocked ?? (used ? 'Ocupada' : 'Livre');
+        return <span key={side}>
+          <small data-busy={used || Boolean(blocked)}>{roleLabel[side]} · {label}</small>
+          <button type="button" className="inv-secondary" aria-label={`Usar ${terminal.label} como ${roleLabel[side].toLowerCase()}`}
+            aria-pressed={selected.includes(key)} disabled={!allowSelection || used || Boolean(blocked)}
+            onClick={() => onSelect(side, key)}>{roleLabel[side]}</button>
+        </span>;
+      })}
+    </div>
+  </li>;
+}
+
+export function SpliceInspection({ diagram, occupied, selected, allowSelection, onSelect, onEdge, onCable, allowCable }: {
+  diagram: Diagram; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void;
+  onEdge: (id: string) => void; onCable: (id: number) => void; allowCable: boolean;
+}) {
+  const nodes = useMemo(() => new Map(diagram.nodes.map(node => [node.id, node.data])), [diagram.nodes]);
+  const cables = diagram.nodes.filter(node => node.data.category === 'cable');
+  const components = diagram.nodes.filter(node => node.data.category !== 'cable');
+  const splitters = components.filter(node => node.data.asset?.kind === 'splitter' || node.data.draftId);
+  const incoming = cables.filter(node => node.data.cableSides?.includes('source')).length;
+  const outgoing = cables.filter(node => node.data.cableSides?.includes('target')).length;
+  const fusionCount = diagram.edges.filter(edge => edge.data?.label === 'Fusão' && !edge.data?.pending).length;
+  function terminals(group: BoxNode['data']['groups'][number]) {
+    return <ul className="splice-inspection-list">{group.terminals.map(terminal =>
+      <TerminalRow key={handleId(terminal.end, 'source')} terminal={terminal} occupied={occupied}
+        selected={selected} allowSelection={allowSelection} onSelect={onSelect} />)}</ul>;
+  }
+  function title(id: string, handle?: string | null) {
+    return [nodes.get(id)?.label, handle ? diagram.handles.get(handle)?.terminal.label : undefined].filter(Boolean).join(' · ');
+  }
+  return <section className="splice-overview" aria-label="Visão da caixa">
+    <h3>Visão da caixa</h3>
+    <p className="splice-overview-counts"><span>{incoming} de entrada</span><span>{outgoing} de saída</span>
+      <span>{splitters.length} {splitters.length === 1 ? 'splitter' : 'splitters'}</span><span>{fusionCount} {fusionCount === 1 ? 'fusão salva' : 'fusões salvas'}</span></p>
+    <div className="splice-inspection-section" role="group" aria-label="Cabos da caixa">
+      <h4>Cabos da caixa</h4>
+      {!cables.length && <p className="inv-muted">Nenhum cabo vinculado a esta caixa. Indique a caixa como extremidade na ficha do cabo ou registre uma terminação óptica.</p>}
+      {cables.map(({ id, data }) => {
+        const directions = [data.cableSides?.includes('source') ? 'Entrada' : '', data.cableSides?.includes('target') ? 'Saída' : ''].filter(Boolean);
+        return <Fold key={id} title={<>{data.label} <small>{directions.join(' e ') || 'Sem direção identificada'}</small></>}>{() => <>
+          {data.cableId != null && <button type="button" className="inv-secondary" disabled={!allowCable}
+            onClick={() => onCable(data.cableId!)}>Ver cabo {data.label}</button>}
+          {!data.groups.length && <p className="inv-muted">Sem fibras cadastradas.</p>}
+          {data.groups.map((group, index) => <Fold key={index} title={<>
+            <FiberSwatch {...group.mark} />{group.title} <small>{group.terminals.length} FO</small>
+          </>}>{() => terminals(group)}</Fold>)}
+        </>}</Fold>;
+      })}
+    </div>
+    <div className="splice-inspection-section" role="group" aria-label="Splitters e portas">
+      <h4>Splitters e portas</h4>
+      {components.map(({ id, data }) => <Fold key={id} title={<>{data.label} <small>{data.detail}</small></>}>{() => <>
+        {data.groups.some(group => group.terminals.length) ? data.groups.map((group, index) => <div key={index}>{terminals(group)}</div>) :
+          <p className="inv-muted">Sem portas ópticas cadastradas.</p>}
+      </>}</Fold>)}
+    </div>
+    <div className="splice-inspection-section" role="group" aria-label="Fusões e ligações">
+      <h4>Fusões e ligações</h4>
+      {diagram.edges.length ? <Fold title={`Ver ${diagram.edges.length} ${diagram.edges.length === 1 ? 'ligação' : 'ligações'}`}>
+        {() => <ul className="splice-inspection-list">{diagram.edges.map(edge => <li key={edge.id}>
+          <button type="button" className="splice-edge-choice" onClick={() => onEdge(edge.id)}>
+            <strong>{String(edge.data?.label ?? 'Ligação óptica')} · {edge.data?.pending ? 'Rascunho' : 'Salva'}</strong>
+            <span>{edge.data?.references?.source ?? title(edge.source, edge.sourceHandle)} → {edge.data?.references?.target ?? title(edge.target, edge.targetHandle)}</span>
+          </button>
+        </li>)}</ul>}
+      </Fold> : <p className="inv-muted">Não há ligações visíveis no diagrama desta caixa.</p>}
+    </div>
+  </section>;
+}

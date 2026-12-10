@@ -226,3 +226,7 @@ Passaram 104 testes de API em PostgreSQL/PostGIS descartável, a repetição do 
 ### Diagrama interativo A/Z e rastreio por fibra
 
 O mapa e a ficha de cabo abrem a seção de tubos recolhíveis, até 144 FO. A fibra selecionada mostra terminações, fusões registradas e atalho para a CTO ou caixa. O rastreio segue o grafo salvo nos dois sentidos, apresenta ramais e lacunas e realça as geometrias cadastradas. [Como usar](README.md#diagrama-interativo-do-cabo). A homologação na VM permanece pendente.
+
+### Visão e fusão guiada na CTO ou caixa de emenda
+
+A abertura pelo mapa mostra cabos por direção, tubos, portas, splitters e um resumo das fusões. A seleção guiada destaca as duas pontas e distingue rascunho, vínculo salvo e porta ocupada. A gravação continua no editor com as validações preexistentes. [Guia do editor](README.md#editor-visual-de-fusões-ópticas). A homologação na VM permanece pendente.
