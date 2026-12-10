@@ -23,6 +23,10 @@ async function clickBox(page: Page, code: string, kind: 'cto' | 'splice') {
   await map.locator('canvas').click();
   const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
   await expect(editor.getByRole('heading', { level: 1 })).toContainText(code);
+  const scheme = editor.getByRole('region', { name: 'Esquema técnico de conexões' });
+  await expect(scheme).toContainText('Cabos vinculados. Ainda não há ligações ópticas salvas nesta caixa.');
+  await expect(scheme.locator('[data-edge]')).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Editar fusões', exact: true }).click();
   return editor;
 }
 

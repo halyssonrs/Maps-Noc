@@ -28,6 +28,8 @@ test('abre a CTO no mapa, conecta por arraste e salva o diagrama', async ({ page
   await map.locator('canvas').click();
   const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
   await expect(editor.getByRole('heading', { level: 1 })).toContainText(code);
+  await expect(editor.getByRole('region', { name: 'Esquema técnico de conexões' })).toBeVisible();
+  await editor.getByRole('button', { name: 'Editar fusões', exact: true }).click();
   await editor.getByRole('button', { name: 'Splitter', exact: true }).click();
   const form = editor.getByRole('form', { name: 'Adicionar splitter' });
   const splitterCode = `SPL-DIAG-${tag}`;

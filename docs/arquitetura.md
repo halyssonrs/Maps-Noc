@@ -268,3 +268,7 @@ O botão por fibra no editor abre a mesma projeção A/Z, sem duplicar o percurs
 ### Vínculos A/Z e edição cartográfica de cabos
 
 A escolha cartográfica usa IDs de CTOs e caixas ativas, sem inferência por proximidade e sem gerar portas ou conexões. O traçado é editado em uma camada temporária: a inserção escolhe o trecho mais próximo em pixels e as coordenadas WGS84 são persistidas apenas no PATCH confirmado. Editar geometrias ou atributos não recria fibras. Na troca de ponta, o backend inclui portas de equipamentos diretamente montados na CTO/caixa ao validar vínculos ópticos existentes e mantém o bloqueio transacional. A operação não introduz migração.
+
+### Esquema técnico da caixa
+
+A abertura cartográfica e a ação na lista usam a projeção SVG do mesmo grafo que alimenta o editor. As placas dos cabos orientam-se pela ponta na caixa; portas dos splitters e fusões são desenhadas com rótulos e cores do inventário. Em cabos grandes, a visão inicial recolhe parte das fibras livres, sem ocultar as ligações visíveis no grafo. O desenho é de consulta e mantém as edições pendentes isoladas no modo editor. Não grava coordenadas de layout nem introduz migração.

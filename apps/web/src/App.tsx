@@ -93,6 +93,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: Selection } | null>(null);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
   const [spliceEditorId, setSpliceEditorId] = useState<number | null>(null);
+  const [spliceView, setSpliceView] = useState<'editor' | 'sheet'>('editor');
   const [spliceFiberId, setSpliceFiberId] = useState<number>();
   const [cableView, setCableView] = useState<{ id: number; fiberId?: number; autoTrace?: boolean } | null>(null);
   const [spliceTrace, setSpliceTrace] = useState<FeatureCollection | null>(null);
@@ -350,6 +351,11 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     setSandboxOpen(false);
   }
 
+  function openBoxSheet(id: number) {
+    setSelection(null); setInventoryOpen(false); setNocOpen(false); setDrawer(false);
+    setSpliceFiberId(undefined); setSpliceView('sheet'); setSpliceEditorId(id);
+  }
+
   function handleSelection(next: Selection | null) {
     setContextMenu(null);
     if (picker?.kind === 'terminal') {
@@ -385,7 +391,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     }
     if (next.kind === 'cto' || next.kind === 'splice') {
       const box = inventory.assets.find(asset => asset.kind === next.kind && asset.code === next.name);
-      if (box) { setSelection(null); setSpliceFiberId(undefined); setSpliceEditorId(box.id); return; }
+      if (box) { openBoxSheet(box.id); return; }
     }
     if (next.kind === 'fiber') {
       const cable = inventory.cables.find(record => record.code === next.name);
@@ -835,6 +841,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             });
           }}
           onOpenCable={id => setCableView({ id })}
+          onOpenBox={openBoxSheet}
           onOpenPort={(port) => { setInventoryOpen(false); setPortDetailId(port.id); }}
           onClose={() => { setInventoryOpen(false); setPicker(null); setRegistration(undefined); }} />}
         {portDetailId && <PortDetail portId={portDetailId} onClose={() => setPortDetailId(null)}
@@ -846,7 +853,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
           canConfigure={role !== 'operator'} onFilters={setNocFilters}
-          onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceEditorId(id); } : undefined}
+          onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}
           onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
         {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
@@ -855,7 +862,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
-          <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId}
+          <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}
           onOpenCable={(id, fiberId) => setCableView({ id, fiberId })}
           onTraceFiber={(id, fiberId) => setCableView({ id, fiberId, autoTrace: true })}
           onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
@@ -869,7 +876,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             onEdit={role !== 'viewer' ? mode => openCableEdit(diagramCable, mode) : undefined} onClose={() => setCableView(null)}
             onBox={(id, fiberId) => {
               setCableView(null); setSelection(null); setInventoryOpen(false); setNocOpen(false);
-              setSpliceFiberId(fiberId); setSpliceEditorId(id);
+              setSpliceFiberId(fiberId); setSpliceView('editor'); setSpliceEditorId(id);
             }}
             onMap={features => {
               setCableView(null); setSelection(null); setSpliceEditorId(null); setInventoryOpen(false); setNocOpen(false);

@@ -430,7 +430,9 @@ A migração 025 adiciona a fila de pendências. Não cria postes automaticament
 
 ## Editor visual de fusões ópticas
 
-Clique em uma CTO ou caixa de emenda no mapa para abrir o diagrama. Use **Splitter** para instalar componentes balanceados de 1:2 a 1:64, desbalanceados ou personalizados. Na divisão personalizada, informe de 2 a 64 saídas e a porcentagem de cada uma. Use **Editar splitter** para alterar a identificação e as perdas. O perfil de um splitter instalado conserva o número de portas.
+Clique em uma CTO ou caixa de emenda no mapa para abrir o **Esquema técnico**. A folha mostra código, modelo, suporte, cabos de entrada/saída, fibras e splitters. As linhas representam ligações já salvas. Se apenas as pontas A/Z estiverem vinculadas, o cabo aparece sem uma linha de fusão até que a ligação seja cadastrada. Use **Realçar ligação** para seguir um par de portas. Em cabos grandes, **Mostrar todas as fibras** expande a lista; fibras ligadas sempre aparecem. No inventário, **Abrir esquema** oferece o mesmo acesso.
+
+Clique em **Editar fusões** para mudar a topologia. Use **Splitter** para instalar componentes balanceados de 1:2 a 1:64, desbalanceados ou personalizados. Na divisão personalizada, informe de 2 a 64 saídas e a porcentagem de cada uma. Use **Editar splitter** para alterar a identificação e as perdas. O perfil de um splitter instalado conserva o número de portas.
 
 Em **Visão da caixa**, veja os cabos de entrada e saída, os splitters, as portas e as fusões salvas. Expanda um cabo e seu tubo para escolher uma fibra como **Origem**; no outro cabo, escolha a fibra como **Destino**. A prévia identifica as duas pontas antes de **Conectar terminais**. Terminais ocupados, fibras reservadas ou em manutenção não podem ser reaproveitados no mesmo lado. Para uma fibra sem ligação, selecione também uma porta remota livre. Um cabo sem fibras aparece para consulta, mas não gera terminais automaticamente.
 

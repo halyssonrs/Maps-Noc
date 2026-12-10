@@ -1062,3 +1062,49 @@ h3.inv-section-title { justify-content: flex-start; }
   padding: .3rem; color: #ebf6fc; background: #1c384b; border: 1px solid #56738a; border-radius: .35rem; font-size: .75rem; }
 .cable-route-actions button[aria-pressed="true"] { outline: 2px solid #78e2eb; outline-offset: -2px; }
 .cable-route-actions button:disabled { opacity: .5; }
+
+/* Clear technical board distinct from the editable dark React Flow canvas. */
+.cto-sheet { flex: 1; min-height: 0; overflow: auto; background: #e0e9eb; color: #19302d; padding: clamp(.5rem, 2vw, 1.5rem); }
+.cto-sheet-paper { max-width: 1270px; margin: 0 auto; background: #fff; border: 1px solid #b9cccb; border-radius: .6rem; box-shadow: 0 5px 18px #1d46451c; }
+.cto-sheet-heading { display: flex; gap: .9rem; flex-wrap: wrap; align-items: end; justify-content: space-between; padding: 1rem 1.2rem; border-bottom: 2px solid #285750; }
+.cto-sheet-heading h2 { font-size: clamp(1.35rem, 4vw, 2.1rem); font-weight: 770; line-height: 1.15; overflow-wrap: anywhere; }
+.cto-sheet-heading p:not(.cto-sheet-counts) { overflow-wrap: anywhere; }
+.cto-sheet-kicker { text-transform: uppercase; font-size: .73rem; font-weight: 700; letter-spacing: .08em; color: #315b58; }
+.cto-sheet-heading dl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .55rem; font-size: .82rem; }
+.cto-sheet-heading dl div { display: flex; gap: .3rem; }
+.cto-sheet-heading dt { font-weight: 750; }
+.cto-sheet-heading dd { margin: 0; }
+.cto-sheet-counts { display: flex; flex-wrap: wrap; gap: .35rem; font-size: .78rem; }
+.cto-sheet-counts span { padding: .25rem .42rem; border-radius: .3rem; background: #e5f1ed; }
+.cto-sheet-controls { padding: .65rem 1.2rem; display: flex; align-items: end; flex-wrap: wrap; gap: .55rem 1rem; border-bottom: 1px solid #c5d7d5; }
+.cto-sheet-legend { display: flex; gap: .5rem .75rem; flex-wrap: wrap; align-self: center; margin-inline-end: auto; font-size: .76rem; }
+.cto-sheet-legend span { display: inline-flex; align-items: center; gap: .3rem; }
+.cto-sheet-legend i { display: inline-block; width: 18px; border-top: 2px solid #17885c; }
+.cto-sheet-legend b { display: inline-block; width: 12px; height: 8px; border: 1px solid #627883; border-radius: 2px; }
+.cto-sheet-controls label { min-width: min(100%, 17rem); max-width: min(100%, 27rem); display: grid; gap: .2rem; font-size: .78rem; }
+.cto-sheet-controls select, .cto-sheet-controls button { padding: .3rem .45rem; background: #f2f8f6; color: #1c403a; border: 1px solid #88a9a3; border-radius: .35rem; font-size: .82rem; }
+.cto-sheet-controls select { min-width: 0; }
+.cto-sheet-controls button[aria-pressed="true"] { background: #d9ece5; }
+.cto-sheet-notice, .cto-sheet-active { font-size: .84rem; padding: .7rem 1.2rem; background: #f1f6f3; overflow-wrap: anywhere; }
+.cto-sheet-scroll { overflow: auto; overscroll-behavior-inline: contain; }
+.cto-sheet-scroll:focus-visible { outline: 2px solid #356a61; outline-offset: -2px; }
+.cto-sheet-svg { display: block; width: 100%; height: auto; min-width: 700px; background: #f7fbfa; font-family: inherit; }
+.cto-sheet-svg .side-label { fill: #38655c; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.cto-sheet-card { fill: #fff; stroke: #9ab2ae; }
+.cto-sheet-card-header { fill: #e9f1f0; }
+.cto-sheet-card-header.cto-sheet-cable { fill: #deeee8; }
+.cto-sheet-svg .card-title { fill: #152f27; font-size: 13px; font-weight: 750; }
+.cto-sheet-svg .card-details { fill: #345650; font-size: 11px; }
+.cto-sheet-svg .tube-label { fill: #3d645a; font-size: 10px; font-weight: 650; }
+.cto-sheet-svg .port-label { fill: #243d37; font-size: 11px; font-weight: 600; }
+.cto-sheet-svg .port-direction { fill: #24765c; font-size: 13px; font-weight: 700; }
+.cto-sheet-svg .port-status { fill: #4b6661; font-size: 10px; }
+.cto-sheet-svg [data-status="Ligada"] .port-status { fill: #136942; font-weight: 750; }
+.cto-sheet-svg [data-active-port="true"] .cto-sheet-jack { stroke-width: 2px; stroke: #004c87; }
+.cto-sheet-wire { fill: none; stroke: #17885c; stroke-width: 1.6; stroke-linejoin: round; }
+.cto-sheet-wire[data-muted="true"] { opacity: .2; }
+.cto-sheet-wire[data-highlight="true"] { stroke: #0079ae; stroke-width: 3; }
+.cto-sheet-mobile { display: none; }
+@media (max-width: 760px) {
+  .cto-sheet-mobile { display: block; padding: .35rem 1.1rem; font-size: .76rem; color: #38655c; }
+}

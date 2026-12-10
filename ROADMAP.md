@@ -238,3 +238,7 @@ O operador escolhe ambos os sentidos ou recorta a navegação para montante/jusa
 ### Vincular pontas e editar o traçado de cabos pelo mapa
 
 A ficha do cabo abre ações explícitas de vincular A/Z e editar. As caixas podem ser escolhidas diretamente no mapa. Vértices do traçado existente podem ser movidos, inseridos e removidos no rascunho. O salvamento preserva IDs de fibras e conexões. [Guia](README.md#vincular-e-editar-um-cabo-pelo-mapa). A homologação na VM permanece pendente.
+
+### Esquema técnico da CTO e da caixa
+
+O clique no mapa abre uma folha com fibras/portas, splitters e ligações salvas. Cabeamento vinculado sem emenda aparece sem linhas de ligação. O editor de fusões continua acessível sem perder o rascunho. [Guia](README.md#editor-visual-de-fusões-ópticas). A homologação na VM permanece pendente.

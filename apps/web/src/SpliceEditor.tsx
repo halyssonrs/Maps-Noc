@@ -3,7 +3,8 @@ import {
   Background, Controls, Handle, MiniMap, Position, ReactFlow, useNodesInitialized, useReactFlow, type Connection, type NodeProps, type XYPosition,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ArrowLeft, Plus, Redo2, Save, Undo2 } from 'lucide-react';
+import { ArrowLeft, FileText, Pencil, Plus, Redo2, Save, Undo2 } from 'lucide-react';
+import { CtoSchematic } from './CtoSchematic';
 import { FiberSwatch } from './CableInterior';
 import { fiberStatuses } from './cableLayout';
 import { requestInventory, portLabel, type Asset, type Inventory, type SplitterProfile, type TraceStep } from './inventory';
@@ -88,9 +89,10 @@ function SplitterForm({ component, onSave, onCancel }: {
   </form>;
 }
 
-export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onMap, onOpenCable, onTraceFiber }: {
-  data: Inventory; box: Asset; initialFiberId?: number; onTraceFiber: (cableId: number, fiberId: number) => void; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
+export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor', onClose, onReload, onMap, onOpenCable, onTraceFiber }: {
+  data: Inventory; box: Asset; initialView?: 'editor' | 'sheet'; initialFiberId?: number; onTraceFiber: (cableId: number, fiberId: number) => void; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
 }) {
+  const [view, setView] = useState(initialView);
   const [layout, setLayout] = useState<Layout | null>(null);
   const [history, setHistory] = useState<Changes>(initialChanges);
   const [drag, setDrag] = useState<Record<string, XYPosition>>({});
@@ -113,6 +115,7 @@ export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onM
   const base = `/splice-editor/${box.id}`;
   const dirty = history.past.length > 0;
   const diagram = useMemo(() => spliceDiagram(data, box, history.current), [data, box, history.current]);
+  const savedDiagram = useMemo(() => dirty ? spliceDiagram(data, box, empty) : diagram, [data, box, dirty, diagram]);
   const occupied = useMemo(() => new Set(diagram.edges.flatMap(edge =>
     [edge.sourceHandle, edge.targetHandle].filter((key): key is string => Boolean(key)))), [diagram.edges]);
   const active = diagram.nodes.find(node => node.id === nodeId)?.data;
@@ -278,14 +281,21 @@ export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onM
   return <section className="splice-workspace" aria-label="Editor visual de fusões ópticas">
     <header className="splice-header">
       <button type="button" className="inv-secondary" onClick={() => { if (!dirty || window.confirm('Descartar alterações do rascunho?')) onClose(); }}><ArrowLeft size={17} /> Voltar ao mapa</button>
-      <div><h1>{box.code} · Editor de fusões</h1><p>{box.name}</p></div>
+      <div><h1>{box.code} · {view === 'sheet' ? 'Esquema técnico' : 'Editor de fusões'}</h1><p>{box.name}</p></div>
       <div className="inv-actions">
+        <button type="button" className={view === 'sheet' ? 'inv-primary' : 'inv-secondary'} aria-pressed={view === 'sheet'}
+          onClick={() => setView('sheet')}><FileText size={16} /> Esquema técnico</button>
+        <button type="button" className={view === 'editor' ? 'inv-primary' : 'inv-secondary'} aria-pressed={view === 'editor'}
+          onClick={() => setView('editor')}><Pencil size={16} /> Editar fusões</button>
+        {view === 'editor' && <>
         <button type="button" className="inv-secondary" disabled={!layout || busy} onClick={() => { setEdit('new'); setConfirm(null); }}><Plus size={16} /> Splitter</button>
         <button type="button" className="inv-secondary" disabled={!history.past.length || busy} onClick={undo}><Undo2 size={16} /> Desfazer</button>
         <button type="button" className="inv-secondary" disabled={!history.future.length || busy} onClick={redo}><Redo2 size={16} /> Refazer</button>
         <button type="button" className="inv-primary" disabled={!dirty || busy || !layout} onClick={() => void save()}><Save size={16} /> Salvar diagrama</button>
+        </>}
       </div>
     </header>
+    {view === 'sheet' ? <CtoSchematic box={box} data={data} diagram={savedDiagram} dirty={dirty} /> :
     <div className="splice-layout">
       <div className="splice-canvas">
         {layout && <ReactFlow nodes={diagram.nodes.map(node => {
@@ -392,6 +402,6 @@ export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onM
           </>}
         </section>
       </aside>
-    </div>
+    </div>}
   </section>;
 }
