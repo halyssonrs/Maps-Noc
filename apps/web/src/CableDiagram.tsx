@@ -1,17 +1,22 @@
 import { ArrowLeft, Crosshair, GitFork, Pencil, Route, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { FiberSwatch } from './CableInterior';
 import { cableFiberLayout, fiberStatus, fiberStatuses, type LaidFiber } from './cableLayout';
 import { indexCableTrace, traceDirections, traceScopes, type TraceScope } from './cableTrace';
-import type { CableRecord, Inventory } from './inventory';
+import { requestInventory, type CableRecord, type Inventory } from './inventory';
 
-export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap, onEdit }: {
+export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap, onEdit, onInitialized }: {
   data: Inventory; cable: CableRecord; initialFiberId?: number; autoTrace?: boolean; onClose: () => void;
-  onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId?: number) => void; onMap: (features: FeatureCollection) => void;
+  onInitialized?: () => Promise<void>; onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId?: number) => void; onMap: (features: FeatureCollection) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
+  const [initBusy, setInitBusy] = useState(false);
+  const [initError, setInitError] = useState('');
+  const [initSaved, setInitSaved] = useState(false);
+  const [strandInput, setStrandInput] = useState('');
+  const [tubeInput, setTubeInput] = useState(cable.template_id ? '' : String(cable.tube_count ?? ''));
   const [fiberId, setFiberId] = useState(initialFiberId);
   const [tracing, setTracing] = useState(Boolean(autoTrace));
   const [scope, setScope] = useState<TraceScope>('both');
@@ -44,6 +49,30 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
   useEffect(() => {
     if (tracing) routePanel.current?.scrollIntoView({ block: 'nearest' });
   }, [tracing]);
+
+  async function initialize(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (initBusy || initSaved || !onInitialized || (cable.template_id && !template)) return;
+    const strands = template?.strand_count ?? Number(strandInput);
+    const tubes = template || tubeInput === '' ? null : Number(tubeInput);
+    if (!Number.isInteger(strands) || strands < 1 || strands > 864 ||
+        (tubes != null && (!Number.isInteger(tubes) || tubes < 1 || strands % tubes !== 0 || strands / tubes > 24))) {
+      setInitError('Confira a quantidade: tubos uniformes devem ter entre 1 e 24 fibras cada.'); return;
+    }
+    setInitBusy(true); setInitError('');
+    try {
+      await requestInventory(`/cables/${cable.id}/initialize-fibers`, { method: 'POST',
+        body: JSON.stringify({ strand_count: strands, tube_count: tubes }) });
+      setInitSaved(true);
+      await onInitialized();
+    } catch (error) {
+      setInitError(error instanceof Error ? error.message : 'Não foi possível cadastrar as fibras.');
+    } finally { setInitBusy(false); }
+  }
+
+  useEffect(() => {
+    if (initSaved && groups.length) setExpanded(new Set(groups.map(([tube]) => tube)));
+  }, [initSaved, groups]);
 
   function reference(end: 'origin' | 'destination') {
     const site = data.sites.find(item => item.id === cable[`${end}_site_id`]);
@@ -98,11 +127,28 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
       <div className="cable-diagram-grid">
         <section className="cable-diagram-fibers" aria-label="Tubos e fibras">
           <h2>Tubos e fibras</h2>
+          {initSaved && count > 0 && <p className="inv-success" role="status">Fibras cadastradas: {count} FO.</p>}
           {groups.length > 0 && <div className="inv-actions cable-open-actions">
             <button className="inv-primary" type="button" onClick={() => setExpanded(new Set(groups.map(([tube]) => tube)))}>Abrir cabo</button>
             <button className="inv-secondary" type="button" onClick={() => setExpanded(new Set())}>Recolher tubos</button>
           </div>}
-          {!count && <p>Nenhuma fibra cadastrada para este cabo.</p>}
+          {!count && <><p>Nenhuma fibra cadastrada para este cabo.</p>
+            {onInitialized && onEdit ? <form className="inv-form" aria-label="Configurar fibras do cabo" onSubmit={initialize}>
+              <h3>Configurar fibras do cabo</h3>
+              <p className="inv-muted">Informe a estrutura real do cabo. O traçado, o código e as pontas existentes serão preservados.</p>
+              <label>Quantidade de fibras (FO)<input type="number" min="1" max="864" step="1" required
+                disabled={Boolean(template) || initBusy || initSaved || Boolean(cable.template_id)}
+                value={template?.strand_count ?? strandInput} onChange={event => setStrandInput(event.target.value)} placeholder="Ex.: 12" /></label>
+              {template ? <p>{template.name}{template.tube_count ? ` · ${template.tube_count} tubos` : ''}</p> :
+                <label>Quantidade de tubos (se conhecida)<input type="number" min="1" max="864" step="1"
+                  disabled={initBusy || initSaved || Boolean(cable.template_id)} value={tubeInput} onChange={event => setTubeInput(event.target.value)} placeholder="Ex.: 2" /></label>}
+              {cable.template_id && !template && <p role="alert">O modelo vinculado não está disponível no catálogo. Confira o cadastro do modelo.</p>}
+              <button type="submit" className="inv-primary" disabled={initBusy || initSaved || Boolean(cable.template_id && !template)}>
+                {initBusy ? 'Cadastrando…' : 'Cadastrar e abrir fibras'}</button>
+              {initSaved && <p role="status">Fibras cadastradas. Se ainda não aparecerem, feche e reabra após atualizar o inventário.</p>}
+              {initError && <p role="alert" className="inv-error">{initError}</p>}
+            </form> : <p className="inv-muted">Peça a um administrador para cadastrar a capacidade deste cabo.</p>}
+          </>}
           {groups.map(([tube, group]) => {
             const open = expanded.has(tube);
             const label = tube ? `Tubo ${tube}` : 'Fibras sem tubo cadastrado';

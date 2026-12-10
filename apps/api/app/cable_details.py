@@ -7,6 +7,13 @@ DETAILS = ("vendor", "model", "construction", "tube_count", "measured_m", "origi
            "origin_site_id", "destination_site_id")
 
 
+def validate_uniform_tubes(strands, tube_count):
+    if tube_count is not None:
+        per_tube, remainder = divmod(strands, tube_count)
+        if remainder or not 1 <= per_tube <= 24:
+            raise HTTPException(422, "Informe tubos uniformes, com até 24 fibras em cada tubo.")
+
+
 def validate_cable_details(db, record):
     origin, destination = record["origin_asset_id"], record["destination_asset_id"]
     origin_site, destination_site = record["origin_site_id"], record["destination_site_id"]
@@ -25,11 +32,7 @@ def validate_cable_details(db, record):
         if len(assets) != len(terminals) or any(row["kind"] not in TERMINALS for row in assets):
             raise HTTPException(422, "Selecione DIO, caixa de emenda, CTO, splitter, ODF, OLT, ONU ou poste como terminação.")
         terminals = [row["id"] for row in assets if row["kind"] != "pole"]
-    tube_count = record["tube_count"]
-    if tube_count is not None:
-        per_tube, remainder = divmod(record["strands"], tube_count)
-        if remainder or not 1 <= per_tube <= 24:
-            raise HTTPException(422, "Informe tubos uniformes, com até 24 fibras em cada tubo.")
+    validate_uniform_tubes(record["strands"], record["tube_count"])
     template_id = record["template_id"]
     if template_id is not None and any(record[key] is not None for key in ("vendor", "model", "construction", "tube_count")):
         raise HTTPException(422, "Os dados de fabricação e tubos vêm do modelo do catálogo selecionado.")

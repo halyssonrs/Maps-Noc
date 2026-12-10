@@ -302,3 +302,7 @@ A vista padrão do rack usa uma moldura de gabinete com trilhos numerados, later
 ### Abertura de tubos e fusão de fibras sem terminação remota
 
 O diagrama do cabo abre diretamente o editor da ponta A/Z. Os tubos se expandem individualmente, o editor evita sobreposição de cabos posicionados automaticamente e permite seleção de terminais por clique. A fusão local aceita pontas remotas passivas cadastradas ainda sem terminação, sem inventar interfaces ativas. A sangria no meio de um traçado não é inferida; os segmentos devem ter as pontas documentadas.
+
+### Recuperação de cabos sem fibras
+
+O editor não deixa mais o botão Abrir cabo sem ação quando o traçado não tem fibras. A capacidade real é confirmada pelo usuário (ou pelo modelo já vinculado); os registros individuais são criados no mesmo cabo e o editor recarrega a revisão antes de conectar. Não há redimensionamento de cabos existentes nem inferência de fusões.

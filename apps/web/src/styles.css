@@ -1228,3 +1228,5 @@ h3.inv-section-title { justify-content: flex-start; }
 .splice-group-toggle:disabled { opacity: .85; }
 .cable-open-actions { margin-bottom: .65rem; }
 .cable-fusion-actions { padding: .7rem; border: 1px solid #355169; border-radius: 8px; display: grid; gap: .4rem; }
+
+.splice-empty-cable { font-size: 11px; padding: 8px 10px; color: #f2d081; }

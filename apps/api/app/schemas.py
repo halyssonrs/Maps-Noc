@@ -287,6 +287,11 @@ class CableTemplateUpdate(CableTemplateCreate):
     allow_auto_code: bool = True
 
 
+class FiberInitialization(InventoryModel):
+    strand_count: Strands
+    tube_count: TubeCount | None = None
+
+
 class FiberStateChange(InventoryModel):
     inventory_state: Literal["free", "reserved", "maintenance"]
 

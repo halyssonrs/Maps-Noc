@@ -17,7 +17,7 @@ export interface Group { title?: string; terminals: Terminal[]; mark?: CableMark
 export type BoxNode = Node<{
   label: string; detail: string; groups: Group[]; category: 'box' | 'component' | 'cable';
   asset?: Asset; profile?: SplitterProfile; draftId?: string; focusFiberId?: number;
-  cableId?: number; cableSides?: Side[]; openTerminals?: string[]; onSelectTerminal?: (side: Side, key: string) => void;
+  cableId?: number; cableSides?: Side[]; openTerminals?: string[]; onInitialize?: () => void; onSelectTerminal?: (side: Side, key: string) => void;
 }, 'optical'>;
 
 export function handleId(end: End, side: Side): string {

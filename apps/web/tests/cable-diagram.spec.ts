@@ -272,3 +272,61 @@ test('abre os tubos e registra a fusão local com pontas passivas ainda sem term
   await expect(editor.getByRole('group', { name: 'Fusões e ligações' })).toContainText('FUSAO-A · FO 13 → FUSAO-Z · FO 13');
   await editor.screenshot({ path: testInfo.outputPath('fusao-cabos.png') });
 });
+
+test('recupera cabo sem fibras diretamente no editor e salva ligação após renovar a revisão', async ({ page }, testInfo) => {
+  const inventory = structuredClone(data);
+  inventory.assets.push(asset(40, 'CEO-REMOTA-A', 'splice', [-46.68, -23.53]), asset(41, 'CEO-REMOTA-Z', 'splice', [-46.65, -23.53]));
+  inventory.cables.push(cable(7, 'CABO-VAZIO', [middle, [-46.65, -23.53]], 15, 41, 0),
+    cable(8, 'CABO-A', [[-46.68, -23.53], middle], 40, 15, 1));
+  inventory.fibers.push(fiber(500, 8, 1));
+  let revision = '1:0';
+  let registered = false;
+  await page.route(`**${base}/cables/7/initialize-fibers`, async route => {
+    expect(route.request().postDataJSON()).toEqual({ strand_count: 12, tube_count: 2 });
+    inventory.cables.find(c => c.id === 7)!.tube_count = 2;
+    inventory.fibers.push(...Array.from({ length: 12 }, (_, i) => fiber(600 + i, 7, i + 1)));
+    revision = '2:0';
+    await route.fulfill({ status: 201, json: { id: 7, strand_count: 12 } });
+  });
+  await page.route(`**${base}/splice-editor/15`, async route => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      expect(body.revision).toBe('2:0');
+      expect(body.actions).toEqual([{ op: 'connect', source: { kind: 'fiber', fiber_id: 500, remote_pending: true },
+        target: { kind: 'fiber', fiber_id: 600, remote_pending: true } }]);
+      registered = true;
+      revision = '3:1';
+    }
+    await route.fulfill({ json: { revision, positions: {} } });
+  });
+  await open(page, inventory);
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  const list = page.getByRole('complementary', { name: 'Inventário georreferenciado' });
+  await list.getByRole('combobox', { name: 'Categoria' }).selectOption('cable');
+  await list.getByRole('button', { name: 'Abrir diagrama · CABO-VAZIO' }).click();
+  const dialog = page.getByRole('dialog', { name: /CABO-VAZIO/ });
+  await dialog.getByRole('button', { name: 'Fusões na ponta A · CEO-TESTE' }).click();
+  const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
+  const node = editor.locator('[data-id="c:7"]');
+  await expect(node).toContainText('Cabo sem fibras cadastradas');
+  await node.getByRole('button', { name: 'Abrir cabo' }).click();
+  const form = dialog.getByRole('form', { name: 'Configurar fibras do cabo' });
+  await expect(form).toBeVisible();
+  await form.getByLabel('Quantidade de fibras (FO)').fill('12');
+  await form.getByLabel('Quantidade de tubos (se conhecida)').fill('2');
+  await form.getByRole('button', { name: 'Cadastrar e abrir fibras' }).click();
+  await expect(dialog.getByText('Fibras cadastradas: 12 FO.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /Tubo 2/ })).toHaveAttribute('aria-expanded', 'true');
+  await dialog.screenshot({ path: testInfo.outputPath('cabo-recuperado.png') });
+  await dialog.getByRole('button', { name: 'Fechar diagrama do cabo' }).click();
+  await expect(node.getByRole('button', { name: /Tubo 1/ })).toBeVisible();
+  await editor.locator('[data-id="c:8"]').getByRole('button', { name: 'CABO-A · FO 1 · Origem' }).click();
+  await node.getByRole('button', { name: 'CABO-VAZIO · FO 1 · Destino' }).click();
+  await editor.getByRole('button', { name: 'Conectar terminais' }).click();
+  await editor.getByLabel('Porta remota da origem · FO 1').selectOption('pending');
+  await editor.getByLabel('Porta remota do destino · FO 1').selectOption('pending');
+  await editor.getByRole('button', { name: 'Confirmar terminais' }).click();
+  await editor.getByRole('button', { name: 'Salvar diagrama' }).click();
+  await expect(editor.getByText('Diagrama salvo.', { exact: true })).toBeVisible();
+  expect(registered).toBe(true);
+});

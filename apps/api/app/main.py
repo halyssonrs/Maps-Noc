@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from psycopg import Connection, IntegrityError, sql
 from psycopg.types.json import Jsonb
 
-from .cable_details import DETAILS, edit_cable_details, validate_cable_details, validate_fiber_endpoints
+from .cable_details import DETAILS, edit_cable_details, validate_cable_details, validate_fiber_endpoints, validate_uniform_tubes
 from .correlation import router as correlation_router
 from .deletion import router as deletion_router
 from .db import database, line_json, point_json
@@ -37,6 +37,7 @@ from .schemas import (
     CableTemplateUpdate,
     FiberSpliceCreate,
     FiberStateChange,
+    FiberInitialization,
     Key,
     LinkCreate,
     PopCreate,
@@ -656,6 +657,33 @@ def create_cable(data: CableCreate, db: Database):
             (cable["id"], data.pole_ids),
         )
     return cable
+
+
+
+@inventory.post("/cables/{cable_id}/initialize-fibers", status_code=201)
+def initialize_cable_fibers(cable_id: Key, data: FiberInitialization, db: Database):
+    # Recovery is only for a registered route with zero fibers. Never resize or
+    # replace a cable with existing fibers, even if all of them appear free.
+    lock_topology(db)
+    cable = db.execute(
+        "SELECT id, template_id FROM noc.cable WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
+        (cable_id,),
+    ).fetchone()
+    if not cable:
+        raise HTTPException(404, "Cabo não encontrado.")
+    if db.execute("SELECT 1 FROM noc.fiber WHERE cable_id = %s LIMIT 1", (cable_id,)).fetchone():
+        raise HTTPException(409, "Este cabo já possui fibras. Atualize o inventário; nenhuma fibra foi modificada.")
+    if cable["template_id"] is not None:
+        model = db.execute("SELECT strand_count FROM noc.cable_template WHERE id = %s FOR SHARE",
+                           (cable["template_id"],)).fetchone()
+        if not model or data.strand_count != model["strand_count"] or data.tube_count is not None:
+            raise HTTPException(422, "As fibras e tubos devem corresponder ao modelo de cabo cadastrado.")
+    else:
+        validate_uniform_tubes(data.strand_count, data.tube_count)
+        db.execute("UPDATE noc.cable SET tube_count = %s WHERE id = %s", (data.tube_count, cable_id))
+    db.execute("INSERT INTO noc.fiber (cable_id, strand) SELECT %s, s FROM generate_series(1, %s) AS s",
+               (cable_id, data.strand_count))
+    return {"id": cable_id, "strand_count": data.strand_count}
 
 
 def register_service(db, customer_id, data):

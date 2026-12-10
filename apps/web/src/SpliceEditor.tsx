@@ -39,9 +39,10 @@ function OpticalNode({ id, data, selected }: NodeProps<BoxNode>) {
   return <article className="splice-node" data-category={data.category} data-selected={selected}>
     <header className="splice-node-title"><strong>{data.label}</strong><small>{data.detail}</small></header>
     {isCable && <div className="splice-open-cable nodrag nopan">
-      <button type="button" onClick={() => setOpened(new Set(data.groups.map((_, index) => index)))}>Abrir cabo</button>
-      <button type="button" onClick={() => setOpened(new Set())}>Recolher</button>
+      <button type="button" onClick={() => data.groups.length ? setOpened(new Set(data.groups.map((_, index) => index))) : data.onInitialize?.()} disabled={!data.groups.length && !data.onInitialize}>Abrir cabo</button>
+      <button type="button" disabled={!data.groups.length} onClick={() => setOpened(new Set())}>Recolher</button>
     </div>}
+    {isCable && !data.groups.length && <p className="splice-empty-cable">Cabo sem fibras cadastradas. {data.onInitialize ? 'Abra o cabo para informar a capacidade.' : 'Salve ou desfaça o rascunho antes de configurar.'}</p>}
     <div className="splice-terminals">{data.groups.map((group, index) => {
       const open = !isCable || opened.has(index) || forcedOpen(group);
       const locked = isCable && forcedOpen(group);
@@ -399,7 +400,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
             node.id === `c:${focusedFiber?.cable_id}` ? initialFiberId : undefined;
           return { ...node, position: position ?? node.position,
             data: { ...node.data, focusFiberId: nextFocus, openTerminals: [...occupied],
-              onSelectTerminal: layout && !busy ? selectTerminal : undefined } };
+              onSelectTerminal: layout && !busy ? selectTerminal : undefined,
+              onInitialize: layout && !busy && !dirty && node.data.cableId != null ? () => onOpenCable(node.data.cableId!) : undefined } };
         })} edges={selectedEdge ? diagram.edges.map(edge => edge.id === selectedEdge ? { ...edge, style: { ...edge.style, strokeWidth: 5 } } : edge) : diagram.edges}
           nodeTypes={nodeTypes} colorMode="dark" minZoom={0.06} maxZoom={1.4} nodesDraggable={!busy} nodesConnectable={!busy}
           deleteKeyCode={null} isValidConnection={isValid} onConnect={completeConnection}

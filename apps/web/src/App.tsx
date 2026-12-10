@@ -94,6 +94,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: Selection } | null>(null);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
   const [spliceEditorId, setSpliceEditorId] = useState<number | null>(null);
+  const [spliceReloadKey, setSpliceReloadKey] = useState(0);
   const [spliceView, setSpliceView] = useState<'editor' | 'sheet'>('editor');
   const [spliceFiberId, setSpliceFiberId] = useState<number>();
   const [cableView, setCableView] = useState<{ id: number; fiberId?: number; autoTrace?: boolean } | null>(null);
@@ -920,7 +921,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
-          <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}
+          <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}:${spliceReloadKey}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}
           onOpenCable={(id, fiberId) => setCableView({ id, fiberId })}
           onTraceFiber={(id, fiberId) => setCableView({ id, fiberId, autoTrace: true })}
           onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
@@ -931,6 +932,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {diagramCable && inventory && <Suspense fallback={null}>
           <CableDiagram key={`${diagramCable.id}:${cableView?.fiberId ?? ''}:${Boolean(cableView?.autoTrace)}`} data={inventory} cable={diagramCable}
             initialFiberId={cableView?.fiberId} autoTrace={cableView?.autoTrace}
+            onInitialized={role !== 'viewer' ? async () => { await reloadInventory(); setSpliceReloadKey(key => key + 1); } : undefined}
             onEdit={role !== 'viewer' ? mode => openCableEdit(diagramCable, mode) : undefined} onClose={() => setCableView(null)}
             onBox={(id, fiberId) => {
               setCableView(null); setSelection(null); setInventoryOpen(false); setNocOpen(false);

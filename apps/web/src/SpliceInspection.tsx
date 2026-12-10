@@ -71,6 +71,7 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
       <span>{splitters.length} {splitters.length === 1 ? 'splitter' : 'splitters'}</span><span>{fusionCount} {fusionCount === 1 ? 'fusão salva' : 'fusões salvas'}</span></p>
     <div className="splice-inspection-section" role="group" aria-label="Cabos da caixa">
       <h4>Cabos da caixa</h4>
+      {cables.length === 1 && <p className="inv-muted">Há somente um cabo nesta caixa. Para fundir fibras de cabos diferentes, vincule também o outro cabo. Para conectar ao splitter, cadastre ou escolha o splitter desta caixa.</p>}
       {!cables.length && <p className="inv-muted">Nenhum cabo vinculado a esta caixa. Indique a caixa como extremidade na ficha do cabo ou registre uma terminação óptica.</p>}
       {cables.map(({ id, data }) => {
         const directions = [data.cableSides?.includes('source') ? 'Entrada' : '', data.cableSides?.includes('target') ? 'Saída' : ''].filter(Boolean);

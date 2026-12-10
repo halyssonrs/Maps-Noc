@@ -340,3 +340,7 @@ A migração 035 amplia a validação do tipo de porta para interfaces ópticas 
 ### Fusão local com extremidade remota passiva sem terminação
 
 `FiberEnd.remote_pending` é uma opção explícita, incompatível com `remote_port_id`. Para uma fibra sem ligação, deriva a extremidade remota apenas do identificador do cabo e aceita somente CTO, caixa de emenda, DIO ou ODF ativo e distinto da caixa de edição. Reutiliza a representação `port.editor_fiber_id` e a restrição de unicidade, criando uma extremidade virtual da fibra, não interfaces de equipamento. Validação de direção, ocupação, ciclo e revisão continua transacional. O rastreio permanece incompleto quando não há caminho registrado até a PON. Nenhuma migração nova.
+
+### Inicialização da capacidade em traçados existentes
+
+`POST /api/v1/inventory/cables/{id}/initialize-fibers` reutiliza o lock de topologia, bloqueia o registro ativo do cabo e exige ausência total de fibras. Valida a capacidade do modelo vinculado ou a quantidade informada e os tubos uniformes, registra somente fibras livres e atualiza a revisão do inventário. Segunda tentativa é rejeitada (409), preservando IDs e ligações. Não altera geometria, identificação, modelo ou pontas. A interface remonta o editor da caixa após a inicialização para obter a revisão atualizada; não permite abrir a recuperação enquanto houver rascunho pendente.
