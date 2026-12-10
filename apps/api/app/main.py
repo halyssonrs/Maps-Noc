@@ -39,6 +39,7 @@ from .schemas import (
     Key,
     LinkCreate,
     PopCreate,
+    QUICK_ASSET_PREFIXES,
     PortCreate,
     RecordEdit,
     decode_catalog_image,
@@ -357,12 +358,25 @@ def catalog_image(kind: Literal["equipment", "cable"], record_id: Key, db: Datab
     return Response(image, media_type=mime, headers={"X-Content-Type-Options": "nosniff"})
 
 
+def insert_with_inventory_code(db, statement, values, code, prefix, sequence="noc.quick_inventory_code_seq"):
+    if code is not None:
+        return db.execute(statement + " RETURNING id, code", (code, *values)).fetchone()
+    for _ in range(100):
+        number = db.execute("SELECT nextval(%s::regclass) AS number", (sequence,)).fetchone()["number"]
+        generated = f"{prefix}-{number:06d}"
+        row = db.execute(statement + " ON CONFLICT (code) DO NOTHING RETURNING id, code",
+                         (generated, *values)).fetchone()
+        if row is not None:
+            return row
+    raise HTTPException(503, "Não foi possível gerar um código. Tente novamente.")
+
+
 @inventory.post("/sites", status_code=201)
 def create_site(data: PopCreate, db: Database):
-    return db.execute(
-        "INSERT INTO noc.site (code, name, geom, notes, city) VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s) RETURNING id",
-        (data.code, data.name, point_json(data.point), data.notes, data.city),
-    ).fetchone()
+    return insert_with_inventory_code(
+        db, "INSERT INTO noc.site (code, name, geom, notes, city) VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s)",
+        (data.name, point_json(data.point), data.notes, data.city), data.code, "POP",
+    )
 
 
 @app.exception_handler(IntegrityError)
@@ -524,19 +538,10 @@ def create_asset(data: AssetCreate, db: Database):
         data.project_id,
         data.ip_address,
     )
-    if data.code is not None:
-        asset = db.execute(insert_asset + " RETURNING id, code", (data.code, *values)).fetchone()
-    else:
-        for _ in range(100):
-            number = db.execute("SELECT nextval('noc.pole_code_seq') AS number").fetchone()["number"]
-            code = f"POSTE-{number:06d}"
-            asset = db.execute(
-                insert_asset + " ON CONFLICT (code) DO NOTHING RETURNING id, code", (code, *values),
-            ).fetchone()
-            if asset is not None:
-                break
-        else:
-            raise HTTPException(503, "Não foi possível atribuir um código ao poste. Tente novamente.")
+    asset = insert_with_inventory_code(
+        db, insert_asset, values, data.code, QUICK_ASSET_PREFIXES.get(data.kind),
+        "noc.pole_code_seq" if data.kind == "pole" else "noc.quick_inventory_code_seq",
+    )
     if template and template["ports"]:
         db.execute(
             """INSERT INTO noc.port (asset_id, label, kind, direction)
@@ -564,14 +569,9 @@ def create_port(data: PortCreate, db: Database):
     asset = find_asset(db, data.asset_id)
     kind = asset["kind"]
     validate_port_type(kind, data)
-    if (
-        kind == "cto"
-        and data.direction == "out"
-        and (
-            asset["cto_capacity"] is None
-            or output_count(db, data.asset_id) >= asset["cto_capacity"]
-        )
-    ):
+    if kind == "cto" and data.direction == "out" and asset["cto_capacity"] is None:
+        raise HTTPException(409, "Informe a capacidade real da CTO na ficha antes de cadastrar saídas.")
+    if kind == "cto" and data.direction == "out" and output_count(db, data.asset_id) >= asset["cto_capacity"]:
         raise HTTPException(
             409,
             "O cadastro de saídas atingiu a capacidade da CTO. Revise a capacidade cadastrada.",

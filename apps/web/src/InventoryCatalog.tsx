@@ -344,6 +344,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
       }}><option value="equipment">Equipamentos</option><option value="cable">Cabos ópticos</option><option value="type">Códigos por tipo</option></select></label>
       {category !== 'type' && !form && <button className="inv-primary" type="button" onClick={() => { setFeedback(null); setForm(true); }}><Plus size={16} /> Novo modelo</button>}
     </div>
+    {category === 'cable' && <p className="inv-muted">Os perfis FTTx são genéricos. Confira a ficha do cabo instalado antes de informar tubos, cores, tipo de fibra ou atenuação.</p>}
     {category === 'type' ? <CatalogTypeCodes data={data} onSaved={onSaved} /> : <>
     {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'inv-error' : 'inv-success'}>{feedback.text}</p>}
     {form && <form className="inv-form" onSubmit={save}>

@@ -375,6 +375,14 @@ No cadastro de **Poste**, inclusive pelo mapa, deixe **Código** em branco para 
 
 A migração 024 não renumera registros existentes. O cadastro automático vale para o formulário de inventário e para `POST /api/v1/inventory/assets` de tipo `pole` sem `code`. Importações continuam usando as referências de origem para não quebrar vínculos com CTOs.
 
+### Catálogo inicial FTTx e cadastro rápido
+
+A migração 026 preenche os códigos dos tipos de inventário que ainda não têm cadastro: por exemplo, `01` para Poste, `02` para CTO, `CAT-POP` para POP e `CAT-SW` para switch. Se um tipo já tem código ou o valor sugerido já pertence a outro tipo/modelo, ele não é substituído. É possível ajustar os códigos em **Inventário → Catálogo → Códigos por tipo**.
+
+Em **Inventário → Catálogo → Cabos ópticos**, pesquise pelo código `FTTX-` ou pelo nome. São 62 perfis genéricos de 10 famílias: drop plano e circular, ASU, AS/ADSS, figura 8, duto, microduto, armado para enterramento direto, distribuição interna e riser. A biblioteca cobre combinações de 1 a 144 fibras. Fabricante, padrão de fibra, tubos e atenuação dependem da ficha do cabo instalado; os perfis não preenchem esses dados nem representam produtos homologados. Escolha o perfil no lançamento do cabo e informe o traçado.
+
+Ao cadastrar **POP, CTO, ONU, OLT ou switch**, deixe **Código** em branco. O sistema gera um código da unidade, por exemplo `CTO-000001` ou `SW-000002`. No mapa, a posição vem do ponto selecionado; a CTO aérea exige indicar seu poste físico. Sem modelo, a capacidade da CTO pode ser informada mais tarde e é exigida antes de cadastrar portas de saída. Um equipamento sem modelo não recebe portas automaticamente. Códigos manuais, ativos existentes e identificadores de importação ficam inalterados.
+
 ## Módulo 3 · Cabos ópticos
 
 Na barra lateral **Editor GIS**, escolha **Cabo**, marque os vértices diretamente no mapa e aplique o traçado. Na ficha, selecione um modelo do catálogo ou informe fabricante, modelo, tipo, quantidade de fibras e quantidade de tubos. No cadastro manual, os tubos são uniformes e têm até 24 fibras cada.

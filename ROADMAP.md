@@ -210,3 +210,9 @@ Passaram 99 testes da API em PostgreSQL 17/PostGIS 3.5 descartável, seis testes
 A migração 025 permite salvar pontos de CTO sem referência de poste, quando solicitado na prévia. Pontos pendentes ficam separados da topologia, aparecem no mapa e podem ser vinculados posteriormente a um poste ativo. Reimportações ignoram itens já cadastrados ou pendentes. [Fluxo de migração](README.md#ctos-pendentes-de-poste)
 
 Passaram 100 testes da API, a verificação do fluxo com o papel da API no PostgreSQL/PostGIS descartável, cinco testes no Chromium, a compilação de produção e a validação do Compose. A migração 024 → 025 foi reexecutada sem alterar ativos existentes. A implantação na VM operacional ainda não foi feita.
+
+### Catálogo inicial FTTx e cadastro rápido
+
+A migração 026 acrescenta códigos para tipos sem cadastro, perfis de cabo por família e contagem de fibras, e identificadores automáticos para POPs, CTOs, ONUs, OLTs e switches. Não adiciona itens físicos, não preenche especificações desconhecidas e não substitui códigos ou modelos existentes. [Como usar](README.md#catálogo-inicial-fttx-e-cadastro-rápido)
+
+Passaram 102 testes de API em PostgreSQL/PostGIS descartável, oito testes no Chromium, o build de produção e a validação do Compose. A atualização 025 → 026 e sua reexecução preservaram os ativos e o código de catálogo previamente configurado. A VM operacional ainda não foi atualizada.

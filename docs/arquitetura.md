@@ -240,3 +240,9 @@ A migração 024 cria a sequência `noc.pole_code_seq`. O primeiro valor segue o
 A migração 025 acrescenta `noc.geogrid_pending_cto`, separada de `noc.asset`, com geometria, dados de origem e referência ao lote. O plano só aceita CTO válida sem referência quando `allow_pending_ctos=true`. Os pontos pendentes participam da deduplicação, mas não são referências de topologia nem podem terminar cabos. As restrições de montagem dos ativos operacionais não mudam.
 
 A API insere a pendência e o relatório na mesma transação do lote. Confirmar o poste usa o bloqueio de importação, exige poste ativo, preserva o registro de origem e insere somente a CTO operacional, sem gerar conexões. Desfazer um lote remove suas pendências ainda não resolvidas e é bloqueado se alguma já foi promovida. O mapa recebe as pendências como camada separada do inventário óptico.
+
+## Catálogo inicial FTTx e cadastro rápido
+
+A migração 026 inclui perfis genéricos em `noc.cable_template` e códigos em `noc.catalog_type_code`, sob o bloqueio de catálogo já existente. Conflitos com tipos, nomes ou códigos existentes são ignorados sem substituir registros. Os perfis especificam família e contagem de fibras, não especificações de fabricante, medições ou infraestrutura física.
+
+`noc.quick_inventory_code_seq` gera sufixos para POP, CTO, ONU, OLT e switch quando o código não é informado; postes conservam a sequência própria. O código da unidade continua separado do catálogo e preserva identificadores fornecidos manualmente ou em importações. CTOs sem modelo podem nascer sem capacidade conhecida, mas a API não permite portas de saída até que a capacidade seja informada. O suporte aéreo segue obrigatório.

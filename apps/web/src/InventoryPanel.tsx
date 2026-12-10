@@ -200,7 +200,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
       </div>}
       {data && tab === 'register' && (
         form ? <InventoryForm key={`${kind}-${form.record?.id ?? 'new'}`} data={data} kind={kind} record={form.record} mapGeometry={form.geometry} projectId={projectId ?? undefined} onPick={onPick}
-          onCancel={() => setForm(null)} onSaved={async (code) => { setForm(null); setSaved(code ? `Cadastro salvo. Código do poste: ${code}.` : 'Cadastro salvo.'); await refresh(); }} />
+          onCancel={() => setForm(null)} onSaved={async (code) => { setForm(null); setSaved(code ? `Cadastro salvo. Código: ${code}.` : 'Cadastro salvo.'); await refresh(); }} />
           : <div className="inv-stack">
             <div className="inv-form">
               <label>Categoria<select value={kind} onChange={(event) => { setKind(event.target.value as InventoryKind); setQuery(''); setSaved(''); setPage(0); }}>

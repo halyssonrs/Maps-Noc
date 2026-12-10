@@ -21,6 +21,12 @@ export type LinkKind = 'fiber' | 'split' | 'patch';
 export type InventoryKind = 'pop' | AssetKind | 'pon' | 'optical' | 'cable' | 'customer';
 export type CatalogKind = InventoryKind | 'ethernet' | 'service' | 'backbone';
 export interface CatalogTypeCode { kind: CatalogKind; code: string }
+const automaticCodeKinds = new Set<InventoryKind>(['pop', 'pole', 'cto', 'ont', 'olt', 'switch']);
+
+export function hasAutomaticCode(kind: InventoryKind) {
+  return automaticCodeKinds.has(kind);
+}
+
 export type InventoryTable = 'sites' | 'assets' | 'ports' | 'cables' | 'customers';
 
 export interface Asset extends LocationRecord {

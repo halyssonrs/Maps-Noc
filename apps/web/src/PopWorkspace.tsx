@@ -1,4 +1,4 @@
-import { matchesModel } from './inventory';
+import { hasAutomaticCode, matchesModel } from './inventory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import {
   ArrowLeft, Box, Cable, Cpu, GitFork, HardDrive, Network, Plus, RefreshCw, Save, Server,
@@ -48,7 +48,7 @@ interface EquipmentForm {
 
 const emptyEquipment: EquipmentForm = {
   code: '', name: '', kind: 'olt', vendor: '', model: '', serial: '', ipAddress: '',
-  capacity: '32', slotCount: '', ctoCapacity: '8', mountId: '', slot: '', templateId: '', notes: '',
+  capacity: '', slotCount: '', ctoCapacity: '', mountId: '', slot: '', templateId: '', notes: '',
 };
 
 interface LinkForm {
@@ -235,7 +235,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   function defaultCapacity(kind: AssetKind): string {
     if (kind === 'rack') return '24';
     if (kind === 'dio' || kind === 'server' || kind === 'patch_cord' || kind === 'optical_module') return '1';
-    return '32';
+    return '';
   }
 
   function openEquipment(kind: AssetKind = 'olt') {
@@ -256,7 +256,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
     setEquipment((current) => ({
       ...current,
       kind,
-      capacity: kind === 'rack' ? '24' : current.capacity || defaultCapacity(kind),
+      capacity: defaultCapacity(kind),
+      ctoCapacity: '',
       slotCount: kind === 'rack' ? '24' : '',
       mountId: '',
       slot: '',
@@ -298,7 +299,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         if (!equipment.templateId && !values('capacity')) throw new Error('Informe a capacidade deste equipamento.');
       }
       const payload: Record<string, unknown> = {
-        code: values('code'), name: values('name'), kind: equipment.kind,
+        code: hasAutomaticCode(equipment.kind) ? values('code') || undefined : values('code'), name: values('name'), kind: equipment.kind,
         site_id: pop!.id, vendor: values('vendor') || null, model: values('model') || null,
         serial_number: values('serial') || null, ip_address: values('ipAddress') || null, notes: values('notes'),
         point: pop!.geometry.coordinates,
@@ -312,19 +313,19 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         payload.mount_id = null;
         payload.slot = null;
       } else if (equipment.kind === 'cto') {
-        payload.cto_capacity = Number(values('ctoCapacity') || 8);
+        if (!equipment.templateId && values('ctoCapacity')) payload.cto_capacity = Number(values('ctoCapacity'));
         payload.capacity = null;
         payload.slot_count = null;
       } else {
         payload.capacity = equipment.templateId ? null : (values('capacity') ? Number(values('capacity')) : null);
         payload.slot_count = null;
       }
-      const result = await requestInventory<{ id: number }>('/assets', { method: 'POST', body: JSON.stringify(payload) });
+      const result = await requestInventory<{ id: number; code: string }>('/assets', { method: 'POST', body: JSON.stringify(payload) });
       closeEquipment();
       setSelectedAssetId(result.id);
       setActiveRackId(null);
       await reload();
-      setNotice(`${values('code')} cadastrado no POP.`);
+      setNotice(`${result.code} cadastrado no POP.`);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'Não foi possível cadastrar o equipamento.');
     } finally {
@@ -648,7 +649,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         <form onSubmit={submitEquipment}>
           <div className="pop-modal-body">
             <div className="pop-form-grid">
-              <label>Código<input name="code" required maxLength={80} defaultValue={equipment.code} placeholder="Identificador único da unidade" /></label>
+              <label>Código<input name="code" required={!hasAutomaticCode(equipment.kind)} maxLength={80} defaultValue={equipment.code}
+                placeholder={hasAutomaticCode(equipment.kind) ? 'Gerado ao salvar se ficar vazio' : 'Identificador único da unidade'} /></label>
               <label>Nome<input name="name" required maxLength={180} defaultValue={equipment.name} placeholder="Descrição técnica" /></label>
               <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
                 {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
@@ -671,7 +673,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 <label>Nº de posições (U)<input name="slotCount" type="number" min={1} max={60} required value={equipment.slotCount} onChange={(event) => setEquipment({ ...equipment, slotCount: event.target.value, capacity: event.target.value })} /></label>
                 <label>Capacidade<input value={equipment.capacity} readOnly /></label>
               </> : equipment.kind === 'cto' ? <>
-                <label>Capacidade de saídas (CTO)<input name="ctoCapacity" type="number" min={1} max={256} required value={equipment.ctoCapacity} onChange={(event) => setEquipment({ ...equipment, ctoCapacity: event.target.value })} /></label>
+                <label>Capacidade de saídas (CTO)<input name="ctoCapacity" type="number" min={1} max={256} placeholder="Se conhecida" readOnly={Boolean(equipment.templateId)} value={equipment.ctoCapacity} onChange={(event) => setEquipment({ ...equipment, ctoCapacity: event.target.value })} /></label>
                 <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
                   <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
                 </select></label>

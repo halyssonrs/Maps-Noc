@@ -14,7 +14,7 @@ test('salva um poste sem código digitado e exibe o identificador gerado', async
   await panel.getByLabel('Longitude').fill('-46.61');
   await panel.getByLabel('Latitude').fill('-23.55');
   await panel.getByRole('button', { name: 'Salvar cadastro' }).click();
-  await expect(panel.getByText(/Cadastro salvo\. Código do poste: POSTE-\d{6,}\./)).toBeVisible();
+  await expect(panel.getByText(/Cadastro salvo\. Código: POSTE-\d{6,}\./)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('poste-automatico.png') });
   await panel.getByLabel('Filtrar cadastros').fill(name);
   await expect(panel.getByRole('article').filter({ hasText: name }).getByText(/^POSTE-\d{6,}$/)).toBeVisible();

@@ -12,12 +12,12 @@ from app.schemas import AssetCreate
 from pydantic import ValidationError
 
 
-def test_missing_code_only_allowed_for_poste():
+def test_poste_can_omit_code_but_manual_kinds_cannot():
     fields = {"name": "Teste", "point": [-46.6, -23.5]}
     assert AssetCreate(kind="pole", **fields).code is None
     assert AssetCreate(kind="pole", code="01", **fields).code == "01"
     with pytest.raises(ValidationError, match="Informe o código"):
-        AssetCreate(kind="switch", **fields)
+        AssetCreate(kind="server", capacity=1, **fields)
 
 
 @pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Banco descartável com migração 024.")

@@ -32,6 +32,7 @@ AssetKind = Literal[
     "patch_cord",
     "optical_module",
 ]
+QUICK_ASSET_PREFIXES = {"pole": "POSTE", "cto": "CTO", "ont": "ONU", "olt": "OLT", "switch": "SW"}
 CatalogKind = AssetKind | Literal["pop", "cable", "pon", "optical", "ethernet", "customer", "service", "backbone"]
 CatalogCode = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")]
 Strands = Annotated[int, Field(ge=1, le=864)]
@@ -60,6 +61,7 @@ class SiteCreate(InventoryModel):
 
 
 class PopCreate(SiteCreate):
+    code: Code | None = None
     city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
 
 
@@ -83,21 +85,15 @@ class AssetCreate(InventoryModel):
     notes: Notes = ""
 
     @model_validator(mode="after")
-    def require_code_except_pole(self):
-        if self.code is None and self.kind != "pole":
+    def require_code_for_manual_asset(self):
+        if self.code is None and self.kind not in QUICK_ASSET_PREFIXES:
             raise ValueError("Informe o código do equipamento.")
         return self
 
     @model_validator(mode="after")
     def check_cto(self):
-        if (self.kind != "cto" and self.cto_capacity is not None) or (
-            self.kind == "cto"
-            and self.cto_capacity is None
-            and self.template_id is None
-        ):
-            raise ValueError(
-                "Informe capacidade somente para CTOs. A capacidade da CTO é obrigatória."
-            )
+        if self.kind != "cto" and self.cto_capacity is not None:
+            raise ValueError("Informe capacidade de saídas somente para CTOs.")
         return self
 
     @model_validator(mode="after")

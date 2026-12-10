@@ -167,6 +167,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 25) AS pending_c
     \ir /opt/soul/migrations/025_geogrid_pending_cto.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 26) AS fttx_catalog_upgraded \gset
+\if :fttx_catalog_upgraded
+\else
+    \ir /opt/soul/migrations/026_fttx_catalog_and_quick_ids.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
