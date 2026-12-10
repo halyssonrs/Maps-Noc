@@ -30,10 +30,10 @@ const data = {
     link(3, 3, 4, 'fiber', 201), link(4, 4, 5, 'split'), link(5, 4, 6, 'split'), link(6, 5, 7, 'fiber', 202)],
 };
 
-async function open(page: Page) {
+async function open(page: Page, inventory = data) {
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
   await page.route('**/api/v1/monitoring/status', route => route.fulfill({ status: 503, json: {} }));
-  await page.route(`**${base}`, route => route.fulfill({ json: data }));
+  await page.route(`**${base}`, route => route.fulfill({ json: inventory }));
   await page.route(`**${base}/splice-editor/20`, route => route.fulfill({ json: { revision: 'teste', positions: {} } }));
   await page.goto('/');
 }
@@ -56,6 +56,10 @@ test('opens a 144 FO cable from the map and traces recorded branches only', asyn
   await expect(diagram).toBeVisible();
   await expect(diagram.getByText('TESTE-144FO · 144 FO · 12 tubos')).toBeVisible();
   const lastTube = diagram.getByRole('button', { name: /Tubo 12/ });
+  await diagram.getByRole('button', { name: 'Abrir cabo', exact: true }).click();
+  await expect(lastTube).toHaveAttribute('aria-expanded', 'true');
+  await diagram.getByRole('button', { name: 'Recolher tubos' }).click();
+  await diagram.getByRole('button', { name: /Tubo 1 .*FO/ }).first().click();
   await expect(lastTube).toHaveAttribute('aria-expanded', 'false');
   await lastTube.click();
   await diagram.getByRole('button', { name: /^Fibra 144/ }).click();
@@ -211,4 +215,60 @@ test('reads the actual API snapshot after registering a fusion in the test datab
   const path = dialog.getByRole('region', { name: 'Caminho registrado' });
   await expect(path).toContainText(`PON de origem: ${oltCode} · PON-01`);
   await expect(path).toContainText(`ONU de destino: ${onuCode} · IN`);
+});
+
+
+test('abre os tubos e registra a fusão local com pontas passivas ainda sem terminação', async ({ page }, testInfo) => {
+  const inventory = structuredClone(data);
+  inventory.assets.push(asset(40, 'CEO-REMOTA-A', 'splice', [-46.68, -23.53]), asset(41, 'CEO-REMOTA-Z', 'splice', [-46.65, -23.53]));
+  inventory.cables.push(cable(5, 'FUSAO-A', [[-46.68, -23.53], middle], 40, 15, 2, 1),
+    cable(6, 'FUSAO-Z', [middle, [-46.65, -23.53]], 15, 41, 2, 1));
+  inventory.fibers.push(...Array.from({ length: 24 }, (_, i) => fiber(300 + i, 5, i + 1)),
+    ...Array.from({ length: 24 }, (_, i) => fiber(400 + i, 6, i + 1)));
+  let saved = false;
+  await page.route(`**${base}/splice-editor/15`, async route => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON().actions).toEqual([{ op: 'connect',
+        source: { kind: 'fiber', fiber_id: 312, remote_pending: true },
+        target: { kind: 'fiber', fiber_id: 412, remote_pending: true } }]);
+      inventory.ports.push(port(90, 40, 'FO-A-REMOTA', 'out', 'optical', 312), port(91, 15, 'FO-A-LOCAL', 'in', 'optical', 312),
+        port(92, 15, 'FO-Z-LOCAL', 'out', 'optical', 412), port(93, 41, 'FO-Z-REMOTA', 'in', 'optical', 412));
+      inventory.links.push(link(90, 90, 91, 'fiber', 312), link(91, 92, 93, 'fiber', 412),
+        { ...link(92, 91, 92, 'patch'), splice_in_edge_id: 90, splice_out_edge_id: 91 });
+      saved = true;
+    }
+    await route.fulfill({ json: { revision: saved ? '2:1' : '1:0', positions: {} } });
+  });
+  await open(page, inventory);
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  const list = page.getByRole('complementary', { name: 'Inventário georreferenciado' });
+  await list.getByRole('combobox', { name: 'Categoria' }).selectOption('cable');
+  await list.getByRole('button', { name: 'Abrir diagrama · FUSAO-A' }).click();
+  const dialog = page.getByRole('dialog', { name: /FUSAO-A/ });
+  await dialog.getByRole('button', { name: 'Fusões na ponta Z · CEO-TESTE' }).click();
+  const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
+  const a = editor.locator('[data-id="c:5"]');
+  const first = editor.locator('[data-id="c:1"]');
+  await expect.poll(async () => {
+    const previous = await first.boundingBox(), next = await a.boundingBox();
+    return !!previous && !!next && next.y >= previous.y + previous.height - 2;
+  }).toBe(true);
+  await expect(a.getByRole('button', { name: /Tubo 2/ })).toHaveAttribute('aria-expanded', 'false');
+  await a.getByRole('button', { name: /Tubo 2/ }).click();
+  await expect(a.getByRole('button', { name: 'FUSAO-A · FO 13 · Origem' })).toBeVisible();
+  const z = editor.locator('[data-id="c:6"]');
+  await z.getByRole('button', { name: /Tubo 2/ }).click();
+  await a.getByRole('button', { name: 'FUSAO-A · FO 13 · Origem' }).click();
+  await z.getByRole('button', { name: 'FUSAO-Z · FO 13 · Destino' }).click();
+  await editor.getByRole('button', { name: 'Conectar terminais' }).click();
+  await editor.getByLabel('Porta remota da origem · FO 13').selectOption('pending');
+  await editor.getByLabel('Porta remota do destino · FO 13').selectOption('pending');
+  await editor.getByRole('button', { name: 'Confirmar terminais' }).click();
+  expect(saved).toBe(false);
+  await editor.getByRole('button', { name: 'Salvar diagrama' }).click();
+  await expect(editor.getByText('Diagrama salvo.', { exact: true })).toBeVisible();
+  expect(saved).toBe(true);
+  await editor.getByRole('group', { name: 'Fusões e ligações' }).locator('summary').click();
+  await expect(editor.getByRole('group', { name: 'Fusões e ligações' })).toContainText('FUSAO-A · FO 13 → FUSAO-Z · FO 13');
+  await editor.screenshot({ path: testInfo.outputPath('fusao-cabos.png') });
 });

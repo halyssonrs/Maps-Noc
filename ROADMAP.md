@@ -298,3 +298,7 @@ A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. D
 ### Gabinete físico do rack inspirado no Packet Tracer
 
 A vista padrão do rack usa uma moldura de gabinete com trilhos numerados, lateral, porta, áreas sem equipamentos e canaleta decorativa. Os cabos registrados passam sobre o painel da face exibida, sem inferir a posição dos conectores em fotos. Reutiliza a montagem do NetBox e o catálogo de fotos; não substitui a aba Cabeamento nem desenha conexões para outra face como se fossem locais.
+
+### Abertura de tubos e fusão de fibras sem terminação remota
+
+O diagrama do cabo abre diretamente o editor da ponta A/Z. Os tubos se expandem individualmente, o editor evita sobreposição de cabos posicionados automaticamente e permite seleção de terminais por clique. A fusão local aceita pontas remotas passivas cadastradas ainda sem terminação, sem inventar interfaces ativas. A sangria no meio de um traçado não é inferida; os segmentos devem ter as pontas documentadas.

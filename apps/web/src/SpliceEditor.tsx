@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Background, Controls, Handle, MiniMap, Position, ReactFlow, useNodesInitialized, useReactFlow, type Connection, type NodeProps, type XYPosition,
+  Background, Controls, Handle, MiniMap, Panel, Position, ReactFlow, useReactFlow, useUpdateNodeInternals, type Connection, type NodeProps, type XYPosition,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { ArrowLeft, FileText, Pencil, Plus, Redo2, Save, Undo2 } from 'lucide-react';
@@ -20,33 +20,72 @@ const empty: Draft = { actions: [], positions: {} };
 type Changes = { past: Draft[]; current: Draft; future: Draft[] };
 const initialChanges = { past: [], current: empty, future: [] } satisfies Changes;
 
-function OpticalNode({ data, selected }: NodeProps<BoxNode>) {
+function OpticalNode({ id, data, selected }: NodeProps<BoxNode>) {
+  const isCable = data.category === 'cable';
+  const update = useUpdateNodeInternals();
+  const [opened, setOpened] = useState(() => new Set<number>([0]));
+  const forcedOpen = (group: BoxNode['data']['groups'][number]) => group.terminals.some(terminal =>
+    (terminal.end.kind === 'fiber' && terminal.end.fiber_id === data.focusFiberId) ||
+    terminal.sides.some(side => data.openTerminals?.includes(handleId(terminal.end, side))));
+  const signature = data.groups.map((group, index) => !isCable || opened.has(index) || forcedOpen(group) ? '1' : '0').join('');
+  useEffect(() => { update(id); }, [id, signature, update]);
+  function toggle(index: number) {
+    setOpened(current => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index); else next.add(index);
+      return next;
+    });
+  }
   return <article className="splice-node" data-category={data.category} data-selected={selected}>
     <header className="splice-node-title"><strong>{data.label}</strong><small>{data.detail}</small></header>
-    <div className="splice-terminals">{data.groups.map((group, index) => <section key={index}>
-      {group.title && <h4><FiberSwatch {...group.mark} />{group.title}{group.mark?.mark && ` · ${group.mark.mark}`}</h4>}
-      {group.terminals.map(terminal => <div className="splice-terminal" data-focused={terminal.end.kind === 'fiber' && terminal.end.fiber_id === data.focusFiberId}
-        key={handleId(terminal.end, 'source')}>
-        {terminal.sides.map(side => <Handle key={side} id={handleId(terminal.end, side)} type={side}
-          position={side === 'source' ? Position.Right : Position.Left}
-          isConnectable={terminal.status !== 'reserved' && terminal.status !== 'maintenance'}
-          style={{ backgroundColor: terminal.color }} title={`${side === 'source' ? 'Origem' : 'Destino'} · ${terminal.label}`} />)}
-        <span><FiberSwatch {...terminal} />{terminal.label}</span>
-        {terminal.status && <small className="fiber-status" data-status={terminal.status}>{fiberStatuses[terminal.status]}</small>}
-      </div>)}
-    </section>)}</div>
+    {isCable && <div className="splice-open-cable nodrag nopan">
+      <button type="button" onClick={() => setOpened(new Set(data.groups.map((_, index) => index)))}>Abrir cabo</button>
+      <button type="button" onClick={() => setOpened(new Set())}>Recolher</button>
+    </div>}
+    <div className="splice-terminals">{data.groups.map((group, index) => {
+      const open = !isCable || opened.has(index) || forcedOpen(group);
+      const locked = isCable && forcedOpen(group);
+      return <section key={index}>
+        {group.title && (isCable ? <button className="splice-group-toggle nodrag nopan" type="button" aria-expanded={open}
+          disabled={locked} onClick={() => toggle(index)}><FiberSwatch {...group.mark} />{group.title}
+          <small>{group.terminals.length} FO {locked ? '· ligada/selecionada' : open ? '−' : '+'}</small></button> :
+          <h4><FiberSwatch {...group.mark} />{group.title}{group.mark?.mark && ` · ${group.mark.mark}`}</h4>)}
+        {open && group.terminals.map(terminal => <div className="splice-terminal" data-focused={terminal.end.kind === 'fiber' && terminal.end.fiber_id === data.focusFiberId}
+          key={handleId(terminal.end, 'source')}>
+          {terminal.sides.map(side => <Handle key={side} id={handleId(terminal.end, side)} type={side}
+            position={side === 'source' ? Position.Right : Position.Left}
+            isConnectable={terminal.status !== 'reserved' && terminal.status !== 'maintenance'}
+            style={{ backgroundColor: terminal.color }} title={`${side === 'source' ? 'Origem' : 'Destino'} · ${terminal.label}`} />)}
+          <span><FiberSwatch {...terminal} />{terminal.label}</span>
+          {terminal.status && <small className="fiber-status" data-status={terminal.status}>{fiberStatuses[terminal.status]}</small>}
+          {isCable && data.onSelectTerminal && terminal.sides.map(side => <button key={side} className="splice-fiber-select nodrag nopan" type="button"
+            aria-label={`${data.label} · ${terminal.label} · ${side === 'source' ? 'Origem' : 'Destino'}`}
+            disabled={terminal.status === 'reserved' || terminal.status === 'maintenance' || data.openTerminals?.includes(handleId(terminal.end, side))}
+            onClick={() => data.onSelectTerminal?.(side, handleId(terminal.end, side))}>{side === 'source' ? 'A' : 'Z'}</button>)}
+        </div>)}
+      </section>;
+    })}</div>
   </article>;
 }
 
 const nodeTypes = { optical: OpticalNode };
 
-function FitDiagram({ count }: { count: number }) {
-  const ready = useNodesInitialized();
-  const { fitView } = useReactFlow();
+function FitDiagram({ nodes, heights }: { nodes: BoxNode[]; heights: Record<string, number> }) {
+  const { fitBounds, viewportInitialized } = useReactFlow();
+  const measured = nodes.filter(node => heights[node.id] != null).length;
+  function fit() {
+    if (!nodes.length) return;
+    const left = Math.min(...nodes.map(node => node.position.x));
+    const top = Math.min(...nodes.map(node => node.position.y));
+    const right = Math.max(...nodes.map(node => node.position.x + 252));
+    const bottom = Math.max(...nodes.map(node => node.position.y + (heights[node.id] ?? 160)));
+    void fitBounds({ x: left, y: top, width: right - left, height: bottom - top }, { padding: .16 });
+  }
+  // Do not refit while the operator moves nodes or opens individual tubes.
   useEffect(() => {
-    if (count && ready) void fitView({ padding: 0.16, maxZoom: 1.4 });
-  }, [count, ready, fitView]);
-  return null;
+    if (viewportInitialized && nodes.length && measured === nodes.length) fit();
+  }, [nodes.length, measured, viewportInitialized]);
+  return <Panel position="top-right"><button type="button" className="inv-secondary" onClick={fit}>Enquadrar diagrama</button></Panel>;
 }
 
 function SplitterForm({ component, templates, draftTemplate, onSave, onCancel }: {
@@ -121,6 +160,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const [layout, setLayout] = useState<Layout | null>(null);
   const [history, setHistory] = useState<Changes>(initialChanges);
   const [drag, setDrag] = useState<Record<string, XYPosition>>({});
+  const [nodeHeights, setNodeHeights] = useState<Record<string, number>>({});
   const [nodeId, setNodeId] = useState<string | undefined>(() => {
     const fiber = data.fibers.find(item => item.id === initialFiberId);
     return fiber ? `c:${fiber.cable_id}` : undefined;
@@ -134,6 +174,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const guided = useRef<HTMLDetailsElement>(null);
+  const pendingForm = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -160,6 +201,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
     return () => controller.abort();
   }, [base, onReload]);
 
+  useEffect(() => { if (pendingConnection) pendingForm.current?.scrollIntoView({ block: 'nearest' }); }, [pendingConnection]);
+
   function change(next: Draft) {
     setHistory(previous => ({ past: [...previous.past, previous.current], current: next, future: [] }));
     setMessage('');
@@ -181,7 +224,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
     if (!layout) return;
     setBusy(true); setError('');
     try {
-      const positions = Object.fromEntries(diagram.nodes.map(node => [node.id, node.position]));
+      // Keep manually arranged positions; unplaced cables can adapt when tubes open.
+      const positions = history.current.positions;
       const result = await requestInventory<Layout>(base, { method: 'POST', body: JSON.stringify({ revision: layout.revision,
         actions: history.current.actions, positions }) });
       await onReload();
@@ -238,7 +282,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
     const endpoints = [connection.sourceHandle, connection.targetHandle].map((id, index) => {
       const entry = id ? diagram.handles.get(id)?.terminal.end : undefined;
       if (entry?.kind === 'fiber' && !diagram.fiberLinks.has(entry.fiber_id)) {
-        return { ...entry, remote_port_id: Number(remotes?.get(`remote-${index}`)) || undefined };
+        const picked = remotes?.get(`remote-${index}`);
+        return { ...entry, ...(picked === 'pending' ? { remote_pending: true } : { remote_port_id: Number(picked) || undefined }) };
       }
       return entry;
     });
@@ -248,7 +293,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
       remoteOccupied(entry.remote_port_id, index))) {
       setError('A porta remota selecionada já está ocupada.'); return;
     }
-    if (endpoints.some(entry => entry?.kind === 'fiber' && !diagram.fiberLinks.has(entry.fiber_id) && !entry.remote_port_id)) {
+    if (endpoints.some(entry => entry?.kind === 'fiber' && !diagram.fiberLinks.has(entry.fiber_id) && !entry.remote_port_id && !entry.remote_pending)) {
       setPendingConnection(connection); return;
     }
     change({ ...history.current, actions: [...history.current.actions, { op: 'connect', source, target }] });
@@ -305,6 +350,21 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const problem = start && end ? connectionProblem({ sourceHandle: start, targetHandle: end }) : null;
   const isFusion = diagram.handles.get(start)?.terminal.end.kind === 'fiber' && diagram.handles.get(end)?.terminal.end.kind === 'fiber';
   const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const cableColumns = new Map<number, number>();
+  const placedNodes = diagram.nodes.map(node => {
+    if (node.data.category !== 'cable' || history.current.positions[node.id] || drag[node.id]) return node;
+    const column = node.position.x;
+    let y = cableColumns.get(column) ?? 0;
+    const height = nodeHeights[node.id] ?? (110 + node.data.groups.length * 32 + (node.data.groups[0]?.terminals.length ?? 0) * 30);
+    const fixed = diagram.nodes.filter(other => other.id !== node.id && other.data.category === 'cable' &&
+      history.current.positions[other.id] && Math.abs(other.position.x - column) < 260).sort((a,b) => a.position.y - b.position.y);
+    for (const other of fixed) {
+      const bottom = other.position.y + (nodeHeights[other.id] ?? 440) + 30;
+      if (y + height + 30 > other.position.y && y < bottom) y = bottom;
+    }
+    cableColumns.set(column, y + height + 30);
+    return { ...node, position: { x: column, y } };
+  });
 
   return <section className="splice-workspace" aria-label="Editor visual de fusões ópticas">
     <header className="splice-header">
@@ -316,6 +376,12 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
         <button type="button" className={view === 'editor' ? 'inv-primary' : 'inv-secondary'} aria-pressed={view === 'editor'}
           onClick={() => setView('editor')}><Pencil size={16} /> Editar fusões</button>
         {view === 'editor' && <>
+        <button type="button" className="inv-secondary" disabled={!layout || busy || !diagram.nodes.some(node => node.data.category === 'cable' && history.current.positions[node.id])}
+          onClick={() => {
+            const positions = { ...history.current.positions };
+            diagram.nodes.filter(node => node.data.category === 'cable').forEach(node => delete positions[node.id]);
+            change({ ...history.current, positions });
+          }}>Organizar cabos</button>
         <button type="button" className="inv-secondary" disabled={!layout || busy} onClick={() => { setEdit('new'); setConfirm(null); }}><Plus size={16} /> Splitter</button>
         <button type="button" className="inv-secondary" disabled={!history.past.length || busy} onClick={undo}><Undo2 size={16} /> Desfazer</button>
         <button type="button" className="inv-secondary" disabled={!history.future.length || busy} onClick={redo}><Redo2 size={16} /> Refazer</button>
@@ -326,25 +392,29 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
     {view === 'sheet' ? <CtoSchematic box={box} data={data} diagram={savedDiagram} dirty={dirty} /> :
     <div className="splice-layout">
       <div className="splice-canvas">
-        {layout && <ReactFlow nodes={diagram.nodes.map(node => {
+        {layout && <ReactFlow nodes={placedNodes.map(node => {
           const position = drag[node.id];
           const focus = [end, start].map(key => diagram.handles.get(key)).find(entry => entry?.nodeId === node.id && entry.terminal.end.kind === 'fiber');
           const nextFocus = focus?.terminal.end.kind === 'fiber' ? focus.terminal.end.fiber_id :
             node.id === `c:${focusedFiber?.cable_id}` ? initialFiberId : undefined;
-          return position || nextFocus ? { ...node, position: position ?? node.position,
-            data: nextFocus ? { ...node.data, focusFiberId: nextFocus } : node.data } : node;
+          return { ...node, position: position ?? node.position,
+            data: { ...node.data, focusFiberId: nextFocus, openTerminals: [...occupied],
+              onSelectTerminal: layout && !busy ? selectTerminal : undefined } };
         })} edges={selectedEdge ? diagram.edges.map(edge => edge.id === selectedEdge ? { ...edge, style: { ...edge.style, strokeWidth: 5 } } : edge) : diagram.edges}
-          nodeTypes={nodeTypes} colorMode="dark" minZoom={0.06} nodesDraggable={!busy} nodesConnectable={!busy}
+          nodeTypes={nodeTypes} colorMode="dark" minZoom={0.06} maxZoom={1.4} nodesDraggable={!busy} nodesConnectable={!busy}
           deleteKeyCode={null} isValidConnection={isValid} onConnect={completeConnection}
           onNodeClick={(_, node) => { setNodeId(node.id); setSelectedEdge(undefined); setConfirm(null); setEdit(null); }}
           onEdgeClick={(_, edge) => selectEdge(edge.id)}
           onNodesChange={changes => {
             const moves = changes.flatMap(item => item.type === 'position' && item.position ? [[item.id, item.position] as const] : []);
             if (moves.length) setDrag(previous => ({ ...previous, ...Object.fromEntries(moves) }));
+            const measured = changes.flatMap(item => item.type === 'dimensions' && item.dimensions ? [[item.id, item.dimensions.height] as const] : []);
+            if (measured.length) setNodeHeights(previous => measured.every(([id, height]) => previous[id] === height)
+              ? previous : { ...previous, ...Object.fromEntries(measured) });
           }} onNodeDragStop={(_, node) => {
             setDrag({}); change({ ...history.current, positions: { ...history.current.positions, [node.id]: node.position } });
           }}>
-          <FitDiagram count={diagram.nodes.length} /><Background gap={24} color="#283d4c" />
+          <FitDiagram nodes={placedNodes.map(node => drag[node.id] ? { ...node, position: drag[node.id] } : node)} heights={nodeHeights} /><Background gap={24} color="#283d4c" />
           <Controls showInteractive={false} /><MiniMap pannable zoomable nodeColor="#387484" />
         </ReactFlow>}
       </div>
@@ -397,20 +467,24 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
           <button className="inv-secondary" type="button" disabled={!isValid({ sourceHandle: start, targetHandle: end })}
             onClick={() => completeConnection({ source: diagram.handles.get(start)!.nodeId, target: diagram.handles.get(end)!.nodeId, sourceHandle: start, targetHandle: end })}>Conectar terminais</button>
         </details>
-        {pendingConnection && <form className="inv-form" onSubmit={event => { event.preventDefault(); completeConnection(pendingConnection, new FormData(event.currentTarget)); }}>
+        {pendingConnection && <form ref={pendingForm} className="inv-form" onSubmit={event => { event.preventDefault(); completeConnection(pendingConnection, new FormData(event.currentTarget)); }}>
           <strong>Terminar fibras livres</strong>
           {[pendingConnection.sourceHandle, pendingConnection.targetHandle].map((handle, index) => {
             const terminal = handle ? diagram.handles.get(handle)?.terminal : undefined;
             if (terminal?.end.kind !== 'fiber' || diagram.fiberLinks.has(terminal.end.fiber_id)) return null;
+            const fiberId = terminal.end.fiber_id;
+            const remoteAsset = data.assets.find(asset => asset.id === terminal.remoteAsset);
+            const allowPending = remoteAsset && ['cto', 'splice', 'dio', 'odf'].includes(remoteAsset.kind) && !selectedRemotes.has(remoteAsset.id);
             const choices = data.ports.filter(port => !selectedRemotes.has(port.asset_id) && ['pon', 'optical'].includes(port.kind)
+              && (port.editor_fiber_id == null || port.editor_fiber_id === fiberId)
               && port.direction === (index === 0 ? 'out' : 'in') && (!terminal.remoteAsset || port.asset_id === terminal.remoteAsset));
             const label = `Porta remota ${index === 0 ? 'da origem' : 'do destino'} · ${terminal.label}`;
             return <label key={index}>{label}<select aria-label={label} name={`remote-${index}`} required defaultValue="">
-              <option value="">Selecione</option>{choices.map(port => {
+              <option value="">Selecione</option>{allowPending && <option value="pending">Fibra ainda sem terminação em {remoteAsset.code}</option>}{choices.map(port => {
                 const used = remoteOccupied(port.id, index);
                 return <option key={port.id} value={port.id} disabled={used}>{portLabel(port, data)}{used ? ' · Ocupada' : ''}</option>;
               })}</select>
-              {!choices.some(port => !remoteOccupied(port.id, index)) && <small>Nenhuma porta remota livre compatível.</small>}
+              {!choices.some(port => !remoteOccupied(port.id, index)) && <small>{allowPending ? 'Você pode documentar a fusão local e deixar a ponta distante sem terminação.' : 'Nenhuma porta remota livre compatível. Cadastre a ponta/porta real antes de continuar.'}</small>}
             </label>;
           })}
           <button className="inv-primary" type="submit">Confirmar terminais</button>

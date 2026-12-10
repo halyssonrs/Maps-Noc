@@ -8,7 +8,7 @@ import type { CableRecord, Inventory } from './inventory';
 
 export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap, onEdit }: {
   data: Inventory; cable: CableRecord; initialFiberId?: number; autoTrace?: boolean; onClose: () => void;
-  onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId: number) => void; onMap: (features: FeatureCollection) => void;
+  onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId?: number) => void; onMap: (features: FeatureCollection) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
@@ -51,6 +51,10 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
     const record = site ?? asset;
     return record ? `${record.code}${record.name === record.code ? '' : ` · ${record.name}`}` : 'Não cadastrada';
   }
+  function endpointBox(end: 'origin' | 'destination') {
+    const asset = data.assets.find(item => item.id === cable[`${end}_asset_id`]);
+    return asset?.kind === 'cto' || asset?.kind === 'splice' ? asset : undefined;
+  }
   function select(item: LaidFiber) {
     setFiberId(item.id);
     setTracing(false);
@@ -77,9 +81,27 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
         <span className="cable-end-line" aria-hidden="true" />
         <div><small>Ponta Z · destino do traçado</small><strong>{reference('destination')}</strong></div>
       </div>
+      <section className="cable-fusion-actions" aria-label="Fusões nas pontas do cabo">
+        <strong>Fusões nas pontas do cabo</strong>
+        <p className="inv-muted">Abra a CTO ou caixa de emenda da ponta A/Z para unir fibras. Se o cabo só passa pelo local, primeiro cadastre as pontas dos segmentos.</p>
+        <div className="inv-actions">
+          {(['origin', 'destination'] as const).map(end => {
+            const enclosure = endpointBox(end);
+            return enclosure && <button key={end} type="button" className="inv-primary" onClick={() => onBox(enclosure.id, fiber?.id)}>
+              <GitFork size={16} /> Fusões na ponta {end === 'origin' ? 'A' : 'Z'} · {enclosure.code}
+            </button>;
+          })}
+          {!endpointBox('origin') && !endpointBox('destination') && onEdit &&
+            <button type="button" className="inv-secondary" onClick={() => onEdit('ends')}>Vincular cabo à caixa de emenda</button>}
+        </div>
+      </section>
       <div className="cable-diagram-grid">
         <section className="cable-diagram-fibers" aria-label="Tubos e fibras">
           <h2>Tubos e fibras</h2>
+          {groups.length > 0 && <div className="inv-actions cable-open-actions">
+            <button className="inv-primary" type="button" onClick={() => setExpanded(new Set(groups.map(([tube]) => tube)))}>Abrir cabo</button>
+            <button className="inv-secondary" type="button" onClick={() => setExpanded(new Set())}>Recolher tubos</button>
+          </div>}
           {!count && <p>Nenhuma fibra cadastrada para este cabo.</p>}
           {groups.map(([tube, group]) => {
             const open = expanded.has(tube);

@@ -336,3 +336,7 @@ A vista física desenha os vínculos registrados em uma camada sobre os painéis
 ### Uplinks documentados no rack
 
 A migração 035 amplia a validação do tipo de porta para interfaces ópticas de switches e roteadores; não reclassifica interfaces existentes. `POST /api/v1/inventory/rack-links` reutiliza o registro de jumpers, o lock de topologia e o catálogo óptico. Valida equipamento, meio, mesmo POP e ocupação antes de gravar. O rack só oferece pontas na face aberta. O switch liga a uplinks ópticos/Ethernet da OLT ou roteador, ou a portas ópticas de DIO/ODF; PON não é uplink de switch. Para links bidirecionais a ordem da ficha não indica o sentido do tráfego. A API anterior e as conexões OLT–DIO/ODF continuam disponíveis, sem escrita no NetBox.
+
+### Fusão local com extremidade remota passiva sem terminação
+
+`FiberEnd.remote_pending` é uma opção explícita, incompatível com `remote_port_id`. Para uma fibra sem ligação, deriva a extremidade remota apenas do identificador do cabo e aceita somente CTO, caixa de emenda, DIO ou ODF ativo e distinto da caixa de edição. Reutiliza a representação `port.editor_fiber_id` e a restrição de unicidade, criando uma extremidade virtual da fibra, não interfaces de equipamento. Validação de direção, ocupação, ciclo e revisão continua transacional. O rastreio permanece incompleto quando não há caminho registrado até a PON. Nenhuma migração nova.

@@ -543,3 +543,9 @@ Em uma terminação de CTO ou caixa de emenda, **Abrir editor** destaca a mesma 
 3. Use **Mostrar caminho no mapa**. O cabo inicial aparece em azul-turquesa, o restante do percurso em amarelo e as lacunas localizáveis em laranja. Abra a lista de lacunas do mapa e clique numa porta para centralizar no seu equipamento.
 
 Uma lacuna indica falta de conexão cadastrada, não rompimento nem falha óptica. O KMZ pode trazer o traçado, mas não cria portas nem fusões. Não há migração de banco para este recurso.
+
+### Abertura de cabos e fusão com pontas pendentes
+
+No diagrama de um cabo, **Abrir cabo** expande todos os tubos; **Recolher tubos** volta à lista compacta. As ações **Fusões na ponta A/Z** abrem diretamente a CTO ou caixa de emenda vinculada, mesmo sem escolher fibra antes. No editor, abra individualmente os tubos do cabo e selecione **A** (origem do vínculo) ou **Z** (destino); também é possível arrastar os conectores ou usar a lista da caixa. Fibras com vínculos visíveis mantêm seu tubo aberto. **Organizar cabos** limpa as posições manuais de cabos no rascunho para evitar sobreposição, preservando os componentes e os vínculos. A conexão é gravada somente em **Salvar diagrama**.
+
+Para uma fibra livre cuja outra extremidade já está cadastrada em uma CTO, CEO ou DIO/ODF distinto, escolha **Fibra ainda sem terminação**; a fusão local é salva sem criar uma porta física fictícia na ponta distante. O rastreio continua parcial se faltarem demais conexões. Para OLT/ONU, use a porta real. Cabos sem ponta cadastrada precisam ser vinculados antes da fusão; o caminho que passa por uma caixa não identifica uma sangria automaticamente. Para uma emenda no meio de um traçado, cadastre os segmentos e associe a caixa às suas pontas.

@@ -3,7 +3,7 @@ import { cableFiberLayout, type CableMark } from './cableLayout';
 import type { Asset, FiberStatus, Inventory, SplitterProfile } from './inventory';
 
 export type End = { kind: 'port'; port_id: number } | { kind: 'draft'; client_id: string; index: number }
-  | { kind: 'fiber'; fiber_id: number; remote_port_id?: number; sheetEnd?: 'A' | 'Z' };
+  | { kind: 'fiber'; fiber_id: number; remote_port_id?: number; remote_pending?: boolean; sheetEnd?: 'A' | 'Z' };
 export type Action = { op: 'add'; client_id: string; code: string; name: string; profile: SplitterProfile; template_id?: number }
   | { op: 'edit'; asset_id: number; name: string; profile: SplitterProfile }
   | { op: 'archive'; asset_id: number } | { op: 'remove'; edge_id: number }
@@ -17,7 +17,7 @@ export interface Group { title?: string; terminals: Terminal[]; mark?: CableMark
 export type BoxNode = Node<{
   label: string; detail: string; groups: Group[]; category: 'box' | 'component' | 'cable';
   asset?: Asset; profile?: SplitterProfile; draftId?: string; focusFiberId?: number;
-  cableId?: number; cableSides?: Side[];
+  cableId?: number; cableSides?: Side[]; openTerminals?: string[]; onSelectTerminal?: (side: Side, key: string) => void;
 }, 'optical'>;
 
 export function handleId(end: End, side: Side): string {

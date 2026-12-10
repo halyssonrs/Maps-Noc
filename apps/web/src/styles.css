@@ -1218,3 +1218,13 @@ h3.inv-section-title { justify-content: flex-start; }
   .rack-wire-tools { grid-template-columns: 1fr; }
   .rack-wire-device { grid-template-columns: 2.2rem minmax(0, 1fr); }
 }
+
+/* Fiber access without reducing a whole 144-fiber cable to tiny connectors. */
+.splice-open-cable { display: flex; justify-content: space-between; padding: 6px 10px; gap: 8px; }
+.splice-open-cable button, .splice-fiber-select { color: #c2f6f4; border: 1px solid #3f7180; border-radius: 4px; padding: 2px 5px; font-size: 11px; background: #223b4b; }
+.splice-fiber-select:disabled { opacity: .42; }
+.splice-group-toggle { display: flex; align-items: center; gap: 5px; width: 100%; padding: 5px 10px; color: #bceef0; background: #1e3345; font-size: 12px; text-align: left; }
+.splice-group-toggle small { margin-left: auto; font-size: 9px; color: #b2c5d5; }
+.splice-group-toggle:disabled { opacity: .85; }
+.cable-open-actions { margin-bottom: .65rem; }
+.cable-fusion-actions { padding: .7rem; border: 1px solid #355169; border-radius: 8px; display: grid; gap: .4rem; }

@@ -88,6 +88,13 @@ class FiberEnd(InventoryModel):
     kind: Literal["fiber"]
     fiber_id: Key
     remote_port_id: Key | None = None
+    remote_pending: bool = False
+
+    @model_validator(mode="after")
+    def one_remote(self):
+        if self.remote_pending and self.remote_port_id is not None:
+            raise ValueError("Escolha uma porta remota ou deixe a fibra sem terminação, não as duas.")
+        return self
 
 
 End = Annotated[PortEnd | DraftEnd | FiberEnd, Field(discriminator="kind")]
@@ -206,6 +213,25 @@ def insert_link(db, up, down, *, fiber=None, box=None, splice=(None, None)):
     ).fetchone()["id"]
 
 
+def pending_remote_port(db, box_id, end, asset_id, incoming):
+    # Only a registered passive termination can stand for an unconnected far end.
+    # This is a virtual fiber endpoint, never a fabricated equipment interface.
+    if asset_id is None or not db.execute(
+        """SELECT 1 FROM noc.asset WHERE id = %s AND id <> %s
+           AND kind IN ('cto', 'splice', 'dio', 'odf') AND deleted_at IS NULL
+           AND mount_id IS DISTINCT FROM %s""", (asset_id, box_id, box_id),
+    ).fetchone():
+        raise HTTPException(422, "A ponta remota deve estar cadastrada em uma caixa ou DIO/ODF distinto; para OLT/ONU selecione a porta real.")
+    direction = "out" if incoming else "in"
+    return db.execute(
+        """INSERT INTO noc.port (asset_id, label, kind, direction, editor_fiber_id)
+           VALUES (%s, %s, 'optical', %s, %s)
+           ON CONFLICT (asset_id, editor_fiber_id, direction) WHERE editor_fiber_id IS NOT NULL
+           DO UPDATE SET editor_fiber_id = excluded.editor_fiber_id RETURNING id""",
+        (asset_id, f"Fibra {end.fiber_id} · {direction}", direction, end.fiber_id),
+    ).fetchone()["id"]
+
+
 def fiber_terminal(db, box_id, end, incoming, direct_port=None):
     fiber = fiber_record(db, end)
     if fiber["edge_id"]:
@@ -219,8 +245,11 @@ def fiber_terminal(db, box_id, end, incoming, direct_port=None):
         "SELECT 1 FROM noc.asset WHERE id = %s AND mount_id = %s AND deleted_at IS NULL", (declared, box_id),
     ).fetchone()):
         raise HTTPException(422, "Cadastre esta caixa na extremidade correta do cabo antes de conectar a fibra livre.")
+    if end.remote_pending:
+        remote = pending_remote_port(db, box_id, end, fiber["origin_asset_id" if incoming else "destination_asset_id"], incoming)
     remote_port = read_port(db, remote) if remote else None
-    if not remote_port or remote_port["kind"] not in ("pon", "optical") or in_box(remote_port, box_id):
+    if (not remote_port or remote_port["kind"] not in ("pon", "optical") or in_box(remote_port, box_id)
+            or remote_port["editor_fiber_id"] not in (None, end.fiber_id)):
         raise HTTPException(422, "Selecione a porta remota da fibra fora desta caixa.")
     direction = "in" if incoming else "out"
     local = direct_port["id"] if direct_port and direct_port["direction"] == direction else None

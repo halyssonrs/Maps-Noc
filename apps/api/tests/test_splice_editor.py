@@ -110,3 +110,35 @@ def test_editor_joins_two_free_fibers_in_a_splice_with_existing_topology():
     removed = client.post(url, json={"revision": result.json()["revision"], "actions": [{"op": "remove", "edge_id": junction["id"]}], "positions": {}})
     assert removed.status_code == 200, removed.text
     assert not client.get(f"{url}/path/{ends[fibers[dst]]}").json()["complete"]
+
+
+def test_fusion_between_passive_boxes_without_physical_remote_ports():
+    client = TestClient(app)
+    tag = uuid4().hex[:8]
+    def post(path, **data):
+        response = client.post(base + path, json=data)
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+    pole = post("/assets", code=f"POLE-{tag}", name="Poste", kind="pole", point=point)
+    boxes = [post("/assets", code=f"CEO-{index}-{tag}", name="Caixa", kind="splice", mount_id=pole, point=point)
+             for index in range(3)]
+    cables = [post("/cables", code=f"FO-{i}-{tag}", name="Cabo", line=[point, [-46.62, -23.55]],
+                   strand_count=1, origin_asset_id=boxes[i], destination_asset_id=boxes[i+1])
+              for i in range(2)]
+    fibers = {f["cable_id"]: f["id"] for f in client.get(base).json()["fibers"] if f["cable_id"] in cables}
+    url = f"{base}/splice-editor/{boxes[1]}"
+    fusion = {"op": "connect", "source": {"kind": "fiber", "fiber_id": fibers[cables[0]], "remote_pending": True},
+              "target": {"kind": "fiber", "fiber_id": fibers[cables[1]], "remote_pending": True}}
+    initial = client.get(url).json()
+    saved = client.post(url, json={"revision": initial["revision"], "actions": [fusion], "positions": {}})
+    assert saved.status_code == 200, saved.text
+    data = client.get(base).json()
+    edges = [e for e in data["links"] if e["fiber_id"] in fibers.values()]
+    assert len(edges) == 2
+    junction = next(e for e in data["links"] if e["splice_in_edge_id"] == edges[0]["id"] and e["splice_out_edge_id"] == edges[1]["id"]) if edges[0]["fiber_id"] == fibers[cables[0]] else next(e for e in data["links"] if e["splice_in_edge_id"] == edges[1]["id"] and e["splice_out_edge_id"] == edges[0]["id"])
+    ports = {p["id"]: p for p in data["ports"]}
+    assert ports[junction["upstream_port_id"]]["asset_id"] == boxes[1]
+    assert ports[junction["downstream_port_id"]]["asset_id"] == boxes[1]
+    assert not client.get(f'{url}/path/{junction["downstream_port_id"]}').json()["complete"]
+    duplicate = client.post(url, json={"revision": saved.json()["revision"], "actions": [fusion], "positions": {}})
+    assert duplicate.status_code == 409
