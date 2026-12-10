@@ -96,6 +96,10 @@ Quatro OLTs representam Huawei, ZTE, Parks e Intelbras. Uma PON atende três ser
 
 A migração 030 persiste somente a cor manual opcional (`noc.cable.map_color`, hexadecimal RGB). Sem escolha manual, as feições do mapa usam a paleta por quantidade de fibras, calculada do mesmo inventário que exibe o cabo. A linha de contorno preserva a leitura da cor branca em mapas claros. A apresentação não muda a topologia, as cores de tubos e de fibras, nem o estilo das camadas de rastreamento, backbone ou incidentes.
 
+## Símbolos de equipamentos ópticos
+
+A migração 031 persiste apenas uma chave de cor opcional em `noc.asset.marker_color` para CTO, caixa de emenda e ONU/ONT. O MapLibre registra um conjunto fixo de imagens geradas no código por categoria e cor, separado da agregação e da camada de estado operacional. A feição conserva a categoria original e os campos usados para seleção e navegação; o ODF não herda o desenho de caixa de emenda apenas por compartilhar uma camada.
+
 ## Decisões de catálogo e lançamento
 
 A migração 029 usa `equipment_template.splitter_catalog` para a tecnologia, quantidade de entradas/saídas e proporções nominais dos perfis iniciais. A migração acrescenta modelos, sem reusar códigos ocupados nem copiar dados para ativos existentes. Novos ativos de uma entrada recebem sua própria cópia da divisão em `asset.splitter_profile`, com portas e ligações internas consistentes. O rastreamento e o cenário óptico convertem os percentuais nominais na perda teórica da saída escolhida; a perda excedente não é preenchida no catálogo. Para duas entradas, a topologia mantém uma entrada a montante por saída e, portanto, nenhum caminho é inferido pelo modelo.

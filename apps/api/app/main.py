@@ -25,6 +25,7 @@ from .optical_sandbox import router as optical_sandbox_router
 from .radius import router as radius_router
 from .schemas import (
     AssetCreate,
+    CUSTOM_MARKER_KINDS,
     CableCreate,
     CatalogKind,
     CatalogTypeCodeUpdate,
@@ -88,7 +89,7 @@ SNAPSHOT_QUERIES = {
                 WHERE s.deleted_at IS NULL ORDER BY s.code""",
     "assets": """SELECT a.id, a.code, COALESCE(a.name, a.code) AS name, a.kind, a.site_id, a.mount_id, a.vendor,
                         a.model, a.template_id, a.serial_number, host(a.ip_address) AS ip_address, a.splitter_profile,
-                        a.cto_capacity, a.capacity, a.slot_count, a.slot, a.notes, a.project_id,
+                        a.cto_capacity, a.capacity, a.slot_count, a.slot, a.notes, a.project_id, a.marker_color,
                         ST_AsGeoJSON(a.geom, 9)::jsonb AS geometry, noc.resolve_catalog_code(m.code, t.code) AS catalog_code
                  FROM noc.asset a LEFT JOIN noc.equipment_template m ON m.id = a.template_id
                  LEFT JOIN noc.catalog_type_code t ON t.kind = a.kind
@@ -525,8 +526,8 @@ def create_asset(data: AssetCreate, db: Database):
         raise HTTPException(422, "Informe o rack ao definir o slot.")
 
     profile = catalog_profile(template["splitter_catalog"]) if template and template["splitter_catalog"] else None
-    insert_asset = """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address, splitter_profile)
-                      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s)"""
+    insert_asset = """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address, splitter_profile, marker_color)
+                      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s, %s)"""
     values = (
         data.name,
         data.kind,
@@ -545,6 +546,7 @@ def create_asset(data: AssetCreate, db: Database):
         data.project_id,
         data.ip_address,
         Jsonb(profile.model_dump()) if profile else None,
+        data.marker_color,
     )
     asset = insert_with_inventory_code(
         db, insert_asset, values, data.code, QUICK_ASSET_PREFIXES.get(data.kind),
@@ -803,6 +805,11 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
             raise HTTPException(422, "A edição de linha é aplicável a cabos ópticos.")
         changes.append(sql.SQL("geom = ST_GeomFromGeoJSON(%s)"))
         params.append(line_json(data.line))
+    if "marker_color" in data.model_fields_set:
+        if kind != "assets" or find_asset(db, record_id)["kind"] not in CUSTOM_MARKER_KINDS:
+            raise HTTPException(422, "A cor do ícone é aplicável a CTOs, caixas de emenda e ONU/ONT.")
+        changes.append(sql.SQL("marker_color = %s"))
+        params.append(data.marker_color)
     if "map_color" in data.model_fields_set:
         if kind != "cables":
             raise HTTPException(422, "A cor no mapa é aplicável a cabos ópticos.")

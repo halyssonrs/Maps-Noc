@@ -197,6 +197,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 30) AS cable_map
     \ir /opt/soul/migrations/030_cable_map_color.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 31) AS equipment_map_markers_upgraded \gset
+\if :equipment_map_markers_upgraded
+\else
+    \ir /opt/soul/migrations/031_equipment_map_markers.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

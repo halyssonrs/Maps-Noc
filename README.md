@@ -418,6 +418,14 @@ O mapa usa a quantidade cadastrada de fibras do cabo: **6** amarelo, **12** verd
 
 Para trocar a cor de um cabo, clique no traçado, abra **Editar cabo → Cor do cabo no mapa → Personalizada**, escolha a cor e salve. Volte para **Automática pela quantidade de fibras** se quiser restaurar a cor padrão. O mesmo seletor fica disponível ao cadastrar um cabo. A migração 030 não muda as fibras, o traçado ou os vínculos existentes; rastreamento, incidentes e status do backbone continuam em camadas próprias.
 
+### Ícones de CTO, caixa de emenda e ONU/ONT
+
+O mapa usa três desenhos distintos: CTO com tampa e entradas para drops, caixa de emenda tipo domo e ONU/ONT de mesa com frente e LEDs. São símbolos genéricos, não uma indicação de fabricante, quantidade de portas ou estado real dos LEDs.
+
+Em **Inventário → Cadastro**, selecione a categoria, clique no lápis do equipamento e escolha **Cor do ícone no mapa**. No computador também é possível clicar com o botão direito no marcador e escolher **Editar**. Há nove cores e a opção **Padrão da categoria**. A escolha vale para aquela unidade e não altera os desenhos de outros itens, o ponto no mapa ou os indicadores do Zabbix. A migração 031 mantém a cor padrão para equipamentos já cadastrados.
+
+Referências de formato: [CTO Multi 8, Fibracem](https://www.fibracem.com/produtos/caixa-terminal-%C3%B3ptica-cto-multi-8), [caixas FOSC, CommScope](https://www.commscope.com/solutions/broadband/fast-track/fosc/) e [ONU R1, Intelbras](https://guiasmanuais.intelbras.com.br/R1/pt-BR/guiadeusuario_pt-BR.html).
+
 ### Catálogo de splitters ópticos
 
 A migração 029 inclui 52 perfis iniciais em **Inventário → Catálogo → Equipamentos**, pesquisáveis por `SPL-`, tipo ou razão. Inclui PLC balanceados (1×2 a 1×128, inclusive 1×12; 2×2 a 2×128), FBT balanceados e desbalanceados (por exemplo 1×2 1/99 a 40/60) e PLC desbalanceados, incluindo derivações 1×5, 1×9 e 1×17.

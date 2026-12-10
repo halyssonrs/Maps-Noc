@@ -262,3 +262,7 @@ A migração 029 adiciona perfis PLC e FBT ao catálogo reutilizável. O cadastr
 ### Cores de cabos no mapa
 
 A migração 030 habilita cores automáticas por capacidade e uma cor opcional por cabo, sem alterar as cores físicas nem as camadas operacionais. [Como configurar](README.md#cores-dos-cabos-no-mapa).
+
+### Ícones da infraestrutura óptica
+
+A migração 031 permite escolher a cor por CTO, caixa de emenda e ONU/ONT. O mapa usa símbolos distintos para cada equipamento sem alterar os indicadores operacionais. [Como editar](README.md#ícones-de-cto-caixa-de-emenda-e-onuont).

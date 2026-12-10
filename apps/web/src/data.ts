@@ -1,3 +1,4 @@
+import { markerHousingColor } from './assetMapSymbols';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { MapState } from './noc';
 
@@ -7,6 +8,7 @@ export type NetworkKind = PointKind | 'fiber' | 'backbone';
 
 export interface NetworkInfo {
   map_color?: string;
+  marker_icon?: string;
   kind: NetworkKind;
   name: string;
   detail: string;
@@ -26,12 +28,12 @@ export const categories = [
   { id: 'pop', name: 'POPs e OLTs', color: '#48d8ef' },
   { id: 'equipment', name: 'Equipamentos do POP', color: '#7ee0b0' },
   { id: 'splitter', name: 'Splitters', color: '#f5b65e' },
-  { id: 'ont', name: 'Terminais ONT', color: '#66e3ab' },
+  { id: 'ont', name: 'Terminais ONT', color: markerHousingColor('ont') },
   { id: 'fiber', name: 'Cabos ópticos', color: '#44d7ea' },
   { id: 'backbone', name: 'Backbone', color: '#a98aff' },
   { id: 'pole', name: 'Postes', color: '#a8bcd2' },
-  { id: 'splice', name: 'Caixas de emenda', color: '#caa1f4' },
-  { id: 'cto', name: 'CTOs', color: '#83a9ff' },
+  { id: 'splice', name: 'Caixas de emenda', color: markerHousingColor('splice') },
+  { id: 'cto', name: 'CTOs', color: markerHousingColor('cto') },
   { id: 'customer', name: 'Clientes', color: '#f5a0bf' },
 ] as const;
 

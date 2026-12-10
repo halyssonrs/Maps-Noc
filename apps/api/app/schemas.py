@@ -65,7 +65,12 @@ class PopCreate(SiteCreate):
     city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
 
 
+MarkerColor = Literal["graphite", "white", "gray", "yellow", "orange", "green", "blue", "red", "purple"]
+CUSTOM_MARKER_KINDS = ("cto", "splice", "ont")
+
+
 class AssetCreate(InventoryModel):
+    marker_color: MarkerColor | None = None
     project_id: Key | None = None
     code: Code | None = None
     kind: AssetKind
@@ -92,6 +97,8 @@ class AssetCreate(InventoryModel):
 
     @model_validator(mode="after")
     def check_cto(self):
+        if self.marker_color is not None and self.kind not in CUSTOM_MARKER_KINDS:
+            raise ValueError("A cor do ícone é aplicável a CTOs, caixas de emenda e ONU/ONT.")
         if self.kind != "cto" and self.cto_capacity is not None:
             raise ValueError("Informe capacidade de saídas somente para CTOs.")
         return self
@@ -347,6 +354,7 @@ class LinkCreate(InventoryModel):
 
 
 class RecordEdit(CableDetails):
+    marker_color: MarkerColor | None = None
     city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
     name: Name | None = None
     notes: Notes | None = None

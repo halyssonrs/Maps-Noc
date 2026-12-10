@@ -1,3 +1,4 @@
+import { isOpticalMarkerKind, markerSprite, type MarkerColor } from './assetMapSymbols';
 import { cableMapColor } from './cableMapColors';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { Coordinate, NetworkInfo, PointKind, SearchResult } from './data';
@@ -31,6 +32,7 @@ export function hasAutomaticCode(kind: InventoryKind) {
 export type InventoryTable = 'sites' | 'assets' | 'ports' | 'cables' | 'customers';
 
 export interface Asset extends LocationRecord {
+  marker_color?: MarkerColor | null;
   kind: AssetKind;
   site_id: number | null;
   mount_id: number | null;
@@ -385,18 +387,19 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
     rack: 'equipment', dio: 'equipment', server: 'equipment', patch_cord: 'equipment', optical_module: 'equipment',
   };
   const nodes: Feature<Point, NetworkInfo>[] = [
-    ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop, status: undefined, assetId: undefined })),
+    ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop, status: undefined, assetId: undefined, markerIcon: undefined })),
     ...data.assets.map((record) => ({ record, kind: styleKind[record.kind] ?? 'pop',
       description: [inventoryTitles[record.kind], record.vendor, record.model].filter(Boolean).join(' · '),
       status: statuses?.get(record.id) ?? (['olt', 'ont', 'router', 'switch'].includes(record.kind) ? 'unavailable' : undefined),
-      assetId: record.id })),
-    ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: customers?.get(record.id), assetId: undefined })),
-  ].map(({ record, kind, description, status, assetId }) => ({
+      assetId: record.id, markerIcon: isOpticalMarkerKind(record.kind) ? markerSprite(record.kind, record.marker_color) : record.kind === 'odf' ? 'odf' : undefined })),
+    ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: customers?.get(record.id), assetId: undefined, markerIcon: undefined })),
+  ].map(({ record, kind, description, status, assetId, markerIcon }) => ({
     type: 'Feature', geometry: record.geometry,
     properties: {
       kind, name: record.code, detail: [description, record.name === record.code ? '' : record.name].filter(Boolean).join(' · '),
       ...(assetId !== undefined ? { asset_id: assetId } : {}),
       ...(status ? { operational_status: status } : {}),
+      ...(markerIcon ? { marker_icon: markerIcon } : {}),
     },
   }));
   const capacity = new Map<number, number>();

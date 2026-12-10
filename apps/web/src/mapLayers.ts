@@ -1,3 +1,4 @@
+import { isOpticalMarkerKind, markerColors, markerHousingColor, markerSprite, opticalMarkerKinds, paintOpticalMarker, type MarkerColor } from './assetMapSymbols';
 import { defaultCableMapColor } from './cableMapColors';
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
 import type { ExpressionSpecification, GeoJSONSource, Map } from 'maplibre-gl';
@@ -60,7 +61,7 @@ function paintAsset(ctx: CanvasRenderingContext2D, kind: PointKind, color: strin
   ctx.arc(0, 0, 19, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.roundRect(-13, -13, 26, 26, kind === 'ont' ? 13 : 7);
+  ctx.roundRect(-13, -13, 26, 26, 7);
   ctx.fillStyle = '#0c1b26';
   ctx.fill();
   ctx.strokeStyle = color;
@@ -77,20 +78,11 @@ function paintAsset(ctx: CanvasRenderingContext2D, kind: PointKind, color: strin
     ctx.moveTo(0, -6); ctx.lineTo(0, -1); ctx.lineTo(-5, 4);
     ctx.moveTo(0, -1); ctx.lineTo(5, 4);
     ctx.moveTo(0, -1); ctx.lineTo(0, 6);
-  } else if (kind === 'ont') {
-    ctx.roundRect(-6, -4, 12, 8, 2);
-    ctx.moveTo(-3, 0); ctx.lineTo(-2, 0);
-    ctx.moveTo(1, 0); ctx.lineTo(3, 0);
   } else if (kind === 'pole') {
     ctx.moveTo(0, -7); ctx.lineTo(0, 7);
     ctx.moveTo(-6, -5); ctx.lineTo(6, -5);
     ctx.moveTo(-3, -5); ctx.lineTo(-3, -2);
     ctx.moveTo(3, -5); ctx.lineTo(3, -2);
-  } else if (kind === 'cto') {
-    ctx.roundRect(-7, -5, 14, 10, 2);
-    ctx.moveTo(-4, 0); ctx.lineTo(4, 0);
-    ctx.moveTo(-3, 3); ctx.lineTo(-3, 6);
-    ctx.moveTo(3, 3); ctx.lineTo(3, 6);
   } else if (kind === 'splice') {
     ctx.moveTo(-7, 0); ctx.lineTo(7, 0);
     ctx.moveTo(-3, -4); ctx.lineTo(3, 4);
@@ -106,10 +98,18 @@ function paintAsset(ctx: CanvasRenderingContext2D, kind: PointKind, color: strin
 
 function registerIcons(map: Map): void {
   for (const { id, color } of categories) {
-    if (id !== 'fiber' && id !== 'backbone') {
+    if (id !== 'fiber' && id !== 'backbone' && !isOpticalMarkerKind(id)) {
       canvasIcon(map, id, (ctx) => paintAsset(ctx, id, color));
     }
   }
+  for (const kind of opticalMarkerKinds) {
+    canvasIcon(map, kind, ctx => paintOpticalMarker(ctx, kind, markerHousingColor(kind)));
+    for (const color of Object.keys(markerColors) as MarkerColor[]) {
+      canvasIcon(map, markerSprite(kind, color), ctx => paintOpticalMarker(ctx, kind, markerHousingColor(kind, color)));
+    }
+  }
+  const odfColor = categories.find(({ id }) => id === 'splice')!.color;
+  canvasIcon(map, 'odf', ctx => paintAsset(ctx, 'splice', odfColor));
   const counts = Array.from({ length: 98 }, (_, index) => String(index + 2));
   for (const count of [...counts, '99+']) {
     canvasIcon(map, `cluster-${count}`, (ctx) => {
@@ -179,7 +179,7 @@ export function installLayers(map: Map, clustering: boolean): void {
   });
   map.addLayer({
     id: markerLayer, type: 'symbol', source: nodes, filter: ['!', ['has', 'point_count']],
-    layout: { 'icon-image': ['get', 'kind'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+    layout: { 'icon-image': ['coalesce', ['get', 'marker_icon'], ['get', 'kind']], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
   });
   map.addLayer({
     id: 'noc-operational-status', type: 'circle', source: nodes,
