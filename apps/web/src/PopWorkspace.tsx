@@ -221,7 +221,6 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
     : [];
   const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
   const netboxLayout = data.rack_layouts?.find(layout => layout.rack_id === activeRack?.id);
-  const rackSlots = activeRack ? Array.from({ length: Math.max(1, activeRack.slot_count ?? activeRack.capacity ?? 24) }, (_, index) => index + 1) : [];
   const assetsBySlot = new Map(
     data.assets.filter((asset) => asset.mount_id === activeRack?.id && asset.slot != null)
       .map((asset) => [asset.slot, asset]),
@@ -464,16 +463,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
-              {activeRack && netboxLayout ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} key={activeRack.id} onSelect={setSelectedAssetId} /> : activeRack ? <div className="rack-scroll"><div className="rack-visual">
-                {rackSlots.map((slot) => {
-                  const asset = assetsBySlot.get(slot);
-                  return asset ? <button key={slot} type="button" className="rack-row used" onClick={() => setSelectedAssetId(asset.id)}>
-                    <span className="rack-slot">{String(slot).padStart(2, '0')}</span>
-                    <span className="rack-row-body"><strong>{asset.code}</strong><small>{asset.kind}{asset.model ? ` · ${asset.model}` : ''}</small></span>
-                    <span className="rack-row-meta">{portsOf(asset.id).length} portas</span>
-                  </button> : <div key={slot} className="rack-row empty"><span className="rack-slot">{String(slot).padStart(2, '0')}</span><span className="rack-row-body"><em>Livre</em></span></div>;
-                })}
-              </div></div> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
+              {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout}
+                key={activeRack.id} onSelect={setSelectedAssetId} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
 
             <section className="pop-equipment-grid">

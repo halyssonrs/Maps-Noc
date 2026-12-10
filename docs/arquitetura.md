@@ -308,3 +308,5 @@ A fila tem unicidade por incidente/evento, vínculo ao destino configurado e cla
 ## Elevação de racks NetBox
 
 A migração 033 armazena a numeração do rack em `netbox_rack_layout` e montagens importadas em `netbox_rack_placement`, separadas de `asset.mount_id`/slot manual. O plano resolve rack e equipamentos pelos identificadores externos já vinculados, promove vínculos antigos de rack que não tinham um ativo materializado e expõe um item de prévia por montagem. A faixa numérica é fechada no início e aberta no fim; profundidade total ocupa as duas faces. A aplicação do plano é transacional, revalida o estado local e respeita montagens manuais. A API de inventário retorna ambas as listas, e o desenho do POP usa os mesmos ícones do mapa.
+
+As vistas 3D e 2D usam a mesma geometria de unidades e os mesmos controles de seleção. A perspectiva CSS não adiciona dependências nem infere profundidade física. Para racks locais, a vista usa o slot manual de cadastro com representação de 1U. A confirmação de arquivamento continua usando o veredito da API e separa os bloqueios de arquivamento dos que só afetam a exclusão definitiva.

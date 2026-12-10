@@ -12,6 +12,8 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { ...asset, id: 4, kind: 'switch', code: 'SW-TRAS', marker_color: 'yellow' },
       { ...asset, id: 5, kind: 'server', code: 'SERVIDOR', marker_color: 'purple' },
       { ...asset, id: 6, kind: 'router', code: 'ROTEADOR-0U' },
+      { ...asset, id: 7, kind: 'rack', code: 'RK-LOCAL', capacity: 4, slot_count: 4 },
+      { ...asset, id: 8, kind: 'switch', code: 'SW-LOCAL', mount_id: 7, slot: 3 },
     ],
     rack_layouts: [{ rack_id: 2, start_unit: 1, descending: false }],
     rack_placements: [
@@ -37,6 +39,14 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   }, point)).toBe(true);
   await map.locator('canvas').click();
   const elevation = page.getByRole('region', { name: 'Elevação do rack NetBox' });
+  await expect(elevation.getByRole('button', { name: 'Rack 3D' })).toHaveAttribute('aria-pressed', 'true');
+  const rotation = elevation.getByRole('slider', { name: 'Girar rack' });
+  await rotation.focus();
+  await rotation.press('End');
+  await expect(rotation).toHaveValue('38');
+  await page.screenshot({ path: testInfo.outputPath('rack-3d.png') });
+  await elevation.getByRole('button', { name: 'Elevação 2D' }).click();
+  await expect(rotation).toHaveCount(0);
   const front = elevation.getByRole('region', { name: 'Vista frontal do rack' });
   const card = front.getByRole('button', { name: 'OLT-FRENTE · NetBox · U2 · 2U' });
   await expect(card).toBeVisible();
@@ -51,4 +61,17 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   await expect(rear.getByRole('button', { name: 'SW-TRAS · NetBox · U2 · 2U' })).toBeVisible();
   await expect(rear.getByRole('button', { name: 'SERVIDOR · Ocupado pela outra face · U5,5 · 1,5U' })).toBeVisible();
   await expect(rear.getByRole('button', { name: /OLT-FRENTE/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: /^RK-LOCAL/ }).first().click();
+  const local = page.getByRole('region', { name: 'Elevação do rack local' });
+  await expect(local.getByRole('button', { name: 'Rack 3D' })).toHaveAttribute('aria-pressed', 'true');
+  const localSwitch = local.getByRole('button', { name: 'SW-LOCAL · Local · U3 · 1U' });
+  await expect(localSwitch).toBeVisible();
+  await localSwitch.click();
+  await page.screenshot({ path: testInfo.outputPath('rack-local-3d.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(local.getByRole('slider', { name: 'Girar rack' })).toBeVisible();
+  await expect(localSwitch).toBeVisible();
+  await page.getByRole('button', { name: 'Portas', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Portas de SW-LOCAL' })).toBeVisible();
 });

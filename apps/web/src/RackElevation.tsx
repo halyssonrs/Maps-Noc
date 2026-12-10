@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Server } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Box, RotateCcw, Server } from 'lucide-react';
 import { isHardwareKind, hardwareSprite, paintHardwareSprite } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerHousingColor, paintOpticalMarker } from './assetMapSymbols';
 import { inventoryTitles, type Asset, type Inventory, type RackLayout, type RackPlacement } from './inventory';
@@ -35,12 +35,15 @@ interface Mounted extends RackPlacement {
 }
 
 export function RackElevation({ data, rack, layout, onSelect }: {
-  data: Inventory; rack: Asset; layout: RackLayout; onSelect: (id: number) => void;
+  data: Inventory; rack: Asset; layout?: RackLayout; onSelect: (id: number) => void;
 }) {
   const [face, setFace] = useState<Face>('front');
-  const height = rack.slot_count ?? rack.capacity ?? 0;
-  const start = layout.start_unit;
-  const units = Array.from({ length: height }, (_, index) => start + (layout.descending ? index : height - 1 - index));
+  const [mode, setMode] = useState<'3d' | '2d'>('3d');
+  const [turn, setTurn] = useState(-24);
+  const height = rack.slot_count ?? rack.capacity ?? 24;
+  const start = layout?.start_unit ?? 1;
+  const descending = layout?.descending ?? false;
+  const units = Array.from({ length: height }, (_, index) => start + (descending ? index : height - 1 - index));
   const mounted = useMemo(() => {
     const assets = new Map(data.assets.map(asset => [asset.id, asset]));
     const imported = (data.rack_placements ?? []).filter(p => p.rack_id === rack.id).flatMap((p): Mounted[] => {
@@ -57,24 +60,38 @@ export function RackElevation({ data, rack, layout, onSelect }: {
   const fits = (p: Mounted) => p.unit !== null && p.unit >= start && p.unit + p.height <= start + height;
   const active = mounted.filter(p => fits(p) && (p.face === face || p.full_depth));
   const withoutSlot = mounted.filter(p => !fits(p));
-  return <section className="rack-netbox" aria-label="Elevação do rack NetBox">
+  return <section className="rack-netbox" aria-label={layout ? 'Elevação do rack NetBox' : 'Elevação do rack local'}>
+    <div className="rack-face-picker" role="group" aria-label="Modo de visualização">
+      <button type="button" className={mode === '3d' ? 'inv-primary' : 'inv-secondary'}
+        aria-pressed={mode === '3d'} onClick={() => setMode('3d')}>Rack 3D</button>
+      <button type="button" className={mode === '2d' ? 'inv-primary' : 'inv-secondary'}
+        aria-pressed={mode === '2d'} onClick={() => setMode('2d')}>Elevação 2D</button>
+      <small>{layout ? 'Montagem importada do NetBox' : 'Montagem cadastrada no Maps NOC'}</small>
+    </div>
     <div className="rack-face-picker" role="group" aria-label="Face do rack">
       <button type="button" className={face === 'front' ? 'inv-primary' : 'inv-secondary'}
         aria-pressed={face === 'front'} onClick={() => setFace('front')}>Frente</button>
       <button type="button" className={face === 'rear' ? 'inv-primary' : 'inv-secondary'}
         aria-pressed={face === 'rear'} onClick={() => setFace('rear')}>Traseira</button>
-      <small>Montagem importada do NetBox</small>
+
     </div>
-    <div className="rack-scroll">
-      <div className="rack-elevation-frame" role="region" aria-label={face === 'front' ? 'Vista frontal do rack' : 'Vista traseira do rack'}>
+    {mode === '3d' && <div className="rack-rotation">
+      <label>Girar rack <input type="range" min="-38" max="38" step="1" value={turn}
+        onChange={event => setTurn(Number(event.currentTarget.value))} /></label>
+      <button type="button" className="inv-secondary" onClick={() => setTurn(-24)}>
+        <RotateCcw size={14} aria-hidden="true" /> Restaurar ângulo
+      </button>
+    </div>}
+    <div className={mode === '3d' ? 'rack-scroll rack-perspective' : 'rack-scroll'}>
+      <div className="rack-elevation-frame" style={mode === '3d' ? { '--rack-angle': `${turn}deg` } as CSSProperties : undefined} role="region" aria-label={face === 'front' ? 'Vista frontal do rack' : 'Vista traseira do rack'}>
         <div className="rack-elevation-units" aria-hidden="true">{units.map(unit => <div key={unit}>U{unit}</div>)}</div>
         <div className="rack-elevation-bays" style={{ height: units.length * unitHeight }}>
           {active.map(p => {
             const unit = p.unit!;
-            const top = (layout.descending ? unit - start : start + height - unit - p.height) * unitHeight;
-            const description = p.local ? 'Local' : p.face === face ? 'NetBox' : 'Ocupado pela outra face';
+            const top = (descending ? unit - start : start + height - unit - p.height) * unitHeight;
+            const description = p.face !== face ? 'Ocupado pela outra face' : p.local ? 'Local' : 'NetBox';
             return <button type="button" key={p.asset_id} className="rack-elevation-device"
-              data-opposite={p.face !== face && !p.local} data-half={p.height < 1}
+              data-opposite={p.face !== face} data-half={p.height < 1}
               style={{ top, height: p.height * unitHeight }} onClick={() => onSelect(p.asset_id)}
               aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
               <EquipmentGlyph asset={p.asset} />
@@ -86,6 +103,7 @@ export function RackElevation({ data, rack, layout, onSelect }: {
         </div>
       </div>
     </div>
+    {mode === '3d' && <p className="inv-muted rack-schematic-note">Profundidade ilustrativa. As posições em U seguem o cadastro.</p>}
     {withoutSlot.length > 0 && <div className="rack-unpositioned">
       <h3><Server size={15} /> Equipamentos sem posição em U ou 0U</h3>
       {withoutSlot.map(p => <button type="button" className="inv-secondary" key={p.asset_id} onClick={() => onSelect(p.asset_id)}>

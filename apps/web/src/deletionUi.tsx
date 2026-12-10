@@ -8,19 +8,20 @@ import {
 export type { DeletableEntity, DeletionTarget } from './deletion';
 
 function useDeletionDetails(target: DeletionTarget) {
-  const [data, setData] = useState<DeletionDetails | null>(null);
+  const [result, setResult] = useState<{ key: string; data: DeletionDetails } | null>(null);
+  const key = `${target.entity}:${target.id}`;
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
     setError('');
     requestDeletionDetails(target.entity, target.id)
-      .then((result) => { if (active) setData(result); })
+      .then((result) => { if (active) setResult({ key, data: result }); })
       .catch((failure: unknown) => {
         if (active) setError(failure instanceof Error ? failure.message : 'Não foi possível consultar as dependências.');
       });
     return () => { active = false; };
-  }, [target.entity, target.id]);
-  return { data, error };
+  }, [key, target.entity, target.id]);
+  return { data: result?.key === key ? result.data : null, error };
 }
 
 export function Modal({ title, children, onClose, wide = false }: {
@@ -42,14 +43,31 @@ export function Modal({ title, children, onClose, wide = false }: {
   </div>;
 }
 
+function archiveInstruction(dependency: string, target: DeletableEntity) {
+  if (dependency === 'asset') {
+    if (target === 'sites') return 'Edite o equipamento e escolha outro POP, ou arquive-o primeiro se não for mais usado.';
+    if (target === 'equipment-templates') return 'Revise o modelo usado pelo equipamento. Se o equipamento estiver desativado, arquive-o primeiro.';
+    return 'Edite o equipamento e troque o suporte, ou arquive-o primeiro se não for mais usado.';
+  }
+  if (dependency === 'cable') return target === 'cable-templates'
+    ? 'Revise o modelo usado pelo cabo. Se o cabo estiver desativado, arquive-o primeiro.'
+    : 'Edite o cabo e altere o ponto ou a terminação vinculada; se for um cabo desativado, arquive-o primeiro.';
+  if (dependency === 'link') return 'Revise esta ligação ou emenda em Conexões antes de arquivar.';
+  if (dependency === 'gis_project') return 'Revise o POP deste projeto GIS ou arquive o projeto primeiro.';
+  return 'Revise este vínculo antes de arquivar o item.';
+}
+
 function DependencyList({ data, permanent = false }: { data: DeletionDetails; permanent?: boolean }) {
-  const items = permanent ? data.dependencies.filter((item) => item.permanent_blocking) : data.dependencies.filter((item) => !item.owned);
+  const items = permanent ? data.dependencies.filter((item) => item.permanent_blocking) :
+    data.dependencies.filter((item) => !item.owned).sort((a, b) => Number(b.blocking) - Number(a.blocking));
   if (!items.length) return <p className="inv-success">Nenhuma dependência bloqueante.</p>;
   return <div className="dependency-list">
     {items.map((item) => <div className="dependency-row" key={`${item.entity}-${item.id}-${item.relation}`}>
-      <span><strong>{item.code ?? item.name ?? 'Item'}</strong><small>{item.relation} · {item.entity}</small></span>
-      <span className={item.blocking || item.permanent_blocking ? 'tech-in-use' : 'tech-connected'}>
-        {permanent ? (item.permanent_blocking ? 'bloqueia definitivo' : 'não bloqueia') : (item.blocking ? 'bloqueante' : 'não bloqueia')}
+      <span><strong>{item.code ?? item.name ?? 'Item'}</strong><small>{item.relation}</small>
+        {!permanent && item.blocking && <small>{archiveInstruction(item.entity, data.entity)}</small>}</span>
+      <span className={permanent || item.blocking ? 'tech-in-use' : 'tech-connected'}>
+        {permanent ? 'Bloqueia exclusão definitiva' : item.blocking ? 'Bloqueia arquivamento' :
+          item.permanent_blocking ? 'Pode arquivar; impede a definitiva' : 'Não bloqueia'}
       </span>
     </div>)}
   </div>;
@@ -91,7 +109,7 @@ export function ArchiveDialog({ target, onClose, onArchived }: {
             </div>)}
           </div>
         </>}
-        {data.blocking && <p className="inv-error">Remova ou transfira os vínculos indicados acima antes de arquivar. Nenhum item foi alterado.</p>}
+        {data.blocking && <p className="inv-error" role="alert">Arquivamento bloqueado por {data.dependencies.filter(item => item.blocking).length} vínculo(s) ativo(s). Siga a orientação de cada item acima. Nenhum item foi alterado.</p>}
       </>}
     </div>
     <footer className="modal-actions">

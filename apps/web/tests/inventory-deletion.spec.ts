@@ -21,7 +21,10 @@ test('exclui POP pela lista, informa vínculos e usa confirmação na lixeira', 
   await panel.getByLabel('Filtrar cadastros').fill(code);
   await panel.getByRole('button', { name: `Excluir ${code}` }).click();
   const archive = page.getByRole('dialog', { name: `Arquivar POP ${code}` });
-  await expect(archive.getByText('equipamento no POP', { exact: false })).toBeVisible();
+  await expect(archive.getByText('equipamento no POP')).toBeVisible();
+  await expect(archive.getByText('Bloqueia arquivamento')).toBeVisible();
+  await expect(archive.getByText(/escolha outro POP/)).toBeVisible();
+  await expect(archive.getByRole('alert')).toContainText('Nenhum item foi alterado');
   await expect(archive.getByRole('button', { name: 'Arquivar na lixeira' })).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('dependencias-pop.png') });
   await archive.getByRole('button', { name: 'Cancelar' }).click();

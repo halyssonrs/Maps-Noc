@@ -276,3 +276,5 @@ O marcador dos POPs agora tem formato de casa, distinto dos equipamentos que com
 ### Elevação dos racks NetBox
 
 A migração 033 traz altura, posição, face e profundidade para a elevação exibida no POP. A prévia separa conflitos de montagem da importação do equipamento. Homologação em um POP real depende de HTTPS confiável e token somente leitura.
+
+A visão de POP também oferece rack 3D esquemático com controle de rotação para racks manuais e NetBox, sem substituir a leitura 2D. A confirmação de arquivamento distingue os bloqueios ativos e orienta onde resolver os vínculos sem apagar itens em cascata.

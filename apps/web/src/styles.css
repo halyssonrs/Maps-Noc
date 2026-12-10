@@ -1149,3 +1149,70 @@ h3.inv-section-title { justify-content: flex-start; }
   .rack-elevation-device-name small { display: none; }
   .rack-face-picker > small { margin-left: 0; }
 }
+
+/* A schematic cabinet with the same accessible controls and U geometry as 2D. */
+.rack-rotation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rack-rotation label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.rack-rotation input { width: clamp(80px, 20vw, 140px); accent-color: #46c9eb; }
+.rack-schematic-note { margin: 0; font-size: 11px; }
+.rack-perspective {
+  --rack-depth: clamp(42px, 12vw, 100px);
+  perspective: 1200px;
+  perspective-origin: center 130px;
+  padding: 28px clamp(32px, 7vw, 86px);
+  border: 1px solid #2a4057;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 0, #20374b, #09131e 74%);
+}
+.rack-perspective .rack-elevation-frame {
+  position: relative;
+  width: min(100%, 570px);
+  margin-inline: auto;
+  transform: rotateY(var(--rack-angle));
+  transform-origin: center 130px;
+  transform-style: preserve-3d;
+  padding: 8px;
+  border: 2px solid #596d82;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #374a60, #172534 13%, #243748 91%, #405367);
+  box-shadow: 0 8px 24px #02080e;
+}
+.rack-perspective .rack-elevation-frame::before,
+.rack-perspective .rack-elevation-frame::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  box-sizing: border-box;
+  inset-block: -2px;
+  width: var(--rack-depth);
+  border: 2px solid #586d82;
+  background: repeating-linear-gradient(to bottom, #1b2d3d 0 15px, #23394c 15px 17px);
+}
+.rack-perspective .rack-elevation-frame::before {
+  left: -2px;
+  transform-origin: left center;
+  transform: rotateY(90deg);
+}
+.rack-perspective .rack-elevation-frame::after {
+  right: -2px;
+  transform-origin: right center;
+  transform: rotateY(-90deg);
+}
+.rack-perspective .rack-elevation-bays {
+  border-inline-color: #768ba0;
+  box-shadow: inset 0 0 15px #040d19;
+}
+.rack-perspective .rack-elevation-device[data-opposite="false"] {
+  background: linear-gradient(#354d61, #1e3246 52%, #122232 95%);
+  border-color: #70899e;
+  box-shadow: inset 0 1px #839aab70, 0 2px 2px #07121c90;
+}
+.rack-perspective .rack-elevation-device[data-opposite="false"]:is(:hover, :focus-visible) {
+  background: #315978;
+  outline: 2px solid #71d7eb;
+  outline-offset: -2px;
+}
+@media (max-width: 560px) {
+  .rack-perspective { padding-inline: 26px; }
+  .rack-perspective .rack-elevation-frame { padding: 4px; }
+}

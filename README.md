@@ -157,7 +157,7 @@ O coletor guarda dados numéricos de itens e seus horários de coleta. Itens tex
 
 Marque **Racks** na prévia de importação. A aplicação confirmada cria ou vincula o rack ao POP e traz a montagem dos equipamentos: unidade inicial, altura em U, face e ocupação em profundidade. A prévia lista **Montagem no rack** separadamente do cadastro do equipamento e mostra conflitos, como posição fora do rack, sobreposição ou montagem manual diferente. A migração 033 também permite corrigir vínculos antigos que apareciam como importados sem um rack local.
 
-No mapa, abra a casinha do POP, selecione o rack e alterne **Frente** e **Traseira**. Um equipamento multi-U ocupa toda a altura informada pelo NetBox, inclusive meio U; se for de profundidade total, a outra face mostra a área bloqueada. Unidades 0U ou sem posição ficam em uma lista separada, sem inventar um slot. O desenho usa os ícones e as cores do inventário. Racks manuais continuam disponíveis.
+No mapa, abra a casinha do POP, selecione o rack e alterne **Frente** e **Traseira**. O **Rack 3D** abre por padrão nos racks locais e importados. Use **Girar rack** para mudar o ângulo ou **Elevação 2D** para ler as posições sem perspectiva. A profundidade do gabinete é ilustrativa; o modelo não representa dimensões físicas reais. Um equipamento multi-U ocupa toda a altura informada pelo NetBox, inclusive meio U; se for de profundidade total, a outra face mostra a área bloqueada. Unidades 0U ou sem posição ficam em uma lista separada, sem inventar um slot. O desenho usa os ícones e as cores do inventário. Racks manuais continuam disponíveis.
 
 A aplicação altera só a representação local, nunca escreve no NetBox. Trocas de posição entram em uma nova prévia, e uma remoção explícita do rack no NetBox remove apenas a montagem importada, não o equipamento do Maps NOC. Racks com mais de 60U ou conflitos fora do escopo precisam de análise; nenhuma altura é truncada. Para testar, comece por um único POP com um certificado HTTPS válido e token de leitura.
 
@@ -465,7 +465,7 @@ Ao cadastrar **POP, CTO, ONU, OLT ou switch**, deixe **Código** em branco. O si
 
 O botão de lixeira na lista de **Cadastro**, no POP e no catálogo consulta os vínculos antes de arquivar. No mapa, o menu de contexto abre a mesma confirmação. POPs, equipamentos, clientes, cabos e modelos arquivados podem ser restaurados pela **Lixeira**.
 
-Se houver bloqueio, confira os itens e relações na janela. Por exemplo, transfira os equipamentos para outro POP ou remova a ligação na aba **Conexões** antes de arquivar o cabo. Históricos e referências de integração podem permitir arquivamento, mas impedir exclusão definitiva. Não há remoção automática de vínculos com outros registros.
+Se houver bloqueio, a janela mostra os vínculos que precisam ser resolvidos primeiro e distingue um impedimento de arquivamento de um impedimento apenas à exclusão definitiva. Por exemplo, transfira os equipamentos para outro POP ou remova a ligação na aba **Conexões** antes de arquivar o cabo. Históricos e referências de integração podem permitir arquivamento, mas impedir exclusão definitiva. Não há remoção automática de vínculos com outros registros.
 
 Na **Lixeira**, apenas um administrador pode **Excluir definitivo**, digitando o código do registro. A migração 027 corrige a execução desse fluxo com o usuário do banco usado pelo contêiner da API.
 
