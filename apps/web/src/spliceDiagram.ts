@@ -4,7 +4,7 @@ import type { Asset, FiberStatus, Inventory, SplitterProfile } from './inventory
 
 export type End = { kind: 'port'; port_id: number } | { kind: 'draft'; client_id: string; index: number }
   | { kind: 'fiber'; fiber_id: number; remote_port_id?: number };
-export type Action = { op: 'add'; client_id: string; code: string; name: string; profile: SplitterProfile }
+export type Action = { op: 'add'; client_id: string; code: string; name: string; profile: SplitterProfile; template_id?: number }
   | { op: 'edit'; asset_id: number; name: string; profile: SplitterProfile }
   | { op: 'archive'; asset_id: number } | { op: 'remove'; edge_id: number }
   | { op: 'connect'; source: End; target: End };
@@ -61,7 +61,8 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
     const profile = edit?.profile ?? asset.splitter_profile ?? undefined;
     const terminals = data.ports.filter(port => port.asset_id === asset.id && port.kind === 'optical' && port.direction && !port.editor_fiber_id)
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true }))
-      .map<Terminal>(port => ({ end: { kind: 'port', port_id: port.id }, label: port.label, direction: port.direction,
+      .map<Terminal>(port => ({ end: { kind: 'port', port_id: port.id }, label: port.label + (profile && /^OUT-[0-9]+$/.test(port.label) && profile.shares[Number(port.label.slice(4)) - 1] !== undefined ?
+          ` · ${profile.shares[Number(port.label.slice(4)) - 1].toLocaleString('pt-BR', { maximumFractionDigits: 3 })}%` : ''), direction: port.direction,
         sides: isBox ? ['source', 'target'] : [port.direction === 'in' ? 'target' : 'source'] }));
     node(isBox ? 'box' : `a:${asset.id}`, { label: edit?.name ?? asset.name, detail: profile ? `Splitter 1:${profile.outputs}` : asset.code,
       groups: [{ terminals }], category: isBox ? 'box' : 'component', asset, profile },

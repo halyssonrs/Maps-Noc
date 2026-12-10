@@ -254,3 +254,7 @@ O painel NOC lê as observações e os caminhos do inventário em lote, apresent
 ### Histórico e avisos de incidentes — etapa 3
 
 A migração 028 registra abertura, evolução e recuperação de um incidente por PON, com aviso em fila e deduplicação por evento. O worker é independente do navegador e o Telegram requer habilitação e destino explícitos. A homologação no ambiente real e a entrega em grupo real permanecem pendentes. [Operação](README.md#incidentes-e-avisos-no-telegram).
+
+### Biblioteca de splitters FTTx
+
+A migração 029 adiciona perfis PLC e FBT ao catálogo reutilizável. O cadastro de uma entrada cria portas e divisões pelo perfil; o de duas entradas preserva apenas a representação física, sem presumir fluxo óptico. [Fluxo do catálogo](README.md#catálogo-de-splitters-ópticos).

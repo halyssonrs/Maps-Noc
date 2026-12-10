@@ -139,7 +139,7 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
     const name = draft.name.trim();
     const vendor = draft.vendor.trim();
     const model = draft.model.trim();
-    if (!name || !vendor || !model) { setMessage('Informe nome, fabricante e modelo.'); return; }
+    if (!name || (!item.splitter_catalog && (!vendor || !model))) { setMessage('Informe nome, fabricante e modelo.'); return; }
     if (draft.ports.some(port => !port.label.trim())) { setMessage('Todas as portas precisam de rótulo.'); return; }
     const labels = draft.ports.map(port => port.label.trim().toLocaleLowerCase('pt-BR'));
     if (new Set(labels).size !== labels.length) { setMessage('Use rótulos de porta únicos.'); return; }
@@ -154,7 +154,7 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
       await requestInventory(`/equipment-templates/${item.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          code: draft.code || null, name, kind: item.kind, vendor, model,
+          code: draft.code || null, name, kind: item.kind, vendor: vendor || null, model: model || null,
           cto_capacity: ctoCapacity, capacity, slot_count: slotCount, ports,
         }),
       });
@@ -175,8 +175,8 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
         <label>Nome no catálogo<input value={draft.name} maxLength={180} onChange={event => setDraft({ ...draft, name: event.target.value })} required /></label>
       </div>
       <div className="inv-grid">
-        <label>Fabricante<input value={draft.vendor} maxLength={180} onChange={event => setDraft({ ...draft, vendor: event.target.value })} required /></label>
-        <label>Modelo de fábrica<input value={draft.model} maxLength={180} onChange={event => setDraft({ ...draft, model: event.target.value })} required /></label>
+        <label>Fabricante<input value={draft.vendor} maxLength={180} onChange={event => setDraft({ ...draft, vendor: event.target.value })} required={!item.splitter_catalog} /></label>
+        <label>Modelo de fábrica<input value={draft.model} maxLength={180} onChange={event => setDraft({ ...draft, model: event.target.value })} required={!item.splitter_catalog} /></label>
       </div>
       <div className="inv-grid">
         {item.kind === 'rack' && <label>Nº de posições (U)<input value={draft.slotCount} type="number" min={1} max={60} onChange={event => setDraft({ ...draft, slotCount: event.target.value })} required /></label>}
@@ -184,6 +184,8 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
         {item.kind !== 'rack' && item.kind !== 'cto' && <label>Capacidade nominal<input value={draft.capacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, capacity: event.target.value })} /></label>}
       </div>
       <div className="modal-section-title">Portas do modelo</div>
+      {item.splitter_catalog && <p className="inv-muted">As portas deste perfil do catálogo são fixas.</p>}
+      <fieldset disabled={Boolean(item.splitter_catalog)}>
       <div className="template-ports">
         {draft.ports.map((port, index) => <div className="template-port" key={`${port.label}-${index}`}>
           <input value={port.label} maxLength={80} aria-label={`Rótulo da porta ${index + 1}`}
@@ -202,6 +204,7 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
       <button type="button" className="inv-secondary" onClick={() => setDraft({ ...draft, ports: [...draft.ports, { label: `PORT-${draft.ports.length + 1}`, kind: 'ethernet', direction: 'out' }] })}>
         <Plus size={14} /> Adicionar porta
       </button>
+      </fieldset>
       {message && <p className="inv-error" role="alert">{message}</p>}
     </div>
       <footer className="modal-actions">
@@ -400,6 +403,8 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
     {category === 'equipment' ? data.equipment_templates.filter(item => matchesModel(item, query)).map((item) => <article className="inv-record" key={item.id}>
       <div className="inv-record-title"><strong>{item.code ? `${item.code} · ` : ''}{item.name}</strong></div>
       <p>{inventoryTitles[item.kind]} · {item.ports.length} {item.ports.length === 1 ? 'porta' : 'portas'}</p>
+      {item.splitter_catalog && <small>Perfil genérico · {item.splitter_catalog.shares.length ? 'Desbalanceado' : 'Balanceado'}
+        {item.splitter_catalog.inputs > 1 && ' · Sem divisão automática no diagrama'}</small>}
       {item.has_image && <img className="catalog-photo" alt={item.name} loading="lazy" src={`/api/v1/inventory/catalog/${category}/${item.id}/image`} />}
       {item.dimensions_mm && Object.keys(item.dimensions_mm).length > 0 && <p>
         {[item.dimensions_mm.width, item.dimensions_mm.height, item.dimensions_mm.depth].map(value => value ?? '—').join(' × ')} mm

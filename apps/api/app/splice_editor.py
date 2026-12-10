@@ -7,7 +7,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from .cable_details import validate_fiber_endpoints
 from .db import database
-from .optical_sandbox import Component, Scenario, calculate
+from .optical_sandbox import Component, Scenario, calculate, splitter_component
 from .schemas import Code, InventoryModel, Key, LinkCreate, Name
 from .topology import lock_topology, read_port, trace_steps, validate_link
 
@@ -25,15 +25,13 @@ class Position(InventoryModel):
 
 class SplitterProfile(InventoryModel):
     mode: Literal["balanced", "unbalanced", "custom"]
-    outputs: Annotated[int, Field(ge=2, le=64)]
-    shares: Annotated[list[Annotated[float, Field(gt=0, lt=100, allow_inf_nan=False)]], Field(max_length=64)] = Field(default_factory=list)
-    excess_db: Annotated[float, Field(ge=0, le=20, allow_inf_nan=False)] = 0.5
+    outputs: Annotated[int, Field(ge=2, le=128)]
+    shares: Annotated[list[Annotated[float, Field(gt=0, lt=100, allow_inf_nan=False)]], Field(max_length=128)] = Field(default_factory=list)
+    excess_db: Annotated[float, Field(ge=0, le=20, allow_inf_nan=False)] | None = 0.5
 
     @model_validator(mode="after")
     def validate_shares(self):
         if self.mode == "balanced":
-            if self.outputs not in (2, 4, 8, 16, 32, 64):
-                raise ValueError("Razão balanceada deve ser 1:2, 1:4, 1:8, 1:16, 1:32 ou 1:64.")
             self.shares = [100 / self.outputs] * self.outputs
         elif len(self.shares) != self.outputs or abs(sum(self.shares) - 100) > 0.001:
             raise ValueError("Informe a parcela de cada saída. A soma precisa ser 100%.")
@@ -42,10 +40,18 @@ class SplitterProfile(InventoryModel):
         return self
 
 
+def catalog_profile(spec):
+    if spec["inputs"] != 1:
+        return None
+    return SplitterProfile(mode="unbalanced" if spec["shares"] else "balanced",
+                           outputs=spec["outputs"], shares=spec["shares"], excess_db=None)
+
+
 class Add(InventoryModel):
     op: Literal["add"]
     client_id: ClientId
     code: Code
+    template_id: Key | None = None
     name: Name
     profile: SplitterProfile
 
@@ -75,7 +81,7 @@ class PortEnd(InventoryModel):
 class DraftEnd(InventoryModel):
     kind: Literal["draft"]
     client_id: ClientId
-    index: Annotated[int, Field(ge=0, le=64)]
+    index: Annotated[int, Field(ge=0, le=128)]
 
 
 class FiberEnd(InventoryModel):
@@ -135,10 +141,19 @@ def child_splitter(db, box_id, asset_id):
 
 
 def add_splitter(db, box_id, action):
+    if action.template_id is not None:
+        row = db.execute(
+            """SELECT splitter_catalog FROM noc.equipment_template
+               WHERE id = %s AND kind = 'splitter' AND deleted_at IS NULL FOR SHARE""",
+            (action.template_id,),
+        ).fetchone()
+        spec = catalog_profile(row["splitter_catalog"]) if row and row["splitter_catalog"] else None
+        if not spec or (spec.mode, spec.outputs, spec.shares) != (action.profile.mode, action.profile.outputs, action.profile.shares):
+            raise HTTPException(422, "Escolha um perfil de splitter com uma entrada e divisão compatível com o catálogo.")
     asset = db.execute(
-        """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, geom, project_id, splitter_profile)
-           SELECT %s, %s, 'splitter', site_id, id, geom, project_id, %s FROM noc.asset WHERE id = %s RETURNING id""",
-        (action.code, action.name, Jsonb(action.profile.model_dump()), box_id),
+        """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, geom, project_id, splitter_profile, template_id)
+           SELECT %s, %s, 'splitter', site_id, id, geom, project_id, %s, %s FROM noc.asset WHERE id = %s RETURNING id""",
+        (action.code, action.name, Jsonb(action.profile.model_dump()), action.template_id, box_id),
     ).fetchone()["id"]
     ports = db.execute(
         """INSERT INTO noc.port (asset_id, label, kind, direction)
@@ -263,9 +278,11 @@ def save_editor(enclosure_id: Key, data: Save, db: Database):
             draft[action.client_id] = add_splitter(db, enclosure_id, action)
         elif isinstance(action, Edit):
             child_splitter(db, enclosure_id, action.asset_id)
-            output_labels = {row["label"] for row in db.execute(
-                "SELECT label FROM noc.port WHERE asset_id = %s AND kind = 'optical' AND direction = 'out'", (action.asset_id,),
-            )}
+            ports = db.execute("SELECT label, direction FROM noc.port WHERE asset_id = %s AND kind = 'optical'",
+                               (action.asset_id,)).fetchall()
+            if sum(port["direction"] == "in" for port in ports) != 1:
+                raise HTTPException(422, "A edição da divisão óptica exige um splitter com uma entrada.")
+            output_labels = {port["label"] for port in ports if port["direction"] == "out"}
             if output_labels != {f"OUT-{index}" for index in range(1, action.profile.outputs + 1)}:
                 raise HTTPException(422, "A edição do perfil preserva o número e os rótulos das saídas registradas.")
             db.execute("UPDATE noc.asset SET name = %s, splitter_profile = %s WHERE id = %s",
@@ -332,13 +349,10 @@ def optical_path(enclosure_id: Key, port_id: Key, db: Database):
             components.append(Component(label=cable["code"][:180], kind="fiber", length_m=float(cable["meters"]), loss=cable["attenuation"] or 0.25))
         elif step["next_kind"] == "split" and step["asset_id"] in splits:
             split = splits[step["asset_id"]]
-            profile = split["splitter_profile"]
-            position = following["port_label"].removeprefix("OUT-")
-            if profile and position.isdigit() and 1 <= int(position) <= len(profile["shares"]):
-                components.append(Component(label="Splitter", kind="unbalanced", share_percent=profile["shares"][int(position) - 1], loss=profile["excess_db"]))
-            else:
-                defaults = True
-                components.append(Component(label="Splitter", kind="balanced", outputs=max(2, split["outputs"]), loss=0.5))
+            component, estimated = splitter_component("Splitter", following["port_label"],
+                                                       split["splitter_profile"], split["outputs"])
+            components.append(component)
+            defaults |= estimated
         elif step["next_kind"] == "patch":
             components.append(Component(label="Passagem óptica", kind="splice", loss=0.1))
     if len(components) > 500:

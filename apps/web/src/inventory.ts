@@ -45,7 +45,7 @@ export interface Asset extends LocationRecord {
   splitter_profile?: SplitterProfile | null;
 }
 
-export interface SplitterProfile { mode: 'balanced' | 'unbalanced' | 'custom'; outputs: number; shares: number[]; excess_db: number }
+export interface SplitterProfile { mode: 'balanced' | 'unbalanced' | 'custom'; outputs: number; shares: number[]; excess_db: number | null }
 
 export interface Port {
   catalog_code?: string | null;
@@ -186,6 +186,9 @@ export interface EquipmentTemplate extends CatalogMetadata {
   cto_capacity: number | null;
   capacity: number | null;
   slot_count: number | null;
+  splitter_catalog?: {
+    technology: 'PLC' | 'FBT'; inputs: number; outputs: number; shares: number[];
+  } | null;
   ports: Pick<Port, 'kind' | 'label' | 'direction'>[];
 }
 

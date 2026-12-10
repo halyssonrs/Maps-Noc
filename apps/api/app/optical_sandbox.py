@@ -31,6 +31,15 @@ class Component(InventoryModel):
     insertion_db: Loss | None = None
 
 
+def splitter_component(label, output_label, profile, outputs):
+    position = output_label.removeprefix("OUT-")
+    if profile and position.isascii() and position.isdigit() and 1 <= int(position) <= len(profile["shares"]):
+        excess = profile["excess_db"]
+        return Component(label=label, kind="unbalanced", share_percent=profile["shares"][int(position) - 1],
+                         loss=0.5 if excess is None else excess), excess is None
+    return Component(label=label, kind="balanced", outputs=max(2, outputs), loss=0.5), True
+
+
 class Scenario(InventoryModel):
     tx_dbm: Power = 3
     sensitivity_dbm: Power = -28
@@ -80,10 +89,11 @@ def import_scenario(customer_id: Key, service_id: Key, db: Database):
     ).fetchall()
     lengths = {cable["code"]: float(cable["meters"]) for cable in cables}
     splits = db.execute(
-        """SELECT asset_id, count(*) AS outputs FROM noc.port WHERE asset_id = ANY(%s) AND direction = 'out'
-           GROUP BY asset_id""", (list({step["asset_id"] for step in steps if step["asset_kind"] == "splitter"}),),
+        """SELECT a.id AS asset_id, a.splitter_profile, count(p.id) AS outputs FROM noc.asset a
+           LEFT JOIN noc.port p ON p.asset_id = a.id AND p.direction = 'out'
+           WHERE a.id = ANY(%s) GROUP BY a.id""", (list({step["asset_id"] for step in steps if step["asset_kind"] == "splitter"}),),
     ).fetchall()
-    outputs = {row["asset_id"]: row["outputs"] for row in splits}
+    profiles = {row["asset_id"]: row for row in splits}
     components = [Component(label=steps[0]["asset_code"], kind="connector", loss=0.3)]
     for index, step in enumerate(steps):
         if step["cable_code"]:
@@ -93,7 +103,11 @@ def import_scenario(customer_id: Key, service_id: Key, db: Database):
             kind = step["asset_kind"]
             if step["next_kind"] == "split":
                 label = f'{step["asset_code"]} / {steps[index + 1]["port_label"]}'
-                components.append(Component(label=label, kind="balanced", outputs=max(2, outputs.get(step["asset_id"], 2)), loss=0.5))
+                splitter = profiles.get(step["asset_id"])
+                component, _ = splitter_component(label, steps[index + 1]["port_label"],
+                                                  splitter["splitter_profile"] if splitter else None,
+                                                  splitter["outputs"] if splitter else 2)
+                components.append(component)
             elif kind == "splice":
                 components.append(Component(label=step["asset_code"], kind="splice", loss=0.1))
             elif kind in ("cto", "odf"):

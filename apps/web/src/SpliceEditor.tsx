@@ -7,7 +7,7 @@ import { ArrowLeft, FileText, Pencil, Plus, Redo2, Save, Undo2 } from 'lucide-re
 import { CtoSchematic } from './CtoSchematic';
 import { FiberSwatch } from './CableInterior';
 import { fiberStatuses } from './cableLayout';
-import { requestInventory, portLabel, type Asset, type Inventory, type SplitterProfile, type TraceStep } from './inventory';
+import { requestInventory, portLabel, type Asset, type EquipmentTemplate, type Inventory, type SplitterProfile, type TraceStep } from './inventory';
 import { SpliceInspection } from './SpliceInspection';
 import { handleId, spliceDiagram, type Action, type BoxNode, type Draft, type End, type Side } from './spliceDiagram';
 
@@ -49,40 +49,65 @@ function FitDiagram({ count }: { count: number }) {
   return null;
 }
 
-function SplitterForm({ component, onSave, onCancel }: {
-  component?: BoxNode['data']; onSave: (name: string, code: string, profile: SplitterProfile) => void; onCancel: () => void;
+function SplitterForm({ component, templates, draftTemplate, onSave, onCancel }: {
+  component?: BoxNode['data']; templates: EquipmentTemplate[]; draftTemplate?: number;
+  onSave: (name: string, code: string, profile: SplitterProfile, templateId?: number) => void;
+  onCancel: () => void;
 }) {
   const saved = component?.profile;
-  const [mode, setMode] = useState<SplitterProfile['mode']>(saved?.mode ?? 'balanced');
+  const [templateId, setTemplateId] = useState(draftTemplate ?? 0);
+  const [manualMode, setMode] = useState<SplitterProfile['mode']>(saved?.mode ?? 'balanced');
   const [error, setError] = useState('');
+  const template = templates.find(item => item.id === templateId);
+  const spec = template?.splitter_catalog;
+  const mode = spec ? (spec.shares.length ? 'unbalanced' : 'balanced') : manualMode;
   const legacyOutputs = component?.groups.flatMap(group => group.terminals).filter(port => port.sides.includes('source')).length;
   const count = saved?.outputs ?? legacyOutputs ?? 2;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const outputs = component?.asset ? count : Number(fields.get('outputs'));
-    const shares = mode === 'balanced' ? [] : String(fields.get('shares')).trim().split(/[;\s]+/).filter(Boolean).map(value => Number(value.replace(',', '.')));
+    const outputs = spec?.outputs ?? (component?.asset ? count : Number(fields.get('outputs')));
+    const shares = spec?.shares ?? (mode === 'balanced' ? [] :
+      String(fields.get('shares')).trim().split(/[;\s]+/).filter(Boolean).map(value => Number(value.replace(',', '.'))));
     if (mode !== 'balanced' && (shares.length !== outputs || shares.some(value => !(value > 0 && value < 100)) ||
       Math.abs(shares.reduce((sum, value) => sum + value, 0) - 100) > 0.001)) {
       setError('Informe uma porcentagem positiva por saída, com soma de 100%.'); return;
     }
-    if ((mode === 'unbalanced' && new Set(shares).size < 2) || (mode === 'balanced' && ![2, 4, 8, 16, 32, 64].includes(outputs))) {
-      setError('A razão ou as parcelas não correspondem ao modo escolhido.'); return;
+    if (mode === 'unbalanced' && new Set(shares).size < 2) {
+      setError('Um splitter desbalanceado precisa de parcelas diferentes.'); return;
     }
-    onSave(String(fields.get('name')).trim(), String(fields.get('code') ?? '').trim(), { mode, outputs, shares, excess_db: Number(fields.get('loss')) });
+    const loss = String(fields.get('loss') ?? '').trim();
+    onSave(String(fields.get('name')).trim(), String(fields.get('code') ?? '').trim(),
+      { mode, outputs, shares, excess_db: loss === '' ? null : Number(loss) }, templateId || undefined);
   }
   return <form className="inv-form" aria-label={component ? 'Editar splitter' : 'Adicionar splitter'} onSubmit={submit}>
     <h3>{component ? 'Editar splitter' : 'Adicionar splitter'}</h3>
-    {!component && <label>Código do splitter<input name="code" maxLength={80} required /></label>}
+    {!component && <>
+      <label>Modelo de splitter do catálogo<select value={templateId} onChange={event => {
+        setTemplateId(Number(event.target.value)); setError('');
+      }}>
+        <option value={0}>Cadastro manual</option>
+        {templates.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
+      </select></label>
+      <label>Código do splitter<input name="code" maxLength={80} required /></label>
+    </>}
     <label>Nome do splitter<input name="name" maxLength={180} defaultValue={component?.label} required /></label>
-    <label>Divisão<select value={mode} onChange={event => setMode(event.target.value as SplitterProfile['mode'])}>
-      <option value="balanced">Balanceada</option><option value="unbalanced">Desbalanceada</option><option value="custom">Personalizada</option>
-    </select></label>
-    {component?.asset ? <p>{count} saídas cadastradas</p> : mode === 'custom' ?
-      <label>Saídas<input name="outputs" type="number" defaultValue={count} min={2} max={64} required /></label> :
-      <label>Razão<select name="outputs" defaultValue={count}>{[2, 4, 8, 16, 32, 64].map(value => <option key={value} value={value}>1:{value}</option>)}</select></label>}
-    {mode !== 'balanced' && <label>Porcentagem por saída<textarea name="shares" defaultValue={saved?.mode !== 'balanced' ? saved?.shares.join('; ') : undefined} placeholder="20; 80" required /></label>}
-    <label>Perda excedente (dB)<input name="loss" type="number" min={0} max={20} step="any" defaultValue={saved?.excess_db ?? 0.5} required /></label>
+    {spec ? <p>{template?.name} · 1 entrada e {spec.outputs} saídas</p> : <>
+      <label>Divisão<select value={mode} onChange={event => setMode(event.target.value as SplitterProfile['mode'])}>
+        <option value="balanced">Balanceada</option><option value="unbalanced">Desbalanceada</option><option value="custom">Personalizada</option>
+      </select></label>
+      {component?.asset ? <p>{count} saídas cadastradas</p> :
+        <label>{mode === 'custom' ? 'Saídas' : 'Razão'}
+          {mode === 'balanced' ? <select name="outputs" defaultValue={count}>
+            {[...new Set([2, 3, 4, 5, 6, 7, 8, 9, 12, 16, 24, 32, 48, 64, 128, count])].sort((a, b) => a - b)
+              .map(value => <option key={value} value={value}>1:{value}</option>)}
+          </select> : <input name="outputs" type="number" defaultValue={count} min={2} max={128} required />}
+        </label>}
+      {mode !== 'balanced' && <label>Porcentagem por saída<textarea name="shares" defaultValue={saved?.mode !== 'balanced' ? saved?.shares.join('; ') : undefined} placeholder="20; 80" required /></label>}
+    </>}
+    <label>Perda excedente (dB)<input name="loss" type="number" min={0} max={20} step="any"
+      key={templateId} defaultValue={saved ? (saved.excess_db ?? '') : spec ? '' : 0.5}
+      placeholder="Não informada" /></label>
     {error && <p role="alert" className="inv-error">{error}</p>}
     <div className="inv-actions"><button className="inv-primary" type="submit">Aplicar ao rascunho</button>
       <button type="button" className="inv-secondary" onClick={onCancel}>Cancelar</button></div>
@@ -119,6 +144,9 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const occupied = useMemo(() => new Set(diagram.edges.flatMap(edge =>
     [edge.sourceHandle, edge.targetHandle].filter((key): key is string => Boolean(key)))), [diagram.edges]);
   const active = diagram.nodes.find(node => node.id === nodeId)?.data;
+  const splitterTemplates = useMemo(() => data.equipment_templates.filter(item => item.splitter_catalog?.inputs === 1), [data.equipment_templates]);
+  const activeDraft = history.current.actions.find(action => action.op === 'add' && action.client_id === active?.draftId);
+  const activeSplitterInputs = active?.groups.flatMap(group => group.terminals).filter(port => port.sides.includes('target')).length;
   const activeCable = active?.category === 'cable' ? data.cables.find(cable => nodeId === `c:${cable.id}`) : undefined;
   const focusedFiber = data.fibers.find(fiber => fiber.id === initialFiberId && fiber.cable_id === activeCable?.id);
   const selectedRemotes = new Set([box.id, ...data.assets.filter(asset => asset.mount_id === box.id).map(asset => asset.id)]);
@@ -325,13 +353,14 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
         {message && <p role="status" className="inv-success">{message}</p>}
         {error && <p role="alert" className="inv-error">{error}</p>}
         {edit && <SplitterForm key={edit === 'new' ? 'new' : nodeId} component={edit === 'selected' ? active : undefined} onCancel={() => setEdit(null)}
-          onSave={(name, code, profile) => {
+          templates={splitterTemplates} draftTemplate={edit === 'selected' && activeDraft?.op === 'add' ? activeDraft.template_id : undefined}
+          onSave={(name, code, profile, template_id) => {
             if (edit === 'selected' && active?.asset) {
               change({ ...history.current, actions: [...history.current.actions, { op: 'edit', asset_id: active.asset.id, name, profile }] });
             } else if (edit === 'selected' && active?.draftId) {
               change({ ...history.current, actions: history.current.actions.map(action => action.op === 'add' && action.client_id === active.draftId ? { ...action, name, profile } : action) });
             } else {
-              change({ ...history.current, actions: [...history.current.actions, { op: 'add', client_id: crypto.randomUUID(), code, name, profile }] });
+              change({ ...history.current, actions: [...history.current.actions, { op: 'add', client_id: crypto.randomUUID(), code, name, profile, template_id }] });
             }
             setEdit(null);
           }} />}
@@ -344,7 +373,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
         </div>}
         {active?.category === 'component' && (active.draftId || active.asset?.kind === 'splitter') && !edit && <div className="inv-record">
           <strong>{active.label}</strong><div className="inv-actions">
-            <button type="button" className="inv-secondary" disabled={busy} onClick={() => setEdit('selected')}>Editar splitter</button>
+            {activeSplitterInputs === 1 ? <button type="button" className="inv-secondary" disabled={busy} onClick={() => setEdit('selected')}>Editar splitter</button> :
+              <small>Divisão automática disponível apenas para splitter com uma entrada.</small>}
             <button type="button" className="inv-danger" disabled={busy} onClick={() => setConfirm('component')}>Excluir splitter</button>
           </div>
         </div>}

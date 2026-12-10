@@ -412,6 +412,17 @@ A migração 026 preenche os códigos dos tipos de inventário que ainda não t�
 
 Em **Inventário → Catálogo → Cabos ópticos**, pesquise pelo código `FTTX-` ou pelo nome. São 62 perfis genéricos de 10 famílias: drop plano e circular, ASU, AS/ADSS, figura 8, duto, microduto, armado para enterramento direto, distribuição interna e riser. A biblioteca cobre combinações de 1 a 144 fibras. Fabricante, padrão de fibra, tubos e atenuação dependem da ficha do cabo instalado; os perfis não preenchem esses dados nem representam produtos homologados. Escolha o perfil no lançamento do cabo e informe o traçado.
 
+### Catálogo de splitters ópticos
+
+A migração 029 inclui 52 perfis iniciais em **Inventário → Catálogo → Equipamentos**, pesquisáveis por `SPL-`, tipo ou razão. Inclui PLC balanceados (1×2 a 1×128, inclusive 1×12; 2×2 a 2×128), FBT balanceados e desbalanceados (por exemplo 1×2 1/99 a 40/60) e PLC desbalanceados, incluindo derivações 1×5, 1×9 e 1×17.
+
+No inventário ou em **CTO/Caixa → Editar fusões → Splitter**, selecione um modelo de uma entrada e informe o nome e o código da unidade. As portas e a divisão são preenchidas a partir do perfil. Confirme a posição das saídas e os percentuais com a etiqueta do equipamento antes de ligar as fibras. Para duas entradas, cadastre a unidade pelo Inventário: o modelo cria as portas, mas não configura caminhos internos automaticamente. O editor representa a divisão completa apenas para uma entrada.
+
+Os perfis são genéricos, sem promessa de cobrir todos os SKUs do mercado. Fabricante, conector, faixa óptica e perda de inserção dependem da unidade; o catálogo não os supõe. A perda excedente é opcional no editor. Quando não informada, a estimativa de caminho usa o valor de referência e é marcada como estimativa com padrões. O cadastro manual continua disponível para outras proporções. A atualização não troca códigos, modelos ou portas de ativos existentes.
+
+Referências: [PLC C-LIGHT](https://www.c-light.com/products/details/ABS_PLC.html), [PLC FS](https://resource.fs.com/mall/resource/bare-fiber-plc-splitter-datasheet.pdf), [FBT Folan](https://folan.net/FTP-FOLAN/SF06%20-%20COMPOSANTS%20OPTIQUES%20GUIDES/FTP-FBT-Fusion-Splitters-EN.pdf), [FBT Fibratech](https://www.lojafibratech.net.br/produto/498), [PLC assimétrico SQS](https://www.sqs-fiberoptics.com/data/files/Splittery/PLC-Asymmetrical-Splitters-r0.pdf) e [PLC assimétrico BWNFiber](https://www.bwnfiber.com/product/1x5-1x9-1x17-uneven-plc-fiber-optic-splitter-customized/).
+
+
 Ao cadastrar **POP, CTO, ONU, OLT ou switch**, deixe **Código** em branco. O sistema gera um código da unidade, por exemplo `CTO-000001` ou `SW-000002`. No mapa, a posição vem do ponto selecionado; a CTO aérea exige indicar seu poste físico. Sem modelo, a capacidade da CTO pode ser informada mais tarde e é exigida antes de cadastrar portas de saída. Um equipamento sem modelo não recebe portas automaticamente. Códigos manuais, ativos existentes e identificadores de importação ficam inalterados.
 
 ### Arquivar e excluir itens do inventário
@@ -463,7 +474,7 @@ A migração 025 adiciona a fila de pendências. Não cria postes automaticament
 
 Clique em uma CTO ou caixa de emenda no mapa para abrir o **Esquema técnico**. A folha mostra código, modelo, suporte, cabos de entrada/saída, fibras e splitters. As linhas representam ligações já salvas. Se apenas as pontas A/Z estiverem vinculadas, o cabo aparece sem uma linha de fusão até que a ligação seja cadastrada. Use **Realçar ligação** para seguir um par de portas. Em cabos grandes, **Mostrar todas as fibras** expande a lista; fibras ligadas sempre aparecem. No inventário, **Abrir esquema** oferece o mesmo acesso.
 
-Clique em **Editar fusões** para mudar a topologia. Use **Splitter** para instalar componentes balanceados de 1:2 a 1:64, desbalanceados ou personalizados. Na divisão personalizada, informe de 2 a 64 saídas e a porcentagem de cada uma. Use **Editar splitter** para alterar a identificação e as perdas. O perfil de um splitter instalado conserva o número de portas.
+Clique em **Editar fusões** para mudar a topologia. Use **Splitter** para instalar componentes do catálogo, balanceados, desbalanceados ou personalizados. Na divisão personalizada, informe de 2 a 128 saídas e a porcentagem de cada uma. Use **Editar splitter** para alterar a identificação e as perdas. O perfil de um splitter instalado conserva o número de portas.
 
 Em **Visão da caixa**, veja os cabos de entrada e saída, os splitters, as portas e as fusões salvas. Expanda um cabo e seu tubo para escolher uma fibra como **Origem**; no outro cabo, escolha a fibra como **Destino**. A prévia identifica as duas pontas antes de **Conectar terminais**. Terminais ocupados, fibras reservadas ou em manutenção não podem ser reaproveitados no mesmo lado. Para uma fibra sem ligação, selecione também uma porta remota livre. Um cabo sem fibras aparece para consulta, mas não gera terminais automaticamente.
 

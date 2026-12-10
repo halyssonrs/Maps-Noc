@@ -14,7 +14,7 @@ from .db import database, line_json, point_json
 from .gis import check_project
 from .gis import router as gis_router
 from .geogrid_import import router as geogrid_router
-from .splice_editor import router as splice_editor_router
+from .splice_editor import catalog_profile, router as splice_editor_router
 from .monitoring import router as monitoring_router
 from .netbox_routes import router as netbox_router
 from .noc_dashboard import router as noc_router
@@ -142,7 +142,7 @@ SNAPSHOT_QUERIES = {
                  JOIN noc.asset da ON da.id = down.asset_id AND da.deleted_at IS NULL
                  ORDER BY e.id""",
     "ctos": CTO_OCCUPANCY,
-    "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template WHERE deleted_at IS NULL ORDER BY name",
+    "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, splitter_catalog, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template WHERE deleted_at IS NULL ORDER BY name",
     "cable_templates": """SELECT id, code, name, construction, vendor, model, strand_count, fibers_per_tube,
                                 (strand_count + fibers_per_tube - 1) / fibers_per_tube AS tube_count,
                                 dimensions_mm, fiber_colors, tube_colors, color_standard, fiber_marks, tube_marks,
@@ -287,6 +287,12 @@ def update_cable_specification(template_id: Key, data: CableSpecification, db: D
 
 @inventory.patch("/equipment-templates/{template_id}")
 def update_equipment_template(template_id: Key, data: EquipmentTemplateUpdate, db: Database):
+    current = db.execute("SELECT splitter_catalog, ports FROM noc.equipment_template WHERE id = %s",
+                         (template_id,)).fetchone()
+    if current and current["splitter_catalog"] and (
+        data.kind != "splitter" or current["ports"] != [port.model_dump() for port in data.ports]
+    ):
+        raise HTTPException(422, "As portas do perfil de splitter são fixas. Crie um modelo próprio para outra configuração.")
     for port in data.ports:
         validate_port_type(data.kind, port)
     row = db.execute(
@@ -401,7 +407,7 @@ def create_asset(data: AssetCreate, db: Database):
     template = None
     if data.template_id is not None:
         template = db.execute(
-            "SELECT kind, vendor, model, cto_capacity, capacity, slot_count, ports FROM noc.equipment_template WHERE id = %s",
+            "SELECT kind, vendor, model, cto_capacity, capacity, slot_count, ports, splitter_catalog FROM noc.equipment_template WHERE id = %s AND deleted_at IS NULL",
             (data.template_id,),
         ).fetchone()
         if not template:
@@ -518,8 +524,9 @@ def create_asset(data: AssetCreate, db: Database):
     if data.slot is not None and data.mount_id is None:
         raise HTTPException(422, "Informe o rack ao definir o slot.")
 
-    insert_asset = """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address)
-                      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s)"""
+    profile = catalog_profile(template["splitter_catalog"]) if template and template["splitter_catalog"] else None
+    insert_asset = """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address, splitter_profile)
+                      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s)"""
     values = (
         data.name,
         data.kind,
@@ -537,6 +544,7 @@ def create_asset(data: AssetCreate, db: Database):
         data.serial_number,
         data.project_id,
         data.ip_address,
+        Jsonb(profile.model_dump()) if profile else None,
     )
     asset = insert_with_inventory_code(
         db, insert_asset, values, data.code, QUICK_ASSET_PREFIXES.get(data.kind),

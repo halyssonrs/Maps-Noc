@@ -185,6 +185,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 28) AS optical_i
     \ir /opt/soul/migrations/028_optical_incidents.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 29) AS fttx_splitters_upgraded \gset
+\if :fttx_splitters_upgraded
+\else
+    \ir /opt/soul/migrations/029_fttx_splitter_catalog.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
