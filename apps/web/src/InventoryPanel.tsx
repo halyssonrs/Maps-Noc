@@ -42,6 +42,7 @@ interface Props {
   onGeogridMap: (collection: FeatureCollection) => void;
   onTrace: (trace: Trace | null) => void;
   onOpenPort: (port: Port) => void;
+  onOpenCable: (id: number) => void;
 }
 
 function entries(data: Inventory, kind: InventoryKind): EditableRecord[] {
@@ -117,7 +118,7 @@ function archiveEntityFor(kind: InventoryKind): DeletionTarget['entity'] | null 
   return table === 'ports' ? null : table;
 }
 
-export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOnly, canUndoImport, trace, onClose, onReload, onPick, onTrace, onCenter, onGeogridMap, onOpenPort, registration, projectId, onProject }: Props) {
+export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOnly, canUndoImport, trace, onClose, onReload, onPick, onTrace, onCenter, onGeogridMap, onOpenPort, onOpenCable, registration, projectId, onProject }: Props) {
   const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history' | 'migration'>('register');
   const [kind, setKind] = useState<InventoryKind>(registration?.kind ?? 'pop');
   const [query, setQuery] = useState('');
@@ -230,7 +231,10 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
                   {occupancy.capacity && <progress value={occupancy.occupied} max={occupancy.capacity} aria-label={`Ocupação de ${code}`} />}
                 </div>}
                 {record.notes && <small className="inv-notes">{record.notes}</small>}
-                {'pole_ids' in record && <CableSheet data={data} record={record} onSaved={refresh} />}
+                {'pole_ids' in record && <>
+                  <button type="button" className="inv-secondary" onClick={() => onOpenCable(record.id)}>Abrir diagrama · {code}</button>
+                  <CableSheet data={data} record={record} onSaved={refresh} />
+                </>}
                 {'site_id' in record && <EquipmentSheet data={data} record={record} onOpenPort={onOpenPort} />}
                 {Boolean(data.projects?.length) && !['pop', 'pon', 'optical'].includes(kind) &&
                   <AssignProject key={record.id} record={record} projects={data.projects ?? []} onSaved={refresh}

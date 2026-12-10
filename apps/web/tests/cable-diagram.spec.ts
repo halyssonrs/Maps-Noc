@@ -1,0 +1,164 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const base = '/api/v1/inventory';
+const start = [-46.672, -23.53], middle = [-46.667, -23.53], box = [-46.662, -23.53], onu = [-46.656, -23.532];
+const point = (coordinates: number[]) => ({ type: 'Point', coordinates });
+const asset = (id: number, code: string, kind: string, coordinates: number[], mount_id = null as number | null) =>
+  ({ id, code, name: code, kind, mount_id, site_id: null, geometry: point(coordinates) });
+const port = (id: number, asset_id: number, label: string, direction: 'in' | 'out', kind = 'optical', editor_fiber_id?: number) =>
+  ({ id, asset_id, label, direction, kind, editor_fiber_id });
+const cable = (id: number, code: string, coordinates: number[][], origin_asset_id: number, destination_asset_id: number, tube_count: number, template_id?: number) =>
+  ({ id, code, name: code, geometry: { type: 'LineString', coordinates }, origin_asset_id, destination_asset_id, tube_count, template_id, pole_ids: [] });
+const fiber = (id: number, cable_id: number, strand: number) => ({ id, cable_id, strand, inventory_state: 'free' });
+const link = (id: number, upstream_port_id: number, downstream_port_id: number, kind: string, fiber_id: number | null = null) =>
+  ({ id, upstream_port_id, downstream_port_id, kind, fiber_id });
+
+const data = {
+  sites: [], customers: [], ctos: [], backbone: [], services: [], equipment_templates: [],
+  cable_templates: [{ id: 1, color_standard: 'tia598', fibers_per_tube: 12 }],
+  cables: [cable(1, 'TESTE-144FO', [start, middle], 10, 15, 12, 1),
+    cable(2, 'TESTE-DISTRIB', [middle, box], 15, 20, 1),
+    cable(3, 'TESTE-DROP', [box, onu], 20, 30, 1),
+    cable(4, 'TESTE-SEM-VINCULO', [[-46.68, -23.52], [-46.66, -23.52]], 10, 20, 1)],
+  assets: [asset(10, 'OLT-TESTE', 'olt', start), asset(15, 'CEO-TESTE', 'splice', middle),
+    asset(20, 'CTO-TESTE', 'cto', box), asset(21, 'SPL-TESTE', 'splitter', box, 20), asset(30, 'ONU-TESTE', 'ont', onu)],
+  ports: [port(1, 10, 'PON-01', 'out', 'pon'), port(2, 15, 'FO-IN-1', 'in', 'optical', 1),
+    port(3, 15, 'FO-OUT-1', 'out', 'optical', 201), port(4, 21, 'IN', 'in'),
+    port(5, 21, 'OUT-1', 'out'), port(6, 21, 'OUT-2', 'out'), port(7, 30, 'PON-IN', 'in')],
+  fibers: [...Array.from({ length: 144 }, (_, i) => fiber(i + 1, 1, i + 1)), fiber(201, 2, 1), fiber(202, 3, 1), fiber(203, 4, 1)],
+  links: [link(1, 1, 2, 'fiber', 1), { ...link(2, 2, 3, 'patch'), splice_in_edge_id: 1, splice_out_edge_id: 3 },
+    link(3, 3, 4, 'fiber', 201), link(4, 4, 5, 'split'), link(5, 4, 6, 'split'), link(6, 5, 7, 'fiber', 202)],
+};
+
+async function open(page: Page) {
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
+  await page.route('**/api/v1/monitoring/status', route => route.fulfill({ status: 503, json: {} }));
+  await page.route(`**${base}`, route => route.fulfill({ json: data }));
+  await page.route(`**${base}/splice-editor/20`, route => route.fulfill({ json: { revision: 'teste', positions: {} } }));
+  await page.goto('/');
+}
+
+test('opens a 144 FO cable from the map and traces recorded branches only', async ({ page }) => {
+  await open(page);
+  const map = page.getByTestId('map-canvas');
+  await expect(map).toHaveAttribute('aria-busy', 'false');
+  const at = [-46.670, -23.53];
+  const pointOnMap = await page.evaluate(at => {
+    const map = (window as any).__soulMap;
+    map.jumpTo({ center: at, zoom: 16 });
+    const p = map.project(at);
+    return { x: p.x, y: p.y };
+  }, at);
+  await expect.poll(() => page.evaluate(({ x, y }) => (window as any).__soulMap.queryRenderedFeatures([x, y])
+    .some((feature: any) => feature.properties.name === 'TESTE-144FO'), pointOnMap)).toBe(true);
+  await map.locator('canvas').click({ position: pointOnMap });
+  const diagram = page.getByRole('dialog', { name: /TESTE-144FO/ });
+  await expect(diagram).toBeVisible();
+  await expect(diagram.getByText('TESTE-144FO · 144 FO · 12 tubos')).toBeVisible();
+  const lastTube = diagram.getByRole('button', { name: /Tubo 12/ });
+  await expect(lastTube).toHaveAttribute('aria-expanded', 'false');
+  await lastTube.click();
+  await diagram.getByRole('button', { name: /^Fibra 144/ }).click();
+  await expect(diagram.getByText('Sem conexão óptica registrada para esta fibra.')).toBeVisible();
+  await expect(diagram.getByRole('button', { name: 'Rastrear fibra' })).toHaveCount(0);
+  await lastTube.click();
+  await diagram.getByRole('button', { name: /^Fibra 1 Pos/ }).click();
+  await expect(diagram.getByText('OLT-TESTE · PON-01', { exact: true })).toBeVisible();
+  await expect(diagram.getByText(/Fusão com TESTE-DISTRIB · FO 1 → CEO-TESTE/)).toBeVisible();
+  await diagram.getByRole('button', { name: 'Rastrear fibra' }).click();
+  const trace = diagram.getByRole('region', { name: 'Caminho registrado' });
+  await expect(trace).toContainText('ONU de destino: ONU-TESTE · PON-IN');
+  await expect(trace).toContainText('Falta conexão registrada depois desta porta: SPL-TESTE · OUT-2');
+  await expect(trace).toContainText('PON de origem: OLT-TESTE · PON-01');
+  if (process.env.SOUL_CABLE_SCREENSHOT) await diagram.screenshot({ path: process.env.SOUL_CABLE_SCREENSHOT });
+  await diagram.getByRole('button', { name: 'Mostrar caminho no mapa' }).click();
+  await expect(diagram).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Limpar caminho óptico' })).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => {
+    const data = await (window as any).__soulMap.getSource('noc-trace').getData();
+    return data.features.filter((feature: any) => feature.geometry.type === 'LineString').map((feature: any) => feature.properties.cable).sort();
+  })).toEqual(['TESTE-144FO', 'TESTE-DISTRIB', 'TESTE-DROP']);
+});
+
+test('opens the CTO editor from a cable and returns to the same fiber', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  const inventory = page.getByRole('complementary', { name: 'Inventário georreferenciado' });
+  await inventory.getByRole('combobox', { name: 'Categoria' }).selectOption('cable');
+  await inventory.getByRole('button', { name: 'Abrir diagrama · TESTE-DISTRIB' }).click();
+  const diagram = page.getByRole('dialog', { name: /TESTE-DISTRIB/ });
+  await diagram.getByRole('button', { name: /^Fibra 1 Pos/ }).click();
+  await diagram.getByRole('button', { name: 'Abrir editor · CTO-TESTE' }).click();
+  await expect(diagram).toBeHidden();
+  const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
+  await expect(editor.getByRole('heading', { level: 1 })).toContainText('CTO-TESTE');
+  await expect(editor.locator('.splice-terminal[data-focused="true"]')).toContainText('FO 1');
+  await editor.getByText('Selecionar terminais', { exact: true }).click();
+  await editor.getByLabel('Terminal de origem').selectOption('f:201:source');
+  await editor.getByLabel('Terminal de destino').selectOption('p:4:target');
+  await expect(editor.getByText('Um dos terminais selecionados já está ocupado.')).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Conectar terminais' })).toBeDisabled();
+  await editor.getByRole('button', { name: 'Abrir diagrama do cabo' }).click();
+  await expect(diagram.getByRole('button', { name: /^Fibra 1 Pos/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(diagram).toBeHidden();
+  await expect(editor.getByRole('button', { name: 'Abrir diagrama do cabo' })).toBeFocused();
+});
+
+test('keeps the cable diagram usable on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  const inventory = page.getByRole('complementary', { name: 'Inventário georreferenciado' });
+  await inventory.getByRole('combobox', { name: 'Categoria' }).selectOption('cable');
+  await inventory.getByRole('button', { name: 'Abrir diagrama · TESTE-SEM-VINCULO' }).click();
+  const diagram = page.getByRole('dialog', { name: /TESTE-SEM-VINCULO/ });
+  await diagram.getByRole('button', { name: /^Fibra 1 Pos/ }).click();
+  await expect(diagram.getByText('Sem conexão óptica registrada para esta fibra.')).toBeVisible();
+  expect(await diagram.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await diagram.getByRole('button', { name: 'Fechar diagrama do cabo' }).click();
+  await expect(diagram).toBeHidden();
+});
+
+test('reads the actual API snapshot after registering a fusion in the test database', async ({ page }) => {
+  test.skip(process.env.SOUL_TEST_INVENTORY !== '1', 'Requer API e banco descartável.');
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
+  const tag = Date.now();
+  const oltCode = `OLT-DIAGRAMA-${tag}`, boxCode = `CTO-DIAGRAMA-${tag}`, onuCode = `ONU-DIAGRAMA-${tag}`;
+  const aCode = `CABO-DIAGRAMA-${tag}`, zCode = `DROP-DIAGRAMA-${tag}`;
+  async function post(endpoint: string, body: object) {
+    const response = await page.request.post(`${base}/${endpoint}`, { data: body });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()).id as number;
+  }
+  const pole = await post('assets', { code: `POSTE-DIAGRAMA-${tag}`, name: 'Poste teste', kind: 'pole', point: box });
+  const olt = await post('assets', { code: oltCode, name: 'OLT teste', kind: 'olt', point: start });
+  const cto = await post('assets', { code: boxCode, name: 'CTO teste', kind: 'cto', mount_id: pole, cto_capacity: 4, point: box });
+  const ont = await post('assets', { code: onuCode, name: 'ONU teste', kind: 'ont', point: onu });
+  const from = await post('ports', { asset_id: olt, label: 'PON-01', kind: 'pon', direction: 'out' });
+  const input = await post('ports', { asset_id: cto, label: 'IN', kind: 'optical', direction: 'in' });
+  const output = await post('ports', { asset_id: cto, label: 'OUT', kind: 'optical', direction: 'out' });
+  const to = await post('ports', { asset_id: ont, label: 'IN', kind: 'optical', direction: 'in' });
+  const aCable = await post('cables', { code: aCode, name: 'Distribuição teste', line: [start, box], strand_count: 1, tube_count: 1 });
+  const zCable = await post('cables', { code: zCode, name: 'Drop teste', line: [box, onu], strand_count: 1, tube_count: 1 });
+  const snapshot = await (await page.request.get(base)).json();
+  const aFiber = snapshot.fibers.find((item: { cable_id: number }) => item.cable_id === aCable).id;
+  const zFiber = snapshot.fibers.find((item: { cable_id: number }) => item.cable_id === zCable).id;
+  await post('links', { upstream_port_id: from, downstream_port_id: input, kind: 'fiber', fiber_id: aFiber });
+  await post('links', { upstream_port_id: output, downstream_port_id: to, kind: 'fiber', fiber_id: zFiber });
+  await post('fiber-splices', { upstream_fiber_id: aFiber, downstream_fiber_id: zFiber });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  const inventory = page.getByRole('complementary', { name: 'Inventário georreferenciado' });
+  await inventory.getByRole('combobox', { name: 'Categoria' }).selectOption('cable');
+  await inventory.getByLabel('Filtrar cadastros').fill(aCode);
+  await inventory.getByRole('button', { name: `Abrir diagrama · ${aCode}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Diagrama do cabo · ${aCode}` });
+  await dialog.getByRole('button', { name: /^Fibra 1 Pos/ }).click();
+  await expect(dialog.getByText(`Fusão com ${zCode} · FO 1 → ${boxCode} · OUT`)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Rastrear fibra' }).click();
+  const path = dialog.getByRole('region', { name: 'Caminho registrado' });
+  await expect(path).toContainText(`PON de origem: ${oltCode} · PON-01`);
+  await expect(path).toContainText(`ONU de destino: ${onuCode} · IN`);
+});

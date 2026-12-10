@@ -23,7 +23,8 @@ function OpticalNode({ data, selected }: NodeProps<BoxNode>) {
     <header className="splice-node-title"><strong>{data.label}</strong><small>{data.detail}</small></header>
     <div className="splice-terminals">{data.groups.map((group, index) => <section key={index}>
       {group.title && <h4><FiberSwatch {...group.mark} />{group.title}{group.mark?.mark && ` · ${group.mark.mark}`}</h4>}
-      {group.terminals.map(terminal => <div className="splice-terminal" key={handleId(terminal.end, 'source')}>
+      {group.terminals.map(terminal => <div className="splice-terminal" data-focused={terminal.end.kind === 'fiber' && terminal.end.fiber_id === data.focusFiberId}
+        key={handleId(terminal.end, 'source')}>
         {terminal.sides.map(side => <Handle key={side} id={handleId(terminal.end, side)} type={side}
           position={side === 'source' ? Position.Right : Position.Left}
           isConnectable={terminal.status !== 'reserved' && terminal.status !== 'maintenance'}
@@ -86,13 +87,16 @@ function SplitterForm({ component, onSave, onCancel }: {
   </form>;
 }
 
-export function SpliceEditor({ data, box, onClose, onReload, onMap }: {
-  data: Inventory; box: Asset; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
+export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onMap, onOpenCable }: {
+  data: Inventory; box: Asset; initialFiberId?: number; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
 }) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [history, setHistory] = useState<Changes>(initialChanges);
   const [drag, setDrag] = useState<Record<string, XYPosition>>({});
-  const [nodeId, setNodeId] = useState<string>();
+  const [nodeId, setNodeId] = useState<string | undefined>(() => {
+    const fiber = data.fibers.find(item => item.id === initialFiberId);
+    return fiber ? `c:${fiber.cable_id}` : undefined;
+  });
   const [edit, setEdit] = useState<'new' | 'selected' | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
   const [confirm, setConfirm] = useState<'component' | 'edge' | null>(null);
@@ -108,6 +112,8 @@ export function SpliceEditor({ data, box, onClose, onReload, onMap }: {
   const dirty = history.past.length > 0;
   const diagram = useMemo(() => spliceDiagram(data, box, history.current), [data, box, history.current]);
   const active = diagram.nodes.find(node => node.id === nodeId)?.data;
+  const activeCable = active?.category === 'cable' ? data.cables.find(cable => nodeId === `c:${cable.id}`) : undefined;
+  const focusedFiber = data.fibers.find(fiber => fiber.id === initialFiberId && fiber.cable_id === activeCable?.id);
   const selectedRemotes = new Set([box.id, ...data.assets.filter(asset => asset.mount_id === box.id).map(asset => asset.id)]);
   const outputPorts = data.ports.filter(port => selectedRemotes.has(port.asset_id) && port.direction === 'out' && port.kind === 'optical');
 
@@ -232,7 +238,12 @@ export function SpliceEditor({ data, box, onClose, onReload, onMap }: {
     </header>
     <div className="splice-layout">
       <div className="splice-canvas">
-        {layout && <ReactFlow nodes={diagram.nodes.map(node => drag[node.id] ? { ...node, position: drag[node.id] } : node)} edges={diagram.edges}
+        {layout && <ReactFlow nodes={diagram.nodes.map(node => {
+          const position = drag[node.id];
+          const focused = node.id === `c:${focusedFiber?.cable_id}`;
+          return position || focused ? { ...node, position: position ?? node.position,
+            data: focused ? { ...node.data, focusFiberId: initialFiberId } : node.data } : node;
+        })} edges={diagram.edges}
           nodeTypes={nodeTypes} colorMode="dark" minZoom={0.06} nodesDraggable={!busy} nodesConnectable={!busy}
           deleteKeyCode={null} isValidConnection={isValid} onConnect={completeConnection}
           onNodeClick={(_, node) => { setNodeId(node.id); setSelectedEdge(undefined); setConfirm(null); setEdit(null); }}
@@ -262,6 +273,13 @@ export function SpliceEditor({ data, box, onClose, onReload, onMap }: {
             }
             setEdit(null);
           }} />}
+        {activeCable && <div className="inv-record">
+          <strong>{activeCable.code}{focusedFiber ? ` · Fibra ${focusedFiber.strand}` : ''}</strong>
+          <button type="button" className="inv-secondary" disabled={dirty || busy} onClick={() => onOpenCable(activeCable.id, focusedFiber?.id)}>
+            Abrir diagrama do cabo
+          </button>
+          {dirty && <small>Salve ou desfaça o rascunho para abrir o cabo.</small>}
+        </div>}
         {active?.category === 'component' && (active.draftId || active.asset?.kind === 'splitter') && !edit && <div className="inv-record">
           <strong>{active.label}</strong><div className="inv-actions">
             <button type="button" className="inv-secondary" disabled={busy} onClick={() => setEdit('selected')}>Editar splitter</button>
@@ -278,6 +296,8 @@ export function SpliceEditor({ data, box, onClose, onReload, onMap }: {
             {selectedOptions.filter(([key]) => key.endsWith(':source')).map(([key]) => <option key={key} value={key}>{optionLabel(key)}</option>)}</select></label>
           <label>Terminal de destino<select value={end} onChange={event => setEnd(event.target.value)}><option value="">Selecione</option>
             {selectedOptions.filter(([key]) => key.endsWith(':target')).map(([key]) => <option key={key} value={key}>{optionLabel(key)}</option>)}</select></label>
+          {start && end && diagram.edges.some(edge => edge.sourceHandle === start || edge.targetHandle === end) &&
+            <p className="inv-error" role="status">Um dos terminais selecionados já está ocupado.</p>}
           <button className="inv-secondary" type="button" disabled={!isValid({ sourceHandle: start, targetHandle: end })}
             onClick={() => completeConnection({ source: diagram.handles.get(start)!.nodeId, target: diagram.handles.get(end)!.nodeId, sourceHandle: start, targetHandle: end })}>Conectar terminais</button>
         </details>

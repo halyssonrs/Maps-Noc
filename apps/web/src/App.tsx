@@ -59,6 +59,7 @@ const baseLabels: Record<BaseStatus, string> = {
   loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: demoEnabled ? 'Base esquemática local' : 'Sem cartografia externa', unavailable: 'Mapa indisponível',
 };
 const emptySelection: Selection | null = null;
+const CableDiagram = lazy(() => import('./CableDiagram').then(module => ({ default: module.CableDiagram })));
 const SpliceEditor = lazy(() => import('./SpliceEditor').then(module => ({ default: module.SpliceEditor })));
 
 export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
@@ -91,6 +92,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: Selection } | null>(null);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
   const [spliceEditorId, setSpliceEditorId] = useState<number | null>(null);
+  const [spliceFiberId, setSpliceFiberId] = useState<number>();
+  const [cableView, setCableView] = useState<{ id: number; fiberId?: number } | null>(null);
   const [spliceTrace, setSpliceTrace] = useState<FeatureCollection | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
@@ -212,6 +215,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : demoEnabled && !role ? undefined : [], [inventoryForMap, role]);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
   const spliceBox = inventory?.assets.find(asset => asset.id === spliceEditorId);
+  const diagramCable = inventory?.cables.find(cable => cable.id === cableView?.id);
   const showingDemo = demoEnabled && !role && !inventory;
   const layerCategories = showingDemo ? categories.filter(({ id }) => demoKinds.includes(id)) : categories;
   const layerCounts = useMemo(() => {
@@ -364,7 +368,11 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     }
     if (next.kind === 'cto' || next.kind === 'splice') {
       const box = inventory.assets.find(asset => asset.kind === next.kind && asset.code === next.name);
-      if (box) { setSelection(null); setSpliceEditorId(box.id); return; }
+      if (box) { setSelection(null); setSpliceFiberId(undefined); setSpliceEditorId(box.id); return; }
+    }
+    if (next.kind === 'fiber') {
+      const cable = inventory.cables.find(record => record.code === next.name);
+      if (cable) { setCableView({ id: cable.id }); return; }
     }
     const site = next.kind === 'pop'
       ? inventory.sites.find(({ code }) => code === next.name)
@@ -445,7 +453,9 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     setContextMenu(null);
     const target = selectionTarget(selection);
     if (target?.kind === 'pop') openPop(target.id);
-    else {
+    else if (target?.kind === 'cable') {
+      setSelection(selection); setCableView({ id: target.id });
+    } else {
       setSelection(selection);
       setInventoryOpen(false);
       setDrawer(false);
@@ -726,6 +736,11 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               <section className="selection-view" aria-label="Detalhes do elemento">
                 <span className="selection-icon" style={{ color: selectionColor }}><MapPin size={18} /></span>
                 <div><h2>{selection.name}</h2><p>{selection.detail}</p>
+                  {selection.kind === 'fiber' && inventory?.cables.some(cable => cable.code === selection.name) &&
+                    <button type="button" className="inv-secondary" onClick={() => {
+                      const cable = inventory.cables.find(item => item.code === selection.name);
+                      if (cable) setCableView({ id: cable.id });
+                    }}>Abrir diagrama do cabo</button>}
                   {selectedState && <div className="map-zabbix-state"><StateBadge state={selectedState.status} />
                     {selectedState.host_id && <button className="inv-secondary" type="button"
                       onClick={() => openMonitoring(selectedState.host_id)}>Ver telemetria</button>}</div>}
@@ -764,6 +779,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               }],
             });
           }}
+          onOpenCable={id => setCableView({ id })}
           onOpenPort={(port) => { setInventoryOpen(false); setPortDetailId(port.id); }}
           onClose={() => { setInventoryOpen(false); setPicker(null); setRegistration(undefined); }} />}
         {portDetailId && <PortDetail portId={portDetailId} onClose={() => setPortDetailId(null)}
@@ -775,7 +791,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
           canConfigure={role !== 'operator'} onFilters={setNocFilters}
-          onOpenSplice={inventory ? setSpliceEditorId : undefined}
+          onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceEditorId(id); } : undefined}
           onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
         {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
@@ -784,12 +800,25 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
-          <SpliceEditor key={spliceBox.id} data={inventory} box={spliceBox}
+          <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId}
+          onOpenCable={(id, fiberId) => setCableView({ id, fiberId })}
           onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
             const features = traceGeometry({ steps });
             setSpliceTrace(features); setSpliceEditorId(null); setNocOpen(false); setInventoryOpen(false);
             map.current?.fit(features);
           }} /></Suspense>}
+        {diagramCable && inventory && <Suspense fallback={null}>
+          <CableDiagram key={`${diagramCable.id}:${cableView?.fiberId ?? ''}`} data={inventory} cable={diagramCable}
+            initialFiberId={cableView?.fiberId} onClose={() => setCableView(null)}
+            onBox={(id, fiberId) => {
+              setCableView(null); setSelection(null); setInventoryOpen(false); setNocOpen(false);
+              setSpliceFiberId(fiberId); setSpliceEditorId(id);
+            }}
+            onMap={features => {
+              setCableView(null); setSelection(null); setSpliceEditorId(null); setInventoryOpen(false); setNocOpen(false);
+              setTrace(null); setSpliceTrace(features); map.current?.fit(features);
+            }} />
+        </Suspense>}
         {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)}
           onArchived={() => { void reloadInventory(); setNotice({ text: 'Registro arquivado na lixeira.' }); }} />}
         {trashOpen && <TrashPanel role={role} onClose={() => setTrashOpen(false)}

@@ -222,3 +222,7 @@ Passaram 102 testes de API em PostgreSQL/PostGIS descartável, oito testes no Ch
 A migração 027 corrige a exclusão definitiva com o papel operacional da API sem conceder DELETE irrestrito. Inventário, mapa, equipamentos do POP e catálogo usam a confirmação com dependências; a lixeira mantém restauração e confirmação administrativa. [Fluxo de exclusão](README.md#arquivar-e-excluir-itens-do-inventário)
 
 Passaram 104 testes de API em PostgreSQL/PostGIS descartável, a repetição do fluxo com o papel `soul_api`, cinco testes no Chromium, o build e a validação do Compose. A atualização 026 → 027 foi reexecutada sem alterar os ativos existentes. A VM operacional não foi atualizada.
+
+### Diagrama interativo A/Z e rastreio por fibra
+
+O mapa e a ficha de cabo abrem a seção de tubos recolhíveis, até 144 FO. A fibra selecionada mostra terminações, fusões registradas e atalho para a CTO ou caixa. O rastreio segue o grafo salvo nos dois sentidos, apresenta ramais e lacunas e realça as geometrias cadastradas. [Como usar](README.md#diagrama-interativo-do-cabo). A homologação na VM permanece pendente.

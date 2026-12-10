@@ -16,7 +16,7 @@ export interface Terminal extends CableMark {
 export interface Group { title?: string; terminals: Terminal[]; mark?: CableMark }
 export type BoxNode = Node<{
   label: string; detail: string; groups: Group[]; category: 'box' | 'component' | 'cable';
-  asset?: Asset; profile?: SplitterProfile; draftId?: string;
+  asset?: Asset; profile?: SplitterProfile; draftId?: string; focusFiberId?: number;
 }, 'optical'>;
 
 export function handleId(end: End, side: Side): string {

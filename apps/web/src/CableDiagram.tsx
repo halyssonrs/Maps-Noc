@@ -1,0 +1,148 @@
+import { ArrowLeft, Crosshair, GitFork, Route, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { FeatureCollection } from 'geojson';
+import { FiberSwatch } from './CableInterior';
+import { cableFiberLayout, fiberStatus, fiberStatuses, type LaidFiber } from './cableLayout';
+import { indexCableTrace } from './cableTrace';
+import type { CableRecord, Inventory } from './inventory';
+
+export function CableDiagram({ data, cable, initialFiberId, onClose, onBox, onMap }: {
+  data: Inventory; cable: CableRecord; initialFiberId?: number; onClose: () => void;
+  onBox: (boxId: number, fiberId: number) => void; onMap: (features: FeatureCollection) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const openingControl = useRef<HTMLElement | null>(null);
+  const [fiberId, setFiberId] = useState(initialFiberId);
+  const [tracing, setTracing] = useState(false);
+  const index = useMemo(() => indexCableTrace(data), [data]);
+  const template = data.cable_templates.find(item => item.id === cable.template_id);
+  const groups = useMemo(() => {
+    const fibers = data.fibers.filter(fiber => fiber.cable_id === cable.id).sort((a, b) => a.strand - b.strand);
+    return [...cableFiberLayout(cable, template, fibers)].sort(([a], [b]) => a - b);
+  }, [cable, data.fibers, template]);
+  const [expanded, setExpanded] = useState(() => new Set(
+    groups.filter(([, group], i) => initialFiberId ? group.fibers.some(fiber => fiber.id === initialFiberId) : i === 0).map(([tube]) => tube),
+  ));
+  const fiber = groups.flatMap(([, group]) => group.fibers).find(item => item.id === fiberId);
+  const segment = fiber && index.fiberLinks.get(fiber.id);
+  const path = useMemo(() => tracing && fiber ? index.trace(fiber) : undefined, [fiber, index, tracing]);
+  const occupied = useMemo(() => new Set(index.fiberLinks.keys()), [index]);
+  const count = groups.reduce((sum, [, group]) => sum + group.fibers.length, 0);
+
+  useEffect(() => {
+    const element = dialog.current;
+    openingControl.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    element?.showModal();
+    return () => {
+      element?.close();
+      openingControl.current?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  function reference(end: 'origin' | 'destination') {
+    const site = data.sites.find(item => item.id === cable[`${end}_site_id`]);
+    const asset = data.assets.find(item => item.id === cable[`${end}_asset_id`]);
+    const record = site ?? asset;
+    return record ? `${record.code}${record.name === record.code ? '' : ` · ${record.name}`}` : 'Não cadastrada';
+  }
+  function select(item: LaidFiber) {
+    setFiberId(item.id);
+    setTracing(false);
+  }
+  return <dialog ref={dialog} className="cable-diagram" aria-labelledby="cable-diagram-title"
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header className="cable-diagram-header">
+      <div><p>Inventário óptico</p><h1 id="cable-diagram-title">Diagrama do cabo · {cable.code}</h1>
+        <p>{cable.name} · {count} FO{groups.some(([tube]) => tube > 0) ? ` · ${groups.filter(([tube]) => tube > 0).length} tubos` : ''}</p></div>
+      <button type="button" className="inv-secondary" aria-label="Fechar diagrama do cabo" onClick={onClose}><X size={17} /> Fechar</button>
+    </header>
+
+    <div className="cable-diagram-body">
+      <p className="inv-muted">As pontas do traçado e as portas ópticas são cadastros separados.</p>
+      <div className="cable-endpoints" aria-label="Pontas cadastradas do cabo">
+        <div><small>Ponta A · origem do traçado</small><strong>{reference('origin')}</strong></div>
+        <span className="cable-end-line" aria-hidden="true" />
+        <div><small>Ponta Z · destino do traçado</small><strong>{reference('destination')}</strong></div>
+      </div>
+      <div className="cable-diagram-grid">
+        <section className="cable-diagram-fibers" aria-label="Tubos e fibras">
+          <h2>Tubos e fibras</h2>
+          {!count && <p>Nenhuma fibra cadastrada para este cabo.</p>}
+          {groups.map(([tube, group]) => {
+            const open = expanded.has(tube);
+            const label = tube ? `Tubo ${tube}` : 'Fibras sem tubo cadastrado';
+            return <section key={tube} className="cable-tube" style={{ borderInlineStartColor: group.mark.color }}>
+              <button type="button" className="cable-tube-toggle" aria-expanded={open} aria-controls={`cable-diagram-tube-${tube}`}
+                onClick={() => setExpanded(current => {
+                  const next = new Set(current);
+                  if (next.has(tube)) next.delete(tube); else next.add(tube);
+                  return next;
+                })}>
+                <span><FiberSwatch {...group.mark} /> {label}{group.mark.mark && ` · ${group.mark.mark}`}</span>
+                <small>{group.fibers.length} FO {open ? '−' : '+'}</small>
+              </button>
+              <ul id={`cable-diagram-tube-${tube}`} className="cable-diagram-strands" hidden={!open}>
+                {open && group.fibers.map(item => {
+                  const status = fiberStatus(item, occupied);
+                  return <li key={item.id}><button type="button" aria-pressed={item.id === fiberId} onClick={() => select(item)}>
+                    <span><FiberSwatch {...item} /> Fibra {item.strand}</span>
+                    <small>{[item.tube ? `Pos. ${item.position}` : '', item.mark].filter(Boolean).join(' · ')}</small>
+                    <small className="fiber-status" data-status={status}>{fiberStatuses[status]}</small>
+                  </button></li>;
+                })}
+              </ul>
+            </section>;
+          })}
+        </section>
+
+        <section className="cable-fiber-panel" aria-label="Detalhes da fibra">
+          <h2>{fiber ? `Fibra ${fiber.strand}${fiber.tube ? ` · Tubo ${fiber.tube}` : ''}` : 'Selecione uma fibra'}</h2>
+          {!fiber && <p>Veja as portas, as emendas e o percurso registrado no inventário.</p>}
+          {fiber && <>
+            {!segment && <p>Sem conexão óptica registrada para esta fibra.</p>}
+            <div className="cable-fiber-ends" style={{ '--strand-color': fiber.color ?? '#729bb3' } as CSSProperties}>
+              {(['upstream', 'downstream'] as const).map(direction => {
+                const up = direction === 'upstream';
+                const port = segment && index.ports.get(up ? segment.upstream_port_id : segment.downstream_port_id);
+                const links = port ? (up ? index.before : index.after).get(port.id) ?? [] : [];
+                const geoAsset = !segment && data.assets.find(item => item.id === (up ? cable.origin_asset_id : cable.destination_asset_id));
+                const box = index.boxFor(port || undefined) || (geoAsset && (geoAsset.kind === 'cto' || geoAsset.kind === 'splice') ? geoAsset : undefined);
+                return <article key={direction}>
+                  <div className="strand-end" data-direction={direction} aria-hidden="true"><i /></div>
+                  <small>{up ? 'Montante · lado da origem' : 'Jusante · lado do destino'}</small>
+                  <strong>{segment ? index.description(port || undefined) : 'Sem porta vinculada'}</strong>
+                  {links.length > 0 && <ul>{links.map(link => <li key={link.id}>
+                    {index.connectionLabel(link, direction)} → {index.description(index.ports.get(up ? link.upstream_port_id : link.downstream_port_id))}
+                  </li>)}</ul>}
+                  {box && <button className="inv-secondary" type="button" onClick={() => onBox(box.id, fiber.id)}>
+                    <GitFork size={15} /> Abrir editor · {box.code}
+                  </button>}
+                </article>;
+              })}
+            </div>
+            {segment && <div className="inv-actions">
+              <button className="inv-primary" type="button" onClick={() => setTracing(true)}><Route size={16} /> Rastrear fibra</button>
+              {path && <button className="inv-secondary" type="button" onClick={() => onMap(index.geometry(cable, path))}>
+                <Crosshair size={16} /> Mostrar caminho no mapa
+              </button>}
+            </div>}
+          </>}
+          {path && <section className="cable-trace" aria-label="Caminho registrado">
+            <h3>Caminho registrado</h3>
+            <p className="inv-muted">Somente conexões salvas. Após um splitter, o caminho pode se dividir em vários ramais.</p>
+            {(['upstream', 'downstream'] as const).map(direction => <section key={direction}>
+              <h4>{direction === 'upstream' ? 'Em direção à OLT' : 'Em direção às saídas e ONUs'}</h4>
+              <ul>
+                {path[direction].steps.map(({ from, to, link }) => <li key={link.id}>
+                  {index.description(index.ports.get(from))} → <em>{index.connectionLabel(link, direction)}</em> → {index.description(index.ports.get(to))}
+                </li>)}
+                {path[direction].ends.map(({ id, reason }) => <li key={id}><strong>{reason}:</strong> {index.description(index.ports.get(id))}</li>)}
+              </ul>
+            </section>)}
+          </section>}
+        </section>
+      </div>
+      <footer><button type="button" className="inv-secondary" onClick={onClose}><ArrowLeft size={16} /> Voltar</button></footer>
+    </div>
+  </dialog>;
+}

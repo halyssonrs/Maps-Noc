@@ -429,3 +429,11 @@ Clique em uma CTO ou caixa de emenda no mapa para abrir o diagrama. Use **Splitt
 O diagrama mostra os cabos terminados na caixa por tubo, fibra e paleta do catálogo. Arraste uma saída à direita até uma entrada à esquerda ou use **Selecionar terminais**. Para fibra livre, informe a porta da outra ponta do cabo. **Desfazer** e **Refazer** atuam no rascunho. **Salvar diagrama** grava componentes, conexões e posições em uma transação.
 
 Em **Orçamento óptico da saída**, selecione uma porta já salva para consultar a potência estimada, as perdas e o caminho até a OLT. Use **Mostrar caminho no mapa** para localizar o traçado. O painel NOC abre o mesmo editor a partir da lista de CTOs com impacto coletivo. Os cálculos usam 1490 nm e indicam quando dependem de parâmetros de referência.
+
+### Diagrama interativo do cabo
+
+Clique no cabo no mapa, ou abra **Inventário → Cadastro → Cabo óptico → Abrir diagrama**. As pontas A/Z indicam origem e destino do traçado cadastrado, não substituem as terminações ópticas. Expanda um tubo e selecione uma fibra para ver número, cor, situação, portas e a continuidade registrada, incluindo o cabo e a fibra da outra ponta da fusão.
+
+Em uma terminação de CTO ou caixa de emenda, **Abrir editor** destaca a mesma fibra no editor existente. No editor, selecione um cabo para voltar à ficha do diagrama. As edições continuam no editor: selecione os terminais, confira a disponibilidade e salve o diagrama.
+
+**Rastrear fibra** percorre o inventário em direção à OLT e em direção às saídas/ONUs. Os ramais aparecem somente se estiverem registrados. Uma porta sem continuidade é indicada pelo nome; **Mostrar caminho no mapa** realça somente os cabos e equipamentos encontrados. O KMZ pode trazer o traçado, mas não cria portas nem fusões. Não há migração de banco para este recurso.
