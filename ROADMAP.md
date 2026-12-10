@@ -198,3 +198,9 @@ A migração 023 acrescenta códigos padrão globais por tipo e reaproveita os c
 Passaram 95 testes da API em PostgreSQL 17/PostGIS 3.5 descartável, seis cenários no Chromium, a compilação TypeScript/Vite e a validação do Compose. A atualização 022 → 023 e sua reexecução foram verificadas, sem modificar os ativos preexistentes. A migração na VM operacional permanece pendente.
 
 O assistente de migração distingue o identificador físico do código de catálogo. A prévia aceita `01` como suporte quando esse é o identificador do poste real e não utiliza coincidência de catálogo para vincular uma CTO.
+
+### Identificador automático de poste
+
+A migração 024 acrescenta uma sequência para gerar códigos individuais ao salvar postes sem código manual. O catálogo, os postes existentes e os identificadores recebidos em importações permanecem inalterados. [Como cadastrar](README.md#identificador-automático-de-poste)
+
+Passaram 99 testes da API em PostgreSQL 17/PostGIS 3.5 descartável, seis testes no Chromium, o build e a validação do Compose. A atualização 023 → 024 foi reexecutada sem mudar ativos existentes. A VM operacional ainda não foi atualizada.

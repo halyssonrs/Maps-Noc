@@ -502,29 +502,39 @@ def create_asset(data: AssetCreate, db: Database):
     if data.slot is not None and data.mount_id is None:
         raise HTTPException(422, "Informe o rack ao definir o slot.")
 
-    asset = db.execute(
-        """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s) RETURNING id""",
-        (
-            data.code,
-            data.name,
-            data.kind,
-            site_id,
-            data.mount_id,
-            data.vendor or (template and template["vendor"]),
-            data.model or (template and template["model"]),
-            template["cto_capacity"] if template else data.cto_capacity,
-            capacity,
-            slot_count,
-            data.slot,
-            point_json(data.point),
-            data.notes,
-            data.template_id,
-            data.serial_number,
-            data.project_id,
-            data.ip_address,
-        ),
-    ).fetchone()
+    insert_asset = """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address)
+                      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s)"""
+    values = (
+        data.name,
+        data.kind,
+        site_id,
+        data.mount_id,
+        data.vendor or (template and template["vendor"]),
+        data.model or (template and template["model"]),
+        template["cto_capacity"] if template else data.cto_capacity,
+        capacity,
+        slot_count,
+        data.slot,
+        point_json(data.point),
+        data.notes,
+        data.template_id,
+        data.serial_number,
+        data.project_id,
+        data.ip_address,
+    )
+    if data.code is not None:
+        asset = db.execute(insert_asset + " RETURNING id, code", (data.code, *values)).fetchone()
+    else:
+        for _ in range(100):
+            number = db.execute("SELECT nextval('noc.pole_code_seq') AS number").fetchone()["number"]
+            code = f"POSTE-{number:06d}"
+            asset = db.execute(
+                insert_asset + " ON CONFLICT (code) DO NOTHING RETURNING id, code", (code, *values),
+            ).fetchone()
+            if asset is not None:
+                break
+        else:
+            raise HTTPException(503, "Não foi possível atribuir um código ao poste. Tente novamente.")
     if template and template["ports"]:
         db.execute(
             """INSERT INTO noc.port (asset_id, label, kind, direction)

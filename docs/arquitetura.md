@@ -230,3 +230,7 @@ A migração 023 usa uma tabela pequena (`noc.catalog_type_code`) com uma chave 
 O inventário resolve `catalog_code` na leitura, priorizando código de modelo explícito, código do tipo e, por último, código de modelo automático. Assim, uma edição aparece nos registros vinculados sem atualizar as unidades, mudar a topologia ou copiar valores. Os campos legados `code`, `label`, os IDs e os vínculos são mantidos. `PUT /api/v1/inventory/catalog/type-codes/{kind}` atualiza o padrão em uma transação, com as permissões e auditoria de escrita já usadas no inventário; `{"code":null}` limpa somente o padrão.
 
 Na migração GeoGrid, a referência `Poste da CTO` é resolvida pelo código individual do poste ativo ou pelo código/ID de uma feição de poste do lote. Não usa `catalog_code`. Os dois campos podem ter o mesmo texto sem que um substitua o outro.
+
+## Identificador automático de poste
+
+A migração 024 cria a sequência `noc.pole_code_seq`. O primeiro valor segue os códigos existentes com prefixo `POSTE-` e sufixo numérico reconhecido. A API só usa a sequência se o novo ativo for um poste sem código informado. A restrição de unicidade do inventário protege as gravações: a API tenta o próximo valor se o código de um candidato já estiver ocupado. A sequência pode ter lacunas e não depende do POP. Não há regravação de registros existentes, nem alteração dos fluxos de importação ou da resolução de códigos de catálogo.

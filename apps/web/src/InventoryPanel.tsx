@@ -120,7 +120,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
   const [service, setService] = useState('');
   const [pending, setPending] = useState(false);
   const [traceError, setTraceError] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState('');
   const [page, setPage] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [registerNotice, setRegisterNotice] = useState<{ text: string; error?: boolean } | null>(null);
@@ -200,17 +200,17 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
       </div>}
       {data && tab === 'register' && (
         form ? <InventoryForm key={`${kind}-${form.record?.id ?? 'new'}`} data={data} kind={kind} record={form.record} mapGeometry={form.geometry} projectId={projectId ?? undefined} onPick={onPick}
-          onCancel={() => setForm(null)} onSaved={async () => { setForm(null); setSaved(true); await refresh(); }} />
+          onCancel={() => setForm(null)} onSaved={async (code) => { setForm(null); setSaved(code ? `Cadastro salvo. Código do poste: ${code}.` : 'Cadastro salvo.'); await refresh(); }} />
           : <div className="inv-stack">
             <div className="inv-form">
-              <label>Categoria<select value={kind} onChange={(event) => { setKind(event.target.value as InventoryKind); setQuery(''); setSaved(false); setPage(0); }}>
+              <label>Categoria<select value={kind} onChange={(event) => { setKind(event.target.value as InventoryKind); setQuery(''); setSaved(''); setPage(0); }}>
                 {types.map((value) => <option value={value} key={value}>{inventoryTitles[value]}</option>)}
               </select></label>
               <label>Filtrar cadastros<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Identificador, código de catálogo ou nome" /></label>
-              <button type="button" className="inv-primary" onClick={() => { setSaved(false); setForm({}); }}><Plus size={16} /> Novo cadastro</button>
+              <button type="button" className="inv-primary" onClick={() => { setSaved(''); setForm({}); }}><Plus size={16} /> Novo cadastro</button>
             </div>
             {registerNotice && <p className={registerNotice.error ? 'inv-error' : 'inv-success'} role="status">{registerNotice.text}</p>}
-            {saved && <p role="status" className="inv-success">Cadastro salvo.</p>}
+            {saved && <p role="status" className="inv-success">{saved}</p>}
             <h3 className="inv-section-title">{inventoryTitles[kind]} <span className="inv-count">{listing.length}</span></h3>
             {!listing.length && <p className="inv-muted">Sem cadastros nessa categoria ou filtro.</p>}
             {listing.slice(currentPage * 25, (currentPage + 1) * 25).map((record) => {

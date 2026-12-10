@@ -65,7 +65,7 @@ class PopCreate(SiteCreate):
 
 class AssetCreate(InventoryModel):
     project_id: Key | None = None
-    code: Code
+    code: Code | None = None
     kind: AssetKind
     name: Name
     point: Point
@@ -81,6 +81,12 @@ class AssetCreate(InventoryModel):
     ip_address: IPvAnyAddress | None = None
     serial_number: Code | None = None
     notes: Notes = ""
+
+    @model_validator(mode="after")
+    def require_code_except_pole(self):
+        if self.code is None and self.kind != "pole":
+            raise ValueError("Informe o código do equipamento.")
+        return self
 
     @model_validator(mode="after")
     def check_cto(self):

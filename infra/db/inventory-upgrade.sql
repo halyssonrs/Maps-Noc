@@ -155,6 +155,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 23) AS catalog_t
     \ir /opt/soul/migrations/023_catalog_type_codes.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 24) AS pole_auto_code_upgraded \gset
+\if :pole_auto_code_upgraded
+\else
+    \ir /opt/soul/migrations/024_pole_auto_code.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

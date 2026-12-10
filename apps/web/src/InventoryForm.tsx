@@ -35,7 +35,7 @@ interface Props {
   projectId?: number;
   onPick: PickLocation;
   onCancel: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (generatedCode?: string) => Promise<void>;
 }
 
 export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPick, onCancel, onSaved }: Props) {
@@ -122,7 +122,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           asset_id: Number(get('asset')), label: get('code'), kind: kind === 'pon' ? 'pon' : 'optical',
           direction: kind === 'pon' ? 'out' : get('direction'),
         });
-        else Object.assign(payload, { code: get('code'), name: get('name') });
+        else Object.assign(payload, { code: kind === 'pole' && !get('code') ? undefined : get('code'), name: get('name') });
         if (isAsset) Object.assign(payload, {
           kind, site_id: id('site'), mount_id: id('mount'), template_id: equipmentTemplate?.id ?? null,
         });
@@ -133,10 +133,10 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           code: get('service'), pppoe_login: get('login'), ont_port_id: Number(ontPort),
         } });
       }
-      await requestInventory(`/${table}${record ? `/${record.id}` : ''}`, {
+      const saved = await requestInventory<{ code?: string }>(`/${table}${record ? `/${record.id}` : ''}`, {
         method: record ? 'PATCH' : 'POST', body: JSON.stringify(payload),
       });
-      await onSaved();
+      await onSaved(!record && kind === 'pole' && !get('code') ? saved.code : undefined);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'Não foi possível salvar.');
     } finally {
@@ -152,10 +152,11 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       </div>
       {record ? <p className="inv-muted">{'code' in record ? record.code : record.label}</p> : (
         <div className={isPort ? '' : 'inv-grid'}>
-          <label>{isPort ? 'Rótulo da porta' : 'Código'}<input name="code" required maxLength={80} placeholder={isPort ? '0/1/0 ou IN-1' : 'Identificador único da unidade'} /></label>
+          <label>{isPort ? 'Rótulo da porta' : 'Código'}<input name="code" required={kind !== 'pole'} maxLength={80} placeholder={isPort ? '0/1/0 ou IN-1' : kind === 'pole' ? 'Gerado ao salvar se ficar vazio' : 'Identificador único da unidade'} /></label>
           {!isPort && <label>Nome<input name="name" required maxLength={180} /></label>}
         </div>
       )}
+      {!record && kind === 'pole' && <p className="inv-muted">Deixe o código em branco para gerar um identificador único, ou digite a etiqueta existente do poste.</p>}
       {kind === 'pop' && <label>Cidade<input name="city" maxLength={120} defaultValue={record && 'city' in record ? record.city ?? '' : ''} /></label>}
       {!record && (isAsset || isCable || kind === 'customer') && Boolean(data.projects?.length) &&
         <label>Projeto<select name="project" defaultValue={projectId ?? ''}>

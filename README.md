@@ -369,6 +369,12 @@ A migração 014 atribui códigos aos modelos anteriores e preserva suas referê
 
 A migração 023 não preenche códigos de exemplo e não altera os registros físicos. Os códigos de tipo não podem conflitar com outros tipos ou com códigos de modelos.
 
+### Identificador automático de poste
+
+No cadastro de **Poste**, inclusive pelo mapa, deixe **Código** em branco para gerar um identificador único no formato `POSTE-000001`. O código aparece na confirmação e na listagem. Se o poste já tem etiqueta, digite o identificador para preservá-lo. O código de catálogo (por exemplo `01`) continua separado.
+
+A migração 024 não renumera registros existentes. O cadastro automático vale para o formulário de inventário e para `POST /api/v1/inventory/assets` de tipo `pole` sem `code`. Importações continuam usando as referências de origem para não quebrar vínculos com CTOs.
+
 ## Módulo 3 · Cabos ópticos
 
 Na barra lateral **Editor GIS**, escolha **Cabo**, marque os vértices diretamente no mapa e aplique o traçado. Na ficha, selecione um modelo do catálogo ou informe fabricante, modelo, tipo, quantidade de fibras e quantidade de tubos. No cadastro manual, os tubos são uniformes e têm até 24 fibras cada.
