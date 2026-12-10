@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import type { Asset, Inventory } from './inventory';
+import type { Asset, Inventory, LocationRecord } from './inventory';
 import { handleId, type BoxNode, type Group, type Terminal, type spliceDiagram } from './spliceDiagram';
 
-type SavedDiagram = ReturnType<typeof spliceDiagram>;
+type SavedDiagram = Pick<ReturnType<typeof spliceDiagram>, 'nodes' | 'edges' | 'handles'>;
 type Column = 0 | 1;
 type Jack = { x: number; y: number };
 type SheetRow =
@@ -10,8 +10,8 @@ type SheetRow =
   | { kind: 'terminal'; y: number; terminal: Terminal }
   | { kind: 'note'; y: number; label: string };
 
-const left = 20, right = 702, width = 318, canvasWidth = right + width + 20;
-const rowHeight = 23, cardHeader = 48, firstY = 47;
+const left = 18, right = 690, width = 310, canvasWidth = right + width + 18;
+const rowHeight = 22, cardHeader = 46, firstY = 41;
 const truncate = (value: string, max = 39) => value.length > max ? `${value.slice(0, max - 1)}…` : value;
 const terminalKey = (terminal: Terminal) => handleId(terminal.end, 'source');
 
@@ -29,7 +29,7 @@ function profileDetails(node: BoxNode['data']) {
   return `1:${profile.outputs} · ${profile.mode === 'unbalanced' ? 'desbalanceado' : 'personalizado'}`;
 }
 
-function drawLayout(diagram: SavedDiagram, showAll: boolean) {
+function drawLayout(diagram: SavedDiagram, showAll: boolean, station: boolean) {
   const used = new Set(diagram.edges.flatMap(edge => [edge.sourceHandle, edge.targetHandle]));
   const isUsed = (terminal: Terminal) => terminal.sides.some(side => used.has(handleId(terminal.end, side)));
   const jacks = new Map<string, Jack>();
@@ -72,14 +72,18 @@ function drawLayout(diagram: SavedDiagram, showAll: boolean) {
   // Both cable ends face the open wiring area; no wires cross over a card.
   const cables = diagram.nodes.filter(({ data }) => data.category === 'cable');
   for (const { id, data } of cables) {
-    if (data.cableSides?.includes('source')) addCard(id, data, 0);
+    if (station) addCard(id, data, 0);
+    else if (data.cableSides?.includes('source')) addCard(id, data, 0);
     else if (data.cableSides?.includes('target')) addCard(id, data, 1);
     else addCard(id, data, cursor[0] <= cursor[1] ? 0 : 1);
   }
   for (const { id, data } of diagram.nodes) {
     if (data.category === 'cable') continue;
     if (data.category === 'box' && cables.length && !data.groups.some(group => group.terminals.length)) continue;
-    addCard(id, data, cursor[0] <= cursor[1] ? 0 : 1);
+    const kind = data.asset?.kind;
+    if (station && (kind === 'dio' || kind === 'odf')) addCard(id, data, 1);
+    else if (station && (kind === 'olt' || kind === 'router' || kind === 'switch')) addCard(id, data, 0);
+    else addCard(id, data, cursor[0] <= cursor[1] ? 0 : 1);
   }
   return { cards, jacks, used, height: Math.max(...cursor, 164), hidden };
 }
@@ -93,42 +97,91 @@ function portShare(node: BoxNode['data'], terminal: Terminal) {
   return share === undefined ? undefined : `${share.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 }
 
+function wireType(label: string | undefined) {
+  if (label === 'Fusão') return 'fusion';
+  if (label === 'Terminação de fibra') return 'termination';
+  if (label === 'Jumper PON') return 'pon';
+  return 'jumper';
+}
+
+function wirePaths(diagram: SavedDiagram, jacks: ReadonlyMap<string, Jack>) {
+  // Reuse a rail only when its vertical span doesn't overlap another same-side link.
+  const railEnds = new Map<number, number[]>();
+  const paths = new Map<string, string>();
+  const visible = diagram.edges.flatMap(edge => {
+    const a = jacks.get(edge.sourceHandle ?? ''), z = jacks.get(edge.targetHandle ?? '');
+    return a && z ? [{ edge, a, z }] : [];
+  }).sort((u, v) => Math.min(u.a.y, u.z.y) - Math.min(v.a.y, v.z.y));
+  for (const { edge, a, z } of visible) {
+    if (a.x !== z.x) {
+      const run = (z.x - a.x) * .42;
+      paths.set(edge.id, `M ${a.x} ${a.y} C ${a.x + run} ${a.y} ${z.x - run} ${z.y} ${z.x} ${z.y}`);
+      continue;
+    }
+    const from = Math.min(a.y, z.y), to = Math.max(a.y, z.y);
+    const rails = railEnds.get(a.x) ?? [];
+    const vacant = rails.findIndex(end => end + 8 < from);
+    const lane = vacant < 0 ? rails.length : vacant;
+    rails[lane] = to;
+    railEnds.set(a.x, rails);
+    const dx = a.x === right ? -1 : 1;
+    const reach = 16 + (right - left - width) * .42 * lane / (lane + 18);
+    const rail = a.x + dx * reach, near = rail - dx * 9, bend = Math.min(9, (to - from) / 2);
+    const dy = a.y <= z.y ? 1 : -1;
+    paths.set(edge.id, `M ${a.x} ${a.y} H ${near} Q ${rail} ${a.y} ${rail} ${a.y + dy * bend} V ${z.y - dy * bend} Q ${rail} ${z.y} ${near} ${z.y} H ${z.x}`);
+  }
+  return paths;
+}
+
 export function CtoSchematic({ box, data, diagram, dirty }: {
   box: Asset; data: Inventory; diagram: SavedDiagram; dirty: boolean;
 }) {
-  const [showAll, setShowAll] = useState(false);
-  const [highlight, setHighlight] = useState('');
-  const { cards, jacks, used, height, hidden } = useMemo(() => drawLayout(diagram, showAll), [diagram, showAll]);
-  const nodes = useMemo(() => new Map(diagram.nodes.map(node => [node.id, node.data.label])), [diagram.nodes]);
   const pole = data.assets.find(item => item.id === box.mount_id && item.kind === 'pole');
   const pop = data.sites.find(item => item.id === box.site_id);
+  return <OpticalSchematic subject={box} diagram={diagram} dirty={dirty}
+    heading={box.kind === 'cto' ? 'Terminal de atendimento · CTO' : 'Caixa de emenda'}
+    metadata={[
+      ['Poste', pole?.code ?? 'Não informado'], ['Modelo', box.model ?? 'Não informado'], ['POP', pop?.code ?? 'Não informado'],
+    ]} />;
+}
+
+export function OpticalSchematic({ subject, diagram, heading, metadata, station = false, dirty = false }: {
+  subject: LocationRecord; diagram: SavedDiagram; heading: string; metadata: [string, string][];
+  station?: boolean; dirty?: boolean;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const [highlight, setHighlight] = useState('');
+  const { cards, jacks, used, height, hidden } = useMemo(() => drawLayout(diagram, showAll, station), [diagram, showAll, station]);
+  const paths = useMemo(() => wirePaths(diagram, jacks), [diagram, jacks]);
+  const nodes = useMemo(() => new Map(diagram.nodes.map(node => [node.id, node.data.label])), [diagram.nodes]);
   const options = diagram.edges.map(edge => ({
-    id: edge.id, kind: edge.data?.label ?? 'Ligação óptica',
+    id: edge.id, note: edge.data?.note, kind: edge.data?.label ?? 'Ligação óptica',
     from: edge.data?.references?.source ?? `${nodes.get(edge.source)} · ${diagram.handles.get(edge.sourceHandle ?? '')?.terminal.label}`,
     to: edge.data?.references?.target ?? `${nodes.get(edge.target)} · ${diagram.handles.get(edge.targetHandle ?? '')?.terminal.label}`,
   }));
   const active = options.find(edge => edge.id === highlight);
   const activeEdge = active && diagram.edges.find(edge => edge.id === active.id);
   const activeHandles = new Set([activeEdge?.sourceHandle, activeEdge?.targetHandle]);
-  const cableCount = cards.filter(card => card.node.category === 'cable').length;
-  const splitterCount = cards.filter(card => card.node.asset?.kind === 'splitter').length;
+  const cableCount = new Set(cards.flatMap(card => card.node.cableId ?? [])).size;
+  const gearCount = station ? cards.filter(card => card.node.category !== 'cable').length :
+    cards.filter(card => card.node.asset?.kind === 'splitter').length;
   const canExpand = hidden > 0 || showAll;
-  return <section className="cto-sheet" aria-label="Esquema técnico de conexões">
+  return <section className={station ? "cto-sheet pop-optical-sheet" : "cto-sheet"} aria-label="Esquema técnico de conexões">
     <div className="cto-sheet-paper">
       <header className="cto-sheet-heading">
-        <div><p className="cto-sheet-kicker">{box.kind === 'cto' ? 'Terminal de atendimento · CTO' : 'Caixa de emenda'}</p>
-          <h2>{box.code}</h2><p>{box.name}</p>
-          <dl>
-            <div><dt>Poste</dt><dd>{pole?.code ?? 'Não informado'}</dd></div>
-            <div><dt>Modelo</dt><dd>{box.model ?? 'Não informado'}</dd></div>
-            <div><dt>POP</dt><dd>{pop?.code ?? 'Não informado'}</dd></div>
-          </dl>
+        <div><p className="cto-sheet-kicker">{heading}</p>
+          <h2>{subject.code}</h2>{subject.name !== subject.code && <p>{subject.name}</p>}
+          {metadata.length > 0 && <dl>{metadata.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
         </div>
-        <p className="cto-sheet-counts"><span><strong>{cableCount}</strong> cabos</span><span><strong>{splitterCount}</strong> splitters</span>
-          <span><strong>{options.length}</strong> ligações salvas</span></p>
+        <p className="cto-sheet-counts"><span><strong>{cableCount}</strong> {cableCount === 1 ? 'cabo' : 'cabos'}</span>
+          <span><strong>{gearCount}</strong> {station ? gearCount === 1 ? 'equipamento' : 'equipamentos' : gearCount === 1 ? 'splitter' : 'splitters'}</span>
+          <span><strong>{options.length}</strong> {options.length === 1 ? 'ligação salva' : 'ligações salvas'}</span></p>
       </header>
       <div className="cto-sheet-controls">
-        <div className="cto-sheet-legend"><span><i /> Ligação salva</span><span><b /> Sem ligação desenhada</span><span>← → Sentido</span></div>
+        <div className="cto-sheet-legend">
+          <span><i data-wire="fusion" /> Fusão</span><span><i data-wire="termination" /> Fibra terminada</span>
+          <span><i data-wire="jumper" /> Jumper</span>{station && <span><i data-wire="pon" /> Jumper PON</span>}
+          <span><b /> Sem ligação desenhada</span><span>← → Sentido</span></div>
         {options.length > 0 && <label>Realçar ligação<select aria-label="Realçar ligação" value={active?.id ?? ''} onChange={event => setHighlight(event.target.value)}>
           <option value="">Todas as ligações</option>
           {options.map(edge => <option key={edge.id} value={edge.id}>{edge.kind}: {edge.from} → {edge.to}</option>)}
@@ -139,25 +192,24 @@ export function CtoSchematic({ box, data, diagram, dirty }: {
       </div>
       {dirty && <p className="cto-sheet-notice">O esquema mostra só as ligações salvas. As alterações continuam no rascunho do editor.</p>}
       {!options.length && <p className="cto-sheet-notice">
-        {cableCount ? 'Cabos vinculados. Ainda não há ligações ópticas salvas nesta caixa.' :
+        {station ? 'Nenhuma ligação desenhável neste POP. Cadastre as portas e as ligações em Conexões. Só as ligações salvas aparecem aqui.' : cableCount ? 'Cabos vinculados. Ainda não há ligações ópticas salvas nesta caixa.' :
           'Nenhum cabo vinculado. No mapa, abra um cabo e use Vincular pontas para associá-lo a esta caixa.'}
       </p>}
-      {active && <p className="cto-sheet-active"><strong>{active.kind}:</strong> {active.from} → {active.to}</p>}
+      {active && <p className="cto-sheet-active"><strong>{active.kind}:</strong> {active.from} → {active.to}{active.note && <span> · {active.note}</span>}</p>}
       <p className="cto-sheet-mobile">Deslize o desenho para ver os dois lados.</p>
       <div className="cto-sheet-scroll" tabIndex={0} aria-label="Área do desenho técnico">
         <svg className="cto-sheet-svg" width={canvasWidth} height={height} viewBox={`0 0 ${canvasWidth} ${height}`} role="img"
-          aria-label={`Diagrama de fibras e portas da caixa ${box.code}`}>
-          <text className="side-label" x={left} y="26">Cabos de entrada</text>
-          <text className="side-label" x={right} y="26">Cabos de saída</text>
+          aria-label={`Diagrama de fibras e portas ${station ? 'do POP' : 'da caixa'} ${subject.code}`}>
+          <text className="side-label" x={left} y="26">{station ? 'Cabos e equipamentos' : 'Entrada e componentes'}</text>
+          <text className="side-label" x={right} y="26">{station ? 'DIOs e equipamentos' : 'Saída e componentes'}</text>
           {diagram.edges.map((edge, index) => {
-            const a = jacks.get(edge.sourceHandle ?? ''), z = jacks.get(edge.targetHandle ?? '');
-            if (!a || !z) return null;
-            // Successive tracks stay between the inner faces of the two columns.
-            const rail = canvasWidth / 2 + ((index % 19) - 9) * 14;
-            return <path key={edge.id} className="cto-sheet-wire" data-edge={edge.id}
+            const d = paths.get(edge.id);
+            if (!d) return null;
+            const option = options[index];
+            return <path key={edge.id} className="cto-sheet-wire" data-edge={edge.id} data-wire={wireType(option.kind)}
               data-highlight={active?.id === edge.id} data-muted={Boolean(active && active.id !== edge.id)}
-              d={`M ${a.x} ${a.y} H ${rail} V ${z.y} H ${z.x}`}>
-              <title>{options[index].from} → {options[index].to}</title>
+              onClick={() => setHighlight(value => value === edge.id ? '' : edge.id)} d={d}>
+              <title>{option.from} → {option.to}{option.note ? ` · ${option.note}` : ''}</title>
             </path>;
           })}
           {cards.map(({ id, node, col, x, y, height, rows }) => {
@@ -190,13 +242,14 @@ export function CtoSchematic({ box, data, diagram, dirty }: {
                   directed === (col === 0) ? '→' : '←';
                 const activePort = terminal.sides.some(side => activeHandles.has(handleId(terminal.end, side)));
                 return <g key={terminalKey(terminal)} data-terminal={terminal.label} data-status={status} data-active-port={activePort}>
-                  <title>{terminal.label} · {status}{share ? ` · ${share}` : ''}</title>
+                  <title>{terminal.label} · {status}{share ? ` · ${share}` : ''}{terminal.note ? ` · ${terminal.note}` : ''}</title>
                   <line x1={x + 9} x2={x + width - 9} y1={row.y + 11} y2={row.y + 11} stroke="#e1e9ed" />
                   <text className="port-label" x={labelX} y={row.y + 4}>{truncate([terminal.label, share].filter(Boolean).join(' · '), 23)}</text>
                   <text className="port-direction" x={arrowX} y={row.y + 4} textAnchor="middle">{arrow}</text>
-                  <text className="port-status" x={statusX} y={row.y + 4}>{status}</text>
-                  <rect className="cto-sheet-jack" x={jackX - 7} y={row.y - 5} width="13" height="10" rx="2"
-                    fill={terminal.color ?? (connected ? '#40b47d' : '#ffffff')} stroke={connected ? '#087547' : '#667c84'} />
+                  <text className="port-status" x={statusX} y={row.y + 4}>{status}{terminal.note ? ' · ⓘ' : ''}</text>
+                  <path className="cto-sheet-jack" transform={`translate(${jackX} ${row.y}) scale(${col === 0 ? 1 : -1} 1)`}
+                    d="M -10 -6 H 1 V -3 H 6 V 3 H 1 V 6 H -10 Z"
+                    fill={terminal.color ?? (connected ? '#43ba7e' : '#ffffff')} stroke={connected ? '#1a352e' : '#667c84'} />
                   {terminal.tracer && <rect x={jackX - 3} y={row.y - 4} width="3" height="8" fill={terminal.tracer} />}
                 </g>;
               })}

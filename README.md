@@ -508,7 +508,9 @@ A migração 025 adiciona a fila de pendências. Não cria postes automaticament
 
 ## Editor visual de fusões ópticas
 
-Clique em uma CTO ou caixa de emenda no mapa para abrir o **Esquema técnico**. A folha mostra código, modelo, suporte, cabos de entrada/saída, fibras e splitters. As linhas representam ligações já salvas. Se apenas as pontas A/Z estiverem vinculadas, o cabo aparece sem uma linha de fusão até que a ligação seja cadastrada. Use **Realçar ligação** para seguir um par de portas. Em cabos grandes, **Mostrar todas as fibras** expande a lista; fibras ligadas sempre aparecem. No inventário, **Abrir esquema** oferece o mesmo acesso.
+Clique em uma CTO ou caixa de emenda no mapa para abrir o **Esquema técnico**. No POP, abra a casinha e escolha **Esquema óptico** (separado da visão do rack). A folha usa duas colunas, conectores voltados para o centro, fibras e portas numeradas, estados e linhas de cores diferentes para fusões, terminações e jumpers cadastrados. No POP aparecem as portas dos equipamentos internos, inclusive DIO, OLT e roteador, com as pontas A/Z que chegam à estação. Use **Realçar ligação** ou clique em uma linha para ver suas duas pontas e a anotação cadastrada, quando houver.
+
+Vincular apenas as pontas geográficas faz o cabo aparecer, mas não cria uma linha entre fibras ou portas. O esquema não deduz passagens internas no DIO, nem cria fusões. Em cabos grandes, **Mostrar todas as fibras** expande a lista; fibras ligadas sempre aparecem. No inventário, **Abrir esquema** abre a mesma folha para CTOs e caixas de emenda.
 
 Clique em **Editar fusões** para mudar a topologia. Use **Splitter** para instalar componentes do catálogo, balanceados, desbalanceados ou personalizados. Na divisão personalizada, informe de 2 a 128 saídas e a porcentagem de cada uma. Use **Editar splitter** para alterar a identificação e as perdas. O perfil de um splitter instalado conserva o número de portas.
 

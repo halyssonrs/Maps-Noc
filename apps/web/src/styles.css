@@ -1216,3 +1216,21 @@ h3.inv-section-title { justify-content: flex-start; }
   .rack-perspective { padding-inline: 26px; }
   .rack-perspective .rack-elevation-frame { padding: 4px; }
 }
+
+/* Technical sheet: neutral page, optical connectors facing a central wiring lane. */
+.pop-optical-sheet { border-radius: 8px; padding: clamp(.4rem, 1.3vw, 1rem); }
+.cto-sheet-svg { min-width: 850px; background: #fff; }
+.cto-sheet-card { stroke: #aab8b7; }
+.cto-sheet-card-header { fill: #eef2f5; }
+.cto-sheet-card-header.cto-sheet-cable { fill: #e7efec; }
+.cto-sheet-svg .port-direction { fill: #1a794a; }
+.cto-sheet-wire { stroke-width: 1.7; cursor: pointer; }
+.cto-sheet [data-wire="fusion"] { --sheet-wire: #1e4673; }
+.cto-sheet [data-wire="termination"] { --sheet-wire: #526e92; }
+.cto-sheet [data-wire="jumper"] { --sheet-wire: #117448; }
+.cto-sheet [data-wire="pon"] { --sheet-wire: #a56800; }
+.cto-sheet-legend i { border-color: var(--sheet-wire); }
+.cto-sheet-wire:not([data-highlight="true"]) { stroke: var(--sheet-wire); }
+.cto-sheet-wire[data-highlight="true"] { stroke: #0079ae; stroke-width: 3.4px; }
+.cto-sheet-svg [data-status="Livre"] .cto-sheet-jack { fill-opacity: .65; }
+.cto-sheet-svg [data-active-port="true"] .port-label { fill: #085da0; }

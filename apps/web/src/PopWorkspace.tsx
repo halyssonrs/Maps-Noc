@@ -1,3 +1,5 @@
+import { OpticalSchematic } from './CtoSchematic';
+import { popSchematic } from './popSchematic';
 import { RackElevation } from './RackElevation';
 import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
@@ -15,7 +17,7 @@ interface Props {
   onReload: () => Promise<void>;
 }
 
-type Tab = 'visao' | 'equipamentos' | 'portas' | 'conexoes' | 'caminho';
+type Tab = 'visao' | 'esquema' | 'equipamentos' | 'portas' | 'conexoes' | 'caminho';
 
 const KINDS: { kind: AssetKind; label: string; icon: typeof Server }[] = [
   { kind: 'olt', label: 'OLT', icon: Server },
@@ -220,6 +222,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
     ? data.ports.filter((port) => port.asset_id === selectedUpstreamAsset.id && port.direction === 'out' && port.kind === 'optical')
     : [];
   const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
+  const opticalSheet = useMemo(() => tab === 'esquema' ? popSchematic(data, siteId) : null, [tab, data, siteId]);
   const netboxLayout = data.rack_layouts?.find(layout => layout.rack_id === activeRack?.id);
   const assetsBySlot = new Map(
     data.assets.filter((asset) => asset.mount_id === activeRack?.id && asset.slot != null)
@@ -450,11 +453,14 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         <main className="pop-main">
           <nav className="pop-tabs" aria-label="Seções do POP">
             <button type="button" className={tab === 'visao' ? 'active' : ''} onClick={() => setTab('visao')}>Visão do rack</button>
+            <button type="button" className={tab === 'esquema' ? 'active' : ''} onClick={() => setTab('esquema')}>Esquema óptico</button>
             <button type="button" className={tab === 'equipamentos' ? 'active' : ''} onClick={() => setTab('equipamentos')}>Equipamentos</button>
             <button type="button" className={tab === 'portas' ? 'active' : ''} onClick={() => setTab('portas')}>Portas</button>
             <button type="button" className={tab === 'conexoes' ? 'active' : ''} onClick={() => setTab('conexoes')}>Conexões</button>
             <button type="button" className={tab === 'caminho' ? 'active' : ''} onClick={() => setTab('caminho')}>Caminho</button>
           </nav>
+
+          {opticalSheet && <OpticalSchematic subject={pop} diagram={opticalSheet} heading="Estação · POP" metadata={[]} station />}
 
           {tab === 'visao' && <div className="pop-overview">
             <section className="pop-rack-panel">

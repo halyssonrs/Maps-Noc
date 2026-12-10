@@ -76,7 +76,7 @@ test('abre CTO, seleciona duas fibras, bloqueia portas ocupadas e grava uma fusÃ
   const ports = panel.getByRole('group', { name: 'Splitters e portas' });
   await ports.locator('summary').filter({ hasText: 'Splitter guia' }).click();
   await expect(ports.getByRole('button', { name: 'Usar IN como destino' })).toBeEnabled();
-  await expect(ports.getByRole('button', { name: 'Usar OUT-1 como origem' })).toBeEnabled();
+  await expect(ports.getByRole('button', { name: /^Usar OUT-1(?: Â· [0-9.,]+%)? como origem$/ })).toBeEnabled();
 
   const cables = panel.getByRole('group', { name: 'Cabos da caixa' });
   const inCable = cables.locator(':scope > details').filter({ hasText: fixture.inCode });

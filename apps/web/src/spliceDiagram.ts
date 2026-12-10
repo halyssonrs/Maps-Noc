@@ -3,7 +3,7 @@ import { cableFiberLayout, type CableMark } from './cableLayout';
 import type { Asset, FiberStatus, Inventory, SplitterProfile } from './inventory';
 
 export type End = { kind: 'port'; port_id: number } | { kind: 'draft'; client_id: string; index: number }
-  | { kind: 'fiber'; fiber_id: number; remote_port_id?: number };
+  | { kind: 'fiber'; fiber_id: number; remote_port_id?: number; sheetEnd?: 'A' | 'Z' };
 export type Action = { op: 'add'; client_id: string; code: string; name: string; profile: SplitterProfile; template_id?: number }
   | { op: 'edit'; asset_id: number; name: string; profile: SplitterProfile }
   | { op: 'archive'; asset_id: number } | { op: 'remove'; edge_id: number }
@@ -11,7 +11,7 @@ export type Action = { op: 'add'; client_id: string; code: string; name: string;
 export interface Draft { actions: Action[]; positions: Record<string, XYPosition> }
 export type Side = 'source' | 'target';
 export interface Terminal extends CableMark {
-  end: End; label: string; sides: Side[]; direction?: 'in' | 'out' | null; status?: FiberStatus; remoteAsset?: number | null;
+  end: End; label: string; sides: Side[]; direction?: 'in' | 'out' | null; status?: FiberStatus; remoteAsset?: number | null; note?: string;
 }
 export interface Group { title?: string; terminals: Terminal[]; mark?: CableMark }
 export type BoxNode = Node<{
@@ -21,7 +21,7 @@ export type BoxNode = Node<{
 }, 'optical'>;
 
 export function handleId(end: End, side: Side): string {
-  const key = end.kind === 'port' ? `p:${end.port_id}` : end.kind === 'fiber' ? `f:${end.fiber_id}` : `d:${end.client_id}:${end.index}`;
+  const key = end.kind === 'port' ? `p:${end.port_id}` : end.kind === 'fiber' ? `f:${end.fiber_id}${end.sheetEnd ? `-${end.sheetEnd}` : ''}` : `d:${end.client_id}:${end.index}`;
   return `${key}:${side}`;
 }
 
@@ -62,7 +62,7 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
     const terminals = data.ports.filter(port => port.asset_id === asset.id && port.kind === 'optical' && port.direction && !port.editor_fiber_id)
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true }))
       .map<Terminal>(port => ({ end: { kind: 'port', port_id: port.id }, label: port.label + (profile && /^OUT-[0-9]+$/.test(port.label) && profile.shares[Number(port.label.slice(4)) - 1] !== undefined ?
-          ` · ${profile.shares[Number(port.label.slice(4)) - 1].toLocaleString('pt-BR', { maximumFractionDigits: 3 })}%` : ''), direction: port.direction,
+          ` · ${profile.shares[Number(port.label.slice(4)) - 1].toLocaleString('pt-BR', { maximumFractionDigits: 3 })}%` : ''), direction: port.direction, note: port.notes,
         sides: isBox ? ['source', 'target'] : [port.direction === 'in' ? 'target' : 'source'] }));
     node(isBox ? 'box' : `a:${asset.id}`, { label: edit?.name ?? asset.name, detail: profile ? `Splitter 1:${profile.outputs}` : asset.code,
       groups: [{ terminals }], category: isBox ? 'box' : 'component', asset, profile },
@@ -106,15 +106,15 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
       { x: isIncoming ? 15 : 1030, y: (isIncoming ? incoming++ : outgoing++) * 440 });
   }
 
-  const edges: Edge<{ pending: boolean; label: string; references?: { source?: string; target?: string } }>[] = [];
+  const edges: Edge<{ pending: boolean; label: string; note?: string; references?: { source?: string; target?: string } }>[] = [];
   function edge(id: string, from: End, to: End, pending = false, label = 'Ligação óptica',
-    references?: { source?: string; target?: string }) {
+    references?: { source?: string; target?: string }, note?: string) {
     const a = handleId(from, 'source'), z = handleId(to, 'target');
     const source = handles.get(a), target = handles.get(z);
     if (!source || !target) return;
     edges.push({ id, source: source.nodeId, sourceHandle: a, target: target.nodeId, targetHandle: z,
       style: { stroke: source.terminal.color ?? target.terminal.color ?? '#58d2db', strokeWidth: 2,
-        strokeDasharray: pending ? '5 4' : undefined }, data: { pending, label, references } });
+        strokeDasharray: pending ? '5 4' : undefined }, data: { pending, label, references, note } });
   }
   function portEnd(id: number): End {
     const fiber = ports.get(id)?.editor_fiber_id;
@@ -125,12 +125,12 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
     const up = portEnd(link.upstream_port_id), down = portEnd(link.downstream_port_id);
     if (link.kind === 'fiber' && link.fiber_id !== null) {
       const fiber: End = { kind: 'fiber', fiber_id: link.fiber_id };
-      if (down.kind === 'port') edge(`edge:${link.id}:in`, fiber, down);
-      if (up.kind === 'port') edge(`edge:${link.id}:out`, up, fiber);
+      if (down.kind === 'port') edge(`edge:${link.id}:in`, fiber, down, false, 'Terminação de fibra', undefined, link.notes);
+      if (up.kind === 'port') edge(`edge:${link.id}:out`, up, fiber, false, 'Terminação de fibra', undefined, link.notes);
     } else {
       edge(`edge:${link.id}`, up, down, false,
         link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' : 'Emenda ou jumper',
-        { source: fiberReference(link.splice_in_edge_id), target: fiberReference(link.splice_out_edge_id) });
+        { source: fiberReference(link.splice_in_edge_id), target: fiberReference(link.splice_out_edge_id) }, link.notes);
     }
   }
   draft.actions.forEach((action, index) => {
