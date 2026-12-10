@@ -190,10 +190,14 @@ export function installLayers(map: Map, clustering: boolean): void {
       'circle-translate': [0, -26] } });
   map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#ffe791', 'line-width': 4, 'line-opacity': 0.96 } });
-  map.addLayer({ id: 'noc-trace-node', type: 'circle', source: 'noc-trace', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],
+      'line-width': ['case', ['has', 'trace_seed'], 6, 4], 'line-opacity': 0.96 } });
+  map.addLayer({ id: 'noc-trace-node', type: 'circle', source: 'noc-trace',
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['get', 'kind'], 'trace-gap']],
     paint: { 'circle-radius': 10, 'circle-color': '#152230', 'circle-opacity': 0.25, 'circle-stroke-width': 2,
       'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'customer'], '#f5a0bf', '#ffe791'] } });
+  map.addLayer({ id: 'noc-trace-gap', type: 'circle', source: 'noc-trace', filter: ['==', ['get', 'kind'], 'trace-gap'],
+    paint: { 'circle-radius': 8, 'circle-color': '#f89b54', 'circle-stroke-color': '#182334', 'circle-stroke-width': 3 } });
   map.addLayer({ id: 'noc-geogrid-line', type: 'line', source: 'noc-imports',
     filter: ['all', ['==', ['geometry-type'], 'LineString'], ['has', 'preview_status']],
     paint: { 'line-color': importColor, 'line-width': 4 } });

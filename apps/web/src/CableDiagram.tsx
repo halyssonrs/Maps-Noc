@@ -3,17 +3,19 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { FeatureCollection } from 'geojson';
 import { FiberSwatch } from './CableInterior';
 import { cableFiberLayout, fiberStatus, fiberStatuses, type LaidFiber } from './cableLayout';
-import { indexCableTrace } from './cableTrace';
+import { indexCableTrace, traceDirections, traceScopes, type TraceScope } from './cableTrace';
 import type { CableRecord, Inventory } from './inventory';
 
-export function CableDiagram({ data, cable, initialFiberId, onClose, onBox, onMap }: {
-  data: Inventory; cable: CableRecord; initialFiberId?: number; onClose: () => void;
+export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap }: {
+  data: Inventory; cable: CableRecord; initialFiberId?: number; autoTrace?: boolean; onClose: () => void;
   onBox: (boxId: number, fiberId: number) => void; onMap: (features: FeatureCollection) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
   const [fiberId, setFiberId] = useState(initialFiberId);
-  const [tracing, setTracing] = useState(false);
+  const [tracing, setTracing] = useState(Boolean(autoTrace));
+  const [scope, setScope] = useState<TraceScope>('both');
+  const routePanel = useRef<HTMLElement>(null);
   const index = useMemo(() => indexCableTrace(data), [data]);
   const template = data.cable_templates.find(item => item.id === cable.template_id);
   const groups = useMemo(() => {
@@ -39,6 +41,10 @@ export function CableDiagram({ data, cable, initialFiberId, onClose, onBox, onMa
     };
   }, []);
 
+  useEffect(() => {
+    if (tracing) routePanel.current?.scrollIntoView({ block: 'nearest' });
+  }, [tracing]);
+
   function reference(end: 'origin' | 'destination') {
     const site = data.sites.find(item => item.id === cable[`${end}_site_id`]);
     const asset = data.assets.find(item => item.id === cable[`${end}_asset_id`]);
@@ -48,6 +54,7 @@ export function CableDiagram({ data, cable, initialFiberId, onClose, onBox, onMa
   function select(item: LaidFiber) {
     setFiberId(item.id);
     setTracing(false);
+    setScope('both');
   }
   return <dialog ref={dialog} className="cable-diagram" aria-labelledby="cable-diagram-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>
@@ -122,21 +129,29 @@ export function CableDiagram({ data, cable, initialFiberId, onClose, onBox, onMa
             </div>
             {segment && <div className="inv-actions">
               <button className="inv-primary" type="button" onClick={() => setTracing(true)}><Route size={16} /> Rastrear fibra</button>
-              {path && <button className="inv-secondary" type="button" onClick={() => onMap(index.geometry(cable, path))}>
-                <Crosshair size={16} /> Mostrar caminho no mapa
-              </button>}
             </div>}
           </>}
-          {path && <section className="cable-trace" aria-label="Caminho registrado">
+          {path && <section ref={routePanel} className="cable-trace" aria-label="Caminho registrado">
             <h3>Caminho registrado</h3>
-            <p className="inv-muted">Somente conexões salvas. Após um splitter, o caminho pode se dividir em vários ramais.</p>
-            {(['upstream', 'downstream'] as const).map(direction => <section key={direction}>
+            <p className="inv-muted">Usa as conexões salvas, não mede sinal. Uma lacuna indica falta de vínculo no cadastro, não rompimento.</p>
+            <div className="inv-actions cable-trace-controls">
+              <label>Sentido do rastreio<select aria-label="Sentido do rastreio" value={scope} onChange={event => setScope(event.target.value as TraceScope)}>
+                {Object.entries(traceScopes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select></label>
+              <button className="inv-secondary" type="button" onClick={() => onMap(index.geometry(cable, path, scope))}>
+                <Crosshair size={16} /> Mostrar caminho no mapa
+              </button>
+            </div>
+            {traceDirections(scope).map(direction => <section key={direction}>
               <h4>{direction === 'upstream' ? 'Em direção à OLT' : 'Em direção às saídas e ONUs'}</h4>
+              {path[direction].ends.length > 1 && <p className="inv-muted">{path[direction].ends.length} pontos finais neste sentido.</p>}
               <ul>
                 {path[direction].steps.map(({ from, to, link }) => <li key={link.id}>
                   {index.description(index.ports.get(from))} → <em>{index.connectionLabel(link, direction)}</em> → {index.description(index.ports.get(to))}
                 </li>)}
-                {path[direction].ends.map(({ id, reason }) => <li key={id}><strong>{reason}:</strong> {index.description(index.ports.get(id))}</li>)}
+                {path[direction].ends.map(({ id, reason, outcome }) => <li key={id} data-outcome={outcome}>
+                  <strong>{reason}:</strong> {index.description(index.ports.get(id))}
+                </li>)}
               </ul>
             </section>)}
           </section>}

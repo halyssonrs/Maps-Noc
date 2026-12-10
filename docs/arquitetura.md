@@ -260,3 +260,7 @@ O painel do cabo reutiliza `cableFiberLayout` e faz uma projeção de leitura so
 ### Visão da caixa e seleção guiada de terminais
 
 A visão lateral é uma projeção dos mesmos nós e arestas do editor. Os cabos usam terminações ópticas quando registradas e, para fibras não ligadas, as extremidades explicitamente cadastradas. A seleção usa a identidade do terminal e o lado (origem ou destino); uma conexão daquele lado ou um estado de reserva/manutenção impede o reaproveitamento. A lista mostra as referências de cabo e fibra da emenda quando persistidas. A escolha de portas remotas considera o retrato recebido e o rascunho. A API continua sendo a autoridade para concorrência, ocupação e ciclos no salvamento; não há migração nem gravação externa.
+
+### Recortes e lacunas do rastreio no mapa
+
+O botão por fibra no editor abre a mesma projeção A/Z, sem duplicar o percurso. O recorte usa a caminhada selecionada e conserva a fibra inicial e seus dois extremos. A geometria GeoJSON recebe marcadores de lacuna por porta quando a posição do seu equipamento está disponível; a interface usa os identificadores para localizar a porta pelo mapa. PON de origem e ONU de destino são finais válidos. Portas sem continuidade não são convertidas em eventos de alarme. O recurso usa apenas o inventário salvo.

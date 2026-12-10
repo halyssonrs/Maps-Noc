@@ -78,6 +78,21 @@ test('opens a 144 FO cable from the map and traces recorded branches only', asyn
     const data = await (window as any).__soulMap.getSource('noc-trace').getData();
     return data.features.filter((feature: any) => feature.geometry.type === 'LineString').map((feature: any) => feature.properties.cable).sort();
   })).toEqual(['TESTE-144FO', 'TESTE-DISTRIB', 'TESTE-DROP']);
+  const mapTrace = page.getByRole('region', { name: 'Resultado do rastreio no mapa' });
+  await expect(mapTrace).toContainText('TESTE-144FO · FO 1');
+  await mapTrace.getByText('1 lacuna no cadastro', { exact: true }).click();
+  await expect(mapTrace.getByText('Falta conexão registrada depois desta porta', { exact: true })).toBeVisible();
+  expect(await page.evaluate(async () => {
+    const map = (window as any).__soulMap;
+    const source = await map.getSource('noc-trace').getData();
+    return { gapLayer: Boolean(map.getLayer('noc-trace-gap')), labels: source.features
+      .filter((feature: any) => feature.properties.kind === 'trace-gap').map((feature: any) => feature.properties.label) };
+  })).toEqual({ gapLayer: true, labels: ['SPL-TESTE · OUT-2'] });
+  await mapTrace.getByRole('button', { name: 'Localizar SPL-TESTE · OUT-2' }).click();
+  await expect.poll(() => page.evaluate(([longitude, latitude]) => {
+    const { lng, lat } = (window as any).__soulMap.getCenter();
+    return Math.abs(lng - longitude) + Math.abs(lat - latitude);
+  }, box)).toBeLessThan(0.00001);
 });
 
 test('opens the CTO editor from a cable and returns to the same fiber', async ({ page }) => {
@@ -103,6 +118,41 @@ test('opens the CTO editor from a cable and returns to the same fiber', async ({
   await page.keyboard.press('Escape');
   await expect(diagram).toBeHidden();
   await expect(editor.getByRole('button', { name: 'Abrir diagrama do cabo' })).toBeFocused();
+});
+
+test('traces an individual fiber from a CTO and shows only the selected direction', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  const inventory = page.getByRole('complementary', { name: 'Inventário georreferenciado' });
+  await inventory.getByRole('combobox', { name: 'Categoria' }).selectOption('cable');
+  await inventory.getByRole('button', { name: 'Abrir diagrama · TESTE-DISTRIB' }).click();
+  const dialog = page.getByRole('dialog', { name: /TESTE-DISTRIB/ });
+  await dialog.getByRole('button', { name: /^Fibra 1 Pos/ }).click();
+  await dialog.getByRole('button', { name: 'Abrir editor · CTO-TESTE' }).click();
+
+  const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
+  const panel = editor.getByRole('group', { name: 'Cabos da caixa' });
+  const cable = panel.locator(':scope > details').filter({ hasText: 'TESTE-DISTRIB' });
+  await cable.locator('summary').filter({ hasText: 'TESTE-DISTRIB' }).click();
+  await cable.locator('summary').filter({ hasText: /^Tubo 1/ }).click();
+  await cable.getByRole('button', { name: 'Rastrear FO 1', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: /^Fibra 1 Pos/ })).toHaveAttribute('aria-pressed', 'true');
+
+  const trace = dialog.getByRole('region', { name: 'Caminho registrado' });
+  await expect(trace).toContainText('PON de origem: OLT-TESTE · PON-01');
+  await expect(trace).toContainText('ONU de destino: ONU-TESTE · PON-IN');
+  await trace.getByRole('combobox', { name: 'Sentido do rastreio' }).selectOption('upstream');
+  await expect(trace).toContainText('PON de origem: OLT-TESTE · PON-01');
+  await expect(trace).not.toContainText('SPL-TESTE · OUT-2');
+  await trace.getByRole('button', { name: 'Mostrar caminho no mapa' }).click();
+
+  const mapTrace = page.getByRole('region', { name: 'Resultado do rastreio no mapa' });
+  await expect(mapTrace).toContainText('Até a OLT · caminho cadastrado');
+  await expect(mapTrace).not.toContainText('lacuna no cadastro');
+  await expect.poll(() => page.evaluate(async () => {
+    const data = await (window as any).__soulMap.getSource('noc-trace').getData();
+    return data.features.filter((feature: any) => feature.geometry.type === 'LineString').map((feature: any) => feature.properties.cable).sort();
+  })).toEqual(['TESTE-144FO', 'TESTE-DISTRIB']);
 });
 
 test('keeps the cable diagram usable on a narrow screen', async ({ page }) => {

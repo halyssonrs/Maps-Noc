@@ -88,8 +88,8 @@ function SplitterForm({ component, onSave, onCancel }: {
   </form>;
 }
 
-export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onMap, onOpenCable }: {
-  data: Inventory; box: Asset; initialFiberId?: number; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
+export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onMap, onOpenCable, onTraceFiber }: {
+  data: Inventory; box: Asset; initialFiberId?: number; onTraceFiber: (cableId: number, fiberId: number) => void; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
 }) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [history, setHistory] = useState<Changes>(initialChanges);
@@ -377,7 +377,7 @@ export function SpliceEditor({ data, box, initialFiberId, onClose, onReload, onM
           <button className="inv-secondary" type="button" onClick={() => setPendingConnection(null)}>Cancelar</button>
         </form>}
         {layout && <SpliceInspection diagram={diagram} occupied={occupied} selected={[start, end]} allowSelection={!busy}
-          onSelect={selectTerminal} onEdge={selectEdge} allowCable={!dirty && !busy} onCable={id => onOpenCable(id)} />}
+          onSelect={selectTerminal} onEdge={selectEdge} allowCable={!dirty && !busy} onCable={id => onOpenCable(id)} onTraceFiber={onTraceFiber} />}
         <section className="inv-form" aria-label="Orçamento óptico da saída">
           <h3>Orçamento óptico da saída</h3>
           <label>Saída para rastrear<select value={tracePort} onChange={event => void calculatePath(event.target.value)}>

@@ -93,7 +93,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
   const [spliceEditorId, setSpliceEditorId] = useState<number | null>(null);
   const [spliceFiberId, setSpliceFiberId] = useState<number>();
-  const [cableView, setCableView] = useState<{ id: number; fiberId?: number } | null>(null);
+  const [cableView, setCableView] = useState<{ id: number; fiberId?: number; autoTrace?: boolean } | null>(null);
   const [spliceTrace, setSpliceTrace] = useState<FeatureCollection | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
@@ -214,6 +214,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
   const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : demoEnabled && !role ? undefined : [], [inventoryForMap, role]);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
+  const traceSeed = spliceTrace?.features.find(feature => feature.properties?.trace_seed)?.properties;
+  const traceGaps = useMemo(() => spliceTrace?.features.flatMap(feature => feature.geometry.type === 'Point' && feature.properties?.kind === 'trace-gap'
+    ? [{ label: String(feature.properties.label), reason: String(feature.properties.reason), id: Number(feature.properties.port_id),
+      point: feature.geometry.coordinates as Coordinate }] : []) ?? [], [spliceTrace]);
   const spliceBox = inventory?.assets.find(asset => asset.id === spliceEditorId);
   const diagramCable = inventory?.cables.find(cable => cable.id === cableView?.id);
   const showingDemo = demoEnabled && !role && !inventory;
@@ -707,10 +711,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
                 }}><Check size={16} /> Aplicar traçado</button>
               </div>
             </section>}
-            {tracedFeatures?.features.length ? <div className="trace-map-badge">
-              <span><i /> Caminho óptico</span>
-              <button type="button" className="plain-button" onClick={() => { setTrace(null); setSpliceTrace(null); }} aria-label="Limpar caminho óptico"><X size={14} /></button>
-            </div> : null}
+            {tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
+              <div className="trace-map-heading">
+                <span><i /> {traceSeed ? `${traceSeed.cable} · FO ${traceSeed.strand}` : 'Caminho óptico'}</span>
+                <button type="button" className="plain-button" onClick={() => { setTrace(null); setSpliceTrace(null); }} aria-label="Limpar caminho óptico"><X size={14} /></button>
+              </div>
+              {traceSeed && <small>{String(traceSeed.trace_scope)} · caminho cadastrado</small>}
+              {traceGaps.length > 0 && <details className="trace-gap-list">
+                <summary>{traceGaps.length} {traceGaps.length === 1 ? 'lacuna no cadastro' : 'lacunas no cadastro'}</summary>
+                <ul>{traceGaps.map(gap => <li key={gap.id}>
+                  <button type="button" className="plain-button" aria-label={`Localizar ${gap.label}`} onClick={() => map.current?.locate(gap.point)}>
+                    {gap.label}
+                  </button><small>{gap.reason}</small>
+                </li>)}</ul>
+              </details>}
+            </section> : null}
 
             {draft && <section className="draft-view" aria-label={draft.kind === 'route' ? 'Desenho de rota' : 'Medição de distância'}>
               <div className="draft-head"><div>
@@ -802,14 +817,15 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
           <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId}
           onOpenCable={(id, fiberId) => setCableView({ id, fiberId })}
+          onTraceFiber={(id, fiberId) => setCableView({ id, fiberId, autoTrace: true })}
           onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
             const features = traceGeometry({ steps });
             setSpliceTrace(features); setSpliceEditorId(null); setNocOpen(false); setInventoryOpen(false);
             map.current?.fit(features);
           }} /></Suspense>}
         {diagramCable && inventory && <Suspense fallback={null}>
-          <CableDiagram key={`${diagramCable.id}:${cableView?.fiberId ?? ''}`} data={inventory} cable={diagramCable}
-            initialFiberId={cableView?.fiberId} onClose={() => setCableView(null)}
+          <CableDiagram key={`${diagramCable.id}:${cableView?.fiberId ?? ''}:${Boolean(cableView?.autoTrace)}`} data={inventory} cable={diagramCable}
+            initialFiberId={cableView?.fiberId} autoTrace={cableView?.autoTrace} onClose={() => setCableView(null)}
             onBox={(id, fiberId) => {
               setCableView(null); setSelection(null); setInventoryOpen(false); setNocOpen(false);
               setSpliceFiberId(fiberId); setSpliceEditorId(id);

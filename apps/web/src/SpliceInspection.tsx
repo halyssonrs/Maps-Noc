@@ -1,3 +1,4 @@
+import { Route } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { FiberSwatch } from './CableInterior';
 import { handleId, type BoxNode, type Side, type Terminal, type spliceDiagram } from './spliceDiagram';
@@ -15,8 +16,8 @@ function Fold({ title, children }: { title: ReactNode; children: () => ReactNode
 
 const roleLabel: Record<Side, string> = { source: 'Origem', target: 'Destino' };
 
-function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect }: {
-  terminal: Terminal; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void;
+function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect, onTrace }: {
+  terminal: Terminal; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void; onTrace?: () => void;
 }) {
   const blocked = terminal.status === 'reserved' ? 'Reservada' : terminal.status === 'maintenance' ? 'Em manutenção' : null;
   return <li>
@@ -37,12 +38,14 @@ function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect }:
         </span>;
       })}
     </div>
+    {onTrace && <button className="inv-secondary splice-trace-action" type="button" aria-label={`Rastrear ${terminal.label}`}
+      onClick={onTrace}><Route size={14} /> Rastrear fibra</button>}
   </li>;
 }
 
-export function SpliceInspection({ diagram, occupied, selected, allowSelection, onSelect, onEdge, onCable, allowCable }: {
+export function SpliceInspection({ diagram, occupied, selected, allowSelection, onSelect, onEdge, onCable, allowCable, onTraceFiber }: {
   diagram: Diagram; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void;
-  onEdge: (id: string) => void; onCable: (id: number) => void; allowCable: boolean;
+  onEdge: (id: string) => void; onCable: (id: number) => void; allowCable: boolean; onTraceFiber: (cableId: number, fiberId: number) => void;
 }) {
   const nodes = useMemo(() => new Map(diagram.nodes.map(node => [node.id, node.data])), [diagram.nodes]);
   const cables = diagram.nodes.filter(node => node.data.category === 'cable');
@@ -51,10 +54,13 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
   const incoming = cables.filter(node => node.data.cableSides?.includes('source')).length;
   const outgoing = cables.filter(node => node.data.cableSides?.includes('target')).length;
   const fusionCount = diagram.edges.filter(edge => edge.data?.label === 'Fusão' && !edge.data?.pending).length;
-  function terminals(group: BoxNode['data']['groups'][number]) {
-    return <ul className="splice-inspection-list">{group.terminals.map(terminal =>
-      <TerminalRow key={handleId(terminal.end, 'source')} terminal={terminal} occupied={occupied}
-        selected={selected} allowSelection={allowSelection} onSelect={onSelect} />)}</ul>;
+  function terminals(group: BoxNode['data']['groups'][number], cableId?: number) {
+    return <ul className="splice-inspection-list">{group.terminals.map(terminal => {
+      const fiber = terminal.end.kind === 'fiber' ? terminal.end.fiber_id : null;
+      return <TerminalRow key={handleId(terminal.end, 'source')} terminal={terminal} occupied={occupied}
+        selected={selected} allowSelection={allowSelection} onSelect={onSelect}
+        onTrace={allowCable && cableId != null && fiber != null ? () => onTraceFiber(cableId, fiber) : undefined} />;
+    })}</ul>;
   }
   function title(id: string, handle?: string | null) {
     return [nodes.get(id)?.label, handle ? diagram.handles.get(handle)?.terminal.label : undefined].filter(Boolean).join(' · ');
@@ -71,10 +77,11 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
         return <Fold key={id} title={<>{data.label} <small>{directions.join(' e ') || 'Sem direção identificada'}</small></>}>{() => <>
           {data.cableId != null && <button type="button" className="inv-secondary" disabled={!allowCable}
             onClick={() => onCable(data.cableId!)}>Ver cabo {data.label}</button>}
+          {!allowCable && <p className="inv-muted">Salve ou desfaça o rascunho para rastrear uma fibra.</p>}
           {!data.groups.length && <p className="inv-muted">Sem fibras cadastradas.</p>}
           {data.groups.map((group, index) => <Fold key={index} title={<>
             <FiberSwatch {...group.mark} />{group.title} <small>{group.terminals.length} FO</small>
-          </>}>{() => terminals(group)}</Fold>)}
+          </>}>{() => terminals(group, data.cableId)}</Fold>)}
         </>}</Fold>;
       })}
     </div>

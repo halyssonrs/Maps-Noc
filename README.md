@@ -438,4 +438,10 @@ Clique no cabo no mapa, ou abra **Inventário → Cadastro → Cabo óptico → 
 
 Em uma terminação de CTO ou caixa de emenda, **Abrir editor** destaca a mesma fibra no editor existente. No editor, selecione um cabo para voltar à ficha do diagrama. As edições continuam no editor: selecione os terminais, confira a disponibilidade e salve o diagrama.
 
-**Rastrear fibra** percorre o inventário em direção à OLT e em direção às saídas/ONUs. Os ramais aparecem somente se estiverem registrados. Uma porta sem continuidade é indicada pelo nome; **Mostrar caminho no mapa** realça somente os cabos e equipamentos encontrados. O KMZ pode trazer o traçado, mas não cria portas nem fusões. Não há migração de banco para este recurso.
+### Rastrear fibra
+
+1. Abra o cabo no mapa e selecione a fibra, ou abra a CTO/caixa de emenda e escolha **Visão da caixa → Cabos da caixa → Tubo → Rastrear fibra**. No editor, salve ou desfaça as mudanças pendentes antes de rastrear.
+2. Escolha **Ambos os sentidos**, **Até a OLT** ou **Até as saídas e ONUs**. O painel lista as fibras e portas percorridas, as fusões, as divisões no splitter e a última porta cadastrada de cada caminho. Os ramais aparecem apenas se as conexões estiverem registradas.
+3. Use **Mostrar caminho no mapa**. O cabo inicial aparece em azul-turquesa, o restante do percurso em amarelo e as lacunas localizáveis em laranja. Abra a lista de lacunas do mapa e clique numa porta para centralizar no seu equipamento.
+
+Uma lacuna indica falta de conexão cadastrada, não rompimento nem falha óptica. O KMZ pode trazer o traçado, mas não cria portas nem fusões. Não há migração de banco para este recurso.

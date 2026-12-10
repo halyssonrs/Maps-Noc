@@ -230,3 +230,7 @@ O mapa e a ficha de cabo abrem a seção de tubos recolhíveis, até 144 FO. A f
 ### Visão e fusão guiada na CTO ou caixa de emenda
 
 A abertura pelo mapa mostra cabos por direção, tubos, portas, splitters e um resumo das fusões. A seleção guiada destaca as duas pontas e distingue rascunho, vínculo salvo e porta ocupada. A gravação continua no editor com as validações preexistentes. [Guia do editor](README.md#editor-visual-de-fusões-ópticas). A homologação na VM permanece pendente.
+
+### Rastreio da fibra a partir da caixa ou do cabo
+
+O operador escolhe ambos os sentidos ou recorta a navegação para montante/jusante. O mapa distingue o cabo inicial dos demais trechos e localiza a porta em que o registro termina sem continuidade. O recorte não altera dados nem atribui falha óptica. [Guia de rastreio](README.md#rastrear-fibra). A homologação na VM permanece pendente.
