@@ -52,11 +52,13 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       ...Array.from({ length: 8 }, (_, i) => ({ id: 10 + i, asset_id: 3, label: `PON ${i + 1}`, kind: 'pon' })),
       ...Array.from({ length: 16 }, (_, i) => ({ id: 20 + i, asset_id: 11, label: `Frente ${i + 1}`, kind: 'optical' })),
       ...Array.from({ length: 24 }, (_, i) => ({ id: 40 + i, asset_id: 12, label: `ETH ${i + 1}`, kind: 'ethernet' })),
+      { id: 65, asset_id: 12, label: 'A Uplink', kind: 'optical' },
       { id: 70, asset_id: 4, label: 'PON 1', kind: 'pon' },
     ],
     links: [
       { id: 77, upstream_port_id: 10, downstream_port_id: 20, kind: 'patch', fiber_id: null },
       { id: 78, upstream_port_id: 70, downstream_port_id: 21, kind: 'patch', fiber_id: null },
+      { id: 79, upstream_port_id: 65, downstream_port_id: 22, kind: 'patch', fiber_id: null },
     ],
     equipment_templates: [{ id: 20, name: model, kind: 'olt', vendor, model, has_image: true }], cable_templates: [],
   };
@@ -92,7 +94,19 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   await expect(card).toBeVisible();
   await expect(front).toContainText('10 U · 4 U livres');
   await expect(front.locator('.rack-cabinet-empty span')).toHaveCount(10);
-  await expect(front.locator('[data-cabinet-cord="77"]')).toHaveCount(1);
+  const frontCord = front.locator('.rack-cabinet-bays > svg [data-cabinet-cord="77"]');
+  await expect(frontCord).toHaveCount(1);
+  await expect(front.locator('.rack-cabinet-organizer svg')).toHaveCount(0);
+  // The DIO has a schematic port; the other end is an uncalibrated photo.
+  await expect(frontCord.locator('..').locator('circle')).toHaveCount(1);
+  const connectorOffset = await frontCord.locator('..').locator('circle').evaluate(node => {
+    const circle = node.getBoundingClientRect();
+    const port = document.querySelector('[data-cabinet-socket="20"]')!.getBoundingClientRect();
+    return Math.abs(circle.x + circle.width / 2 - port.x - port.width / 2) +
+      Math.abs(circle.y + circle.height / 2 - port.y - port.height / 2);
+  });
+  expect(connectorOffset).toBeLessThan(3);
+  await expect(front.locator('.rack-cabinet-bays [data-cabinet-cord="79"]').locator('..').locator('circle')).toHaveCount(2);
   await expect(front.locator('[data-cabinet-cord="78"]')).toHaveCount(0);
   await expect(front.getByRole('button', { name: 'MOD-01 · NetBox · U5 · 0,5U' })).toBeVisible();
   await expect(card.locator('img')).toHaveJSProperty('naturalWidth', 240);
@@ -110,6 +124,7 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   await expect(card).toHaveCount(0);
   await elevation.getByRole('button', { name: 'Abrir porta do rack' }).click();
   await expect(card).toBeVisible();
+  await expect(frontCord).toHaveCount(1);
 
   await elevation.getByRole('button', { name: 'Traseira', exact: true }).click();
   const rear = elevation.getByRole('region', { name: 'Vista traseira do rack' });

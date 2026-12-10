@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useState, type CSSProperties } from 'react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, type Asset, type Inventory, type Port, type RackPlacement } from './inventory';
 import './rackCabinet.css';
@@ -12,9 +12,77 @@ function SchematicChassis({ kind, ports }: { kind: Asset['kind']; ports: Port[] 
   return <span className="rack-cabinet-chassis" data-device-kind={kind} aria-hidden="true">
     <span className="rack-cabinet-vents" />
     {ports.length > 0 && <span className="rack-cabinet-sockets">
-      {ports.slice(0, 24).map(port => <i key={port.id} data-port-kind={port.kind} />)}
+      {ports.slice(0, 24).map(port => <i key={port.id} data-port-kind={port.kind} data-cabinet-socket={port.id} />)}
     </span>}
   </span>;
+}
+
+type Point = { x: number; y: number };
+type PanelCord = { id: number; a: number; b: number; y: number; z: number };
+
+// Layout offsets are measured before the cabinet's 3D transform.
+function panelOffset(element: HTMLElement, panel: HTMLElement): Point | undefined {
+  let x = 0, y = 0;
+  let current = element;
+  while (current !== panel) {
+    const parent = current.offsetParent;
+    if (!(parent instanceof HTMLElement)) return;
+    x += current.offsetLeft + parent.clientLeft;
+    y += current.offsetTop + parent.clientTop;
+    current = parent;
+  }
+  return { x, y };
+}
+
+function CabinetCords({ panel, cords, height }: {
+  panel: HTMLDivElement; cords: PanelCord[]; height: number;
+}) {
+  const [geometry, setGeometry] = useState({ width: 0, sockets: new Map<number, Point>() });
+  useLayoutEffect(() => {
+    const el = panel;
+    const measure = () => {
+      const sockets = new Map<number, Point>();
+      for (const socket of el.querySelectorAll<HTMLElement>('[data-cabinet-socket]')) {
+        const strip = socket.parentElement;
+        const point = panelOffset(socket, el);
+        const start = strip && panelOffset(strip, el);
+        if (!point || !start || !strip || point.x + socket.offsetWidth > start.x + strip.clientWidth) continue;
+        sockets.set(Number(socket.dataset.cabinetSocket), {
+          x: point.x + socket.offsetWidth / 2, y: point.y + socket.offsetHeight / 2,
+        });
+      }
+      const width = el.clientWidth;
+      setGeometry(current => current.width === width && current.sockets.size === sockets.size &&
+        [...sockets].every(([id, point]) => current.sockets.get(id)?.x === point.x && current.sockets.get(id)?.y === point.y)
+        ? current : { width, sockets });
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(el);
+    // A failed photo can replace itself with a schematic and new sockets.
+    const mutation = new MutationObserver(measure);
+    mutation.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-opposite'] });
+    return () => { resize.disconnect(); mutation.disconnect(); };
+  }, [panel]);
+
+  const { width, sockets } = geometry;
+  if (!width) return null;
+  const fallbackX = Math.min(22, width * .13);
+  return <svg className="rack-cabinet-cords" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+    {cords.map(({ id, a, b, y, z }, index) => {
+      const start = sockets.get(a) ?? { x: fallbackX, y };
+      const end = sockets.get(b) ?? { x: fallbackX, y: z };
+      const lane = Math.min(width - 4, Math.max(start.x, end.x) + Math.min(width * .24, 25 + (index % 7) * 7));
+      const middle = (start.y + end.y) / 2;
+      const route = `M ${start.x} ${start.y} C ${lane} ${start.y}, ${lane} ${start.y}, ${lane} ${middle} C ${lane} ${end.y}, ${lane} ${end.y}, ${end.x} ${end.y}`;
+      return <g key={id}>
+        <path className="rack-cabinet-cord-outline" d={route} vectorEffect="non-scaling-stroke" />
+        <path data-cabinet-cord={id} d={route} vectorEffect="non-scaling-stroke" />
+        {sockets.has(a) && <circle cx={start.x} cy={start.y} r="2.4" />}
+        {sockets.has(b) && <circle cx={end.x} cy={end.y} r="2.4" />}
+      </g>;
+    })}
+  </svg>;
 }
 
 export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect }: {
@@ -22,6 +90,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
   face: Face; angled: boolean; turn: number; closed: boolean; showCords: boolean;
   photoFor: EquipmentPhotoLookup; onSelect: (id: number) => void;
 }) {
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const height = units.length;
   const pixels = height * unitHeight;
   const topFor = (unit: number, occupied: number) =>
@@ -44,7 +113,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
     if (link.kind === 'split') return [];
     const from = portAssets.get(link.upstream_port_id), to = portAssets.get(link.downstream_port_id);
     const y = from == null ? undefined : centers.get(from), z = to == null ? undefined : centers.get(to);
-    return from !== to && y !== undefined && z !== undefined ? [{ id: link.id, y, z }] : [];
+    return from !== to && y !== undefined && z !== undefined ? [{ id: link.id, a: link.upstream_port_id, b: link.downstream_port_id, y, z }] : [];
   });
   const front = face === 'front';
   const fullCount = placements.reduce((total, placement) => total + placement.height, 0);
@@ -67,7 +136,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
           <div className="rack-cabinet-rail rack-cabinet-rail-left" aria-hidden="true">
             {units.map(unit => <span key={unit}>U{u(unit)}</span>)}
           </div>
-          <div className="rack-cabinet-bays">
+          <div className="rack-cabinet-bays" ref={setPanel}>
             <div className="rack-cabinet-empty" aria-hidden="true">
               {units.map(unit => <span key={unit} />)}
             </div>
@@ -92,17 +161,9 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                 <span className="rack-cabinet-ear" aria-hidden="true" />
               </button>;
             })}
+            {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} />}
           </div>
-          <div className="rack-cabinet-organizer" aria-hidden="true">
-            {showCords && cords.length > 0 && <svg viewBox={`0 0 40 ${pixels}`} preserveAspectRatio="none">
-              {cords.map(({ id, y, z }, i) => {
-                const lane = 13 + (i % 7) * 3;
-                const middle = (y + z) / 2;
-                return <path key={id} data-cabinet-cord={id} vectorEffect="non-scaling-stroke"
-                  d={`M 0 ${y} C ${lane} ${y}, ${lane} ${y}, ${lane} ${middle} C ${lane} ${z}, ${lane} ${z}, 0 ${z}`} />;
-              })}
-            </svg>}
-          </div>
+          <div className="rack-cabinet-organizer" aria-hidden="true" />
         </>}
       </div>
       <footer className="rack-cabinet-foot">

@@ -60,8 +60,12 @@
   background: repeating-linear-gradient(to bottom, #182e39 0 5px, #355564 5px 9px, #152b36 9px 12px);
   box-shadow: inset -3px 0 #0c2230;
 }
-.rack-cabinet-organizer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.rack-cabinet-organizer path { fill: none; stroke: #55e0b7; stroke-width: 2; opacity: .86; }
+.rack-cabinet-cords {
+  position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none;
+}
+.rack-cabinet-cords path { fill: none; stroke: #5ee7bd; stroke-width: 2; stroke-linecap: round; }
+.rack-cabinet-cords path.rack-cabinet-cord-outline { stroke: #06171c; stroke-width: 4; opacity: .85; }
+.rack-cabinet-cords circle { fill: #a7ffe1; stroke: #0b413e; stroke-width: 1; }
 .rack-cabinet-device {
   position: absolute; inset-inline: 0; display: flex; align-items: center; width: 100%; min-width: 0;
   background: linear-gradient(#718491, #425562 13%, #2a3844 52%, #202e38 100%);

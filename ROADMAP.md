@@ -297,4 +297,4 @@ A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. D
 
 ### Gabinete físico do rack inspirado no Packet Tracer
 
-A vista padrão do rack usa uma moldura de gabinete com trilhos numerados, lateral, porta, áreas sem equipamentos e canaleta para vínculos já registrados. Reutiliza a montagem do NetBox e o catálogo de fotos; não substitui a aba Cabeamento nem desenha conexões para outra face como se fossem locais.
+A vista padrão do rack usa uma moldura de gabinete com trilhos numerados, lateral, porta, áreas sem equipamentos e canaleta decorativa. Os cabos registrados passam sobre o painel da face exibida, sem inferir a posição dos conectores em fotos. Reutiliza a montagem do NetBox e o catálogo de fotos; não substitui a aba Cabeamento nem desenha conexões para outra face como se fossem locais.
