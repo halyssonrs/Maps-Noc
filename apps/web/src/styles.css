@@ -1268,3 +1268,42 @@ h3.inv-section-title { justify-content: flex-start; }
 .pop-olt-detail > p { margin-block: .3rem; }
 .pop-olt-peer { display: flex; flex-wrap: wrap; gap: .4rem 1rem; justify-content: space-between; align-items: center; margin-top: .3rem; }
 .pop-olt-peer small { display: block; color: #284b54; }
+
+/* Rack cabling board inspired by a cabinet with side cable management. */
+.rack-wiring { display: grid; gap: .65rem; min-width: 0; }
+.rack-wire-title { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .4rem; }
+.rack-wire-title h3 { display: flex; align-items: center; gap: .4rem; font-size: 1rem; font-weight: 700; }
+.rack-wire-title p, .rack-wire-note { color: var(--muted); font-size: .82rem; }
+.rack-wire-title > span { font-size: .74rem; padding: .2rem .45rem; border: 1px solid #436173; border-radius: .35rem; }
+.rack-wire-tools { display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); gap: .55rem; }
+.rack-wire-tools label, .rack-wire-confirm label { display: grid; gap: .22rem; min-width: 0; font-size: .8rem; }
+.rack-wire-tools input, .rack-wire-tools select, .rack-wire-confirm input { min-width: 0; width: 100%; }
+.rack-wire-board { position: relative; border: 1px solid #527288; border-radius: .45rem; background: #111e2d; }
+.rack-wire-chassis { list-style: none; padding: .48rem 68px .48rem .45rem; margin: 0; display: grid; gap: .4rem; }
+.rack-wire-device { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); background: #263c52; border: 1px solid #5c778d; border-radius: .3rem; overflow: hidden; }
+.rack-wire-unit { display: grid; align-content: start; justify-items: center; gap: .2rem; padding: .48rem 0; background: #182838; color: #def0fd; font-size: .75rem; }
+.rack-wire-unit small { color: #a4c0d2; font-size: .66rem; }
+.rack-wire-device-body { display: grid; gap: .35rem; min-width: 0; padding: .4rem; }
+.rack-wire-device-title { display: flex; align-items: baseline; gap: .3rem .65rem; flex-wrap: wrap; color: #eef8ff; font-size: .78rem; }
+.rack-wire-device-title span, .rack-wire-ports small { font-size: .72rem; color: #b6d0e0; }
+.rack-wire-photo { width: min(100%, 420px); height: 46px; object-fit: contain; object-position: left center; }
+.rack-wire-panel-placeholder { display: flex; gap: .35rem; align-items: center; color: #b6d0e0; font-size: .7rem; }
+.rack-wire-ports { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+.rack-wire-port { position: relative; z-index: 1; border: 1px solid #7795ae; border-radius: .25rem; padding: .22rem .35rem; display: inline-flex;
+  align-items: center; gap: .24rem; color: #dfeef9; background: #192b3b; font-size: .72rem; white-space: normal; text-align: left; }
+.rack-wire-port[data-ready="true"] { border-color: #6aa9bc; }
+.rack-wire-port[aria-pressed="true"] { border-color: #ffd279; background: #493d28; color: #fff0c7; }
+.rack-wire-port:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.rack-wire-jack { width: .65rem; height: .48rem; border: 1px solid currentColor; border-radius: .12rem; flex: none; }
+.rack-wire-port[data-used="true"] .rack-wire-jack { background: #6cdbc5; color: #6cdbc5; }
+.rack-wire-paths { width: 100%; height: 100%; position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rack-wire-paths path { fill: none; stroke: #70d6c4; stroke-width: 2; opacity: .8; }
+.rack-wire-paths path[data-active="true"] { stroke-width: 3.5; opacity: 1; }
+.rack-wire-paths path[data-wire-draft="true"] { stroke: #ffd279; stroke-dasharray: 4 4; stroke-width: 3; opacity: 1; }
+.rack-wire-info, .rack-wire-confirm { padding: .55rem .65rem; border: 1px solid #45677e; border-radius: .35rem; font-size: .8rem; }
+.rack-wire-info p, .rack-wire-info ul, .rack-wire-confirm p { margin: .25rem 0; }
+.rack-wire-confirm > div { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .45rem; }
+@media (max-width: 560px) {
+  .rack-wire-tools { grid-template-columns: 1fr; }
+  .rack-wire-device { grid-template-columns: 2.2rem minmax(0, 1fr); }
+}

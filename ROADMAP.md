@@ -290,3 +290,7 @@ A frente do rack e as fichas de equipamentos reutilizam a foto do catálogo, por
 ### Painel de OLT e cordões ópticos
 
 O Esquema óptico do POP mostra as portas registradas e permite abrir a conexão ao DIO/ODF por cordão de catálogo. Migração 034 adiciona o vínculo opcional ao modelo e 105 perfis genéricos; instalações e diagramas reais não são preenchidos automaticamente.
+
+### Cabeamento interativo no rack
+
+A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. Desenha a prévia antes de confirmar ligações OLT → DIO/ODF, mostra os vínculos nas portas e compartilha o mesmo inventário com o Esquema óptico. A primeira etapa não edita cabos Ethernet nem inventa roteamento físico.

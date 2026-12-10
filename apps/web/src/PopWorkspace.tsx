@@ -492,7 +492,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
               {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout}
-                key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
+                key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
 
             <section className="pop-equipment-grid">

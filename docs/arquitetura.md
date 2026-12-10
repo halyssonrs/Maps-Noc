@@ -320,3 +320,7 @@ O frontend resolve a foto a partir da coleção de modelos do inventário. Prior
 ### Painel da OLT e referência de cordão
 
 O painel usa os registros do inventário e a imagem frontal já mantida no catálogo. A seleção pode realçar uma aresta persistida da folha, sem inferir a posição de uma porta na foto. A migração 034 estende `noc.optical_edge` com uma referência opcional ao modelo de cordão. Esse vínculo só é aceito em jumpers de saída óptica de OLT para entrada óptica de DIO/ODF no mesmo POP, usa o bloqueio de edição da topologia e mantém as regras de exclusão e ocupação. Os perfis genéricos do catálogo não representam peças instaladas nem criam passagem óptica interna.
+
+### Editor de cabeamento do rack
+
+O cliente usa as posições e a face da elevação, mas exibe botões esquemáticos para as portas reais do inventário. A linha tracejada é estado local e não é gravada. A confirmação chama a rota de ligações existente, com o identificador do modelo de cordão; as validações do backend e a migração 034 são reutilizadas. O SVG desenha apenas as duas pontas da mesma vista, a partir das posições dos botões; isso não expressa rota, comprimento ou cruzamento físico.

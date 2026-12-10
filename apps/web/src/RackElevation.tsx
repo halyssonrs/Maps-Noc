@@ -1,3 +1,4 @@
+import { RackWiring } from './RackWiring';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Box, RotateCcw, Server } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
@@ -35,11 +36,11 @@ interface Mounted extends RackPlacement {
   local?: boolean;
 }
 
-export function RackElevation({ data, rack, layout, onSelect, photoFor }: {
-  data: Inventory; rack: Asset; layout?: RackLayout; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup;
+export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload }: {
+  data: Inventory; rack: Asset; layout?: RackLayout; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
   const [face, setFace] = useState<Face>('front');
-  const [mode, setMode] = useState<'3d' | '2d'>('3d');
+  const [mode, setMode] = useState<'3d' | '2d' | 'wiring'>('3d');
   const [turn, setTurn] = useState(-24);
   const height = rack.slot_count ?? rack.capacity ?? 24;
   const start = layout?.start_unit ?? 1;
@@ -67,6 +68,8 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor }: {
         aria-pressed={mode === '3d'} onClick={() => setMode('3d')}>Rack 3D</button>
       <button type="button" className={mode === '2d' ? 'inv-primary' : 'inv-secondary'}
         aria-pressed={mode === '2d'} onClick={() => setMode('2d')}>Elevação 2D</button>
+      <button type="button" className={mode === 'wiring' ? 'inv-primary' : 'inv-secondary'}
+        aria-pressed={mode === 'wiring'} onClick={() => setMode('wiring')}>Cabeamento</button>
       <small>{layout ? 'Montagem importada do NetBox' : 'Montagem cadastrada no Maps NOC'}</small>
     </div>
     <div className="rack-face-picker" role="group" aria-label="Face do rack">
@@ -83,6 +86,8 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor }: {
         <RotateCcw size={14} aria-hidden="true" /> Restaurar ângulo
       </button>
     </div>}
+    {mode === 'wiring' ? <RackWiring key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
+      devices={active.filter(p => p.face === face).sort((a, b) => descending ? a.unit! - b.unit! : b.unit! - a.unit!)} /> :
     <div className={mode === '3d' ? 'rack-scroll rack-perspective' : 'rack-scroll'}>
       <div className="rack-elevation-frame" style={mode === '3d' ? { '--rack-angle': `${turn}deg` } as CSSProperties : undefined} role="region" aria-label={face === 'front' ? 'Vista frontal do rack' : 'Vista traseira do rack'}>
         <div className="rack-elevation-units" aria-hidden="true">{units.map(unit => <div key={unit}>U{unit}</div>)}</div>
@@ -105,6 +110,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor }: {
         </div>
       </div>
     </div>
+    }
     {mode === '3d' && <p className="inv-muted rack-schematic-note">Profundidade ilustrativa. As posições em U seguem o cadastro.</p>}
     {withoutSlot.length > 0 && <div className="rack-unpositioned">
       <h3><Server size={15} /> Equipamentos sem posição em U ou 0U</h3>
