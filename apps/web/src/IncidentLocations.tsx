@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import type { CableRecord } from './inventory';
 import type { Localization, Snapshot } from './noc';
@@ -29,8 +30,9 @@ export function IncidentLocations({ report, rows, cables, ports, olts, onLocate 
   ports: Snapshot['ports']; olts: Snapshot['olts']; onLocate: (ponId: number) => void;
 }) {
   const byCable = new Map(cables.map(cable => [cable.id, cable]));
-  const cablesByFiber = new Map(cables.map(cable => [cable.id, cable.code]));
-  const readable = rows.filter(row => row.outcome !== 'no_event');
+  const [limit, setLimit] = useState(12);
+  const weight = (row: Localization) => row.candidates.length ? 0 : row.outcome === 'upstream_or_power' ? 1 : 2;
+  const readable = rows.filter(row => row.outcome !== 'no_event').sort((a, b) => weight(a) - weight(b));
   return <section className="inv-stack" aria-label="Localização de falhas">
     <h3>Localização de falhas</h3>
     <p className="inv-muted">Mostra trechos prováveis pelo inventário. Não confirma um rompimento nem aponta a casa do cliente.</p>
@@ -39,8 +41,8 @@ export function IncidentLocations({ report, rows, cables, ports, olts, onLocate 
     {report?.quality === 'disabled' && <p className="inv-muted">Accounting RADIUS desativado.</p>}
     {(!report || report.quality === 'unavailable') && <p className="inv-muted">Dados insuficientes para localizar.</p>}
     {report?.quality === 'ok' && !readable.length && <p className="inv-muted">Nenhuma queda em análise neste recorte.</p>}
-    {(report?.unmapped_service_count ?? 0) > 0 && <p className="inv-muted">{report!.unmapped_service_count} serviço(s) sem vínculo completo com uma PON.</p>}
-    {readable.map(row => {
+    {(report?.unmapped_service_count ?? 0) > 0 && <p className="inv-muted">{report!.unmapped_service_count} serviço(s) sem vínculo completo com uma PON na coleta.</p>}
+    {readable.slice(0, limit).map(row => {
       const pon = ports.find(port => port.id === row.pon_id);
       const olt = olts.find(asset => asset.id === row.olt_id);
       const hasGeometry = row.candidates.some(candidate => byCable.has(candidate.cable_id));
@@ -49,7 +51,7 @@ export function IncidentLocations({ report, rows, cables, ports, olts, onLocate 
         <small>{row.affected_onu_ids.length} ONU(s) · {row.affected_cto_ids.length} CTO(s)
           {row.confidence !== 'none' ? ` · Confiança ${row.confidence === 'medium' ? 'média' : 'baixa'}` : ''}</small>
         {row.candidates.length > 0 && <ul>{row.candidates.map(candidate => <li key={candidate.cable_id}>
-          {cablesByFiber.get(candidate.cable_id) ?? `Cabo #${candidate.cable_id}`}
+          {byCable.get(candidate.cable_id)?.code ?? `Cabo #${candidate.cable_id}`}
           {candidate.scope === 'fiber' ? ` · falha parcial, ${candidate.fiber_ids.length} fibra(s) candidata(s)` : ''}
         </li>)}</ul>}
         {hasGeometry && <button type="button" className="inv-secondary" onClick={() => onLocate(row.pon_id)}>
@@ -59,5 +61,8 @@ export function IncidentLocations({ report, rows, cables, ports, olts, onLocate 
           <li key={item.kind}>{item.source} · {evidenceLabels[item.kind] ?? 'Amostra'} ({item.count})</li>)}</ul></details>}
       </article>;
     })}
+    {readable.length > limit && <button type="button" className="inv-secondary" onClick={() => setLimit(value => value + 12)}>
+      Ver mais resultados
+    </button>}
   </section>;
 }

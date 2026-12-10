@@ -50,6 +50,12 @@ services:
       start_period: 15s
     logging: *logs
 
+  incident-worker:
+    environment:
+      PGDATABASE: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
+      SOUL_INCIDENTS_PUBLIC_URL: "https://${SOUL_DOMAIN:?defina SOUL_DOMAIN}"
+    logging: *logs
+
   zabbix-poller:
     profiles: !override [zabbix]
     environment:

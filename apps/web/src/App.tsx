@@ -19,7 +19,7 @@ import { RadiusPanel } from './RadiusPanel';
 import { NetBoxPanel } from './NetBoxPanel';
 import { NocPanel } from './NocPanel';
 import { OpticalSandbox } from './OpticalSandbox';
-import { noFilters, sliceNoc, useNocStream, type MapState } from './noc';
+import { noFilters, sliceNoc, useNocStream, type MapState, type RecordedIncident } from './noc';
 import { InventoryPanel, type MapRegistration } from './InventoryPanel';
 import { PopWorkspace } from './PopWorkspace';
 import { inventoryScopeOptions, scopeInventory, wholeInventory } from './inventoryScope';
@@ -166,6 +166,20 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const noc = useNocStream(Boolean(inventory) || nocOpen);
   const nocData = noc.snapshot;
   const [faultPon, setFaultPon] = useState<number | null>(null);
+  const [incidentFocus, setIncidentFocus] = useState<RecordedIncident | null>(null);
+  const deepLink = useMemo(() => new URLSearchParams(window.location.search).get('incidente'), []);
+  useEffect(() => {
+    if (!deepLink || !/^[1-9][0-9]{0,17}$/.test(deepLink) || role === 'viewer') return;
+    const cancel = new AbortController();
+    fetch(`/api/v1/noc/incidents/${deepLink}`, { signal: cancel.signal, credentials: 'same-origin' })
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.json() as Promise<RecordedIncident>;
+      })
+      .then(incident => { setIncidentFocus(incident); setNocOpen(true); })
+      .catch(() => { if (!cancel.signal.aborted) setNotice({ text: 'Não foi possível abrir o incidente deste link.', error: true }); });
+    return () => cancel.abort();
+  }, [deepLink, role]);
   const nocView = useMemo(() => nocData ? sliceNoc(nocData, nocFilters) : null, [nocData, nocFilters]);
   const suspectFeatures = useCallback((ponId: number | null): FeatureCollection => {
     const candidateIds = new Set(nocView?.localizations
@@ -173,9 +187,20 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     return { type: 'FeatureCollection', features: (inventory?.cables ?? []).filter(cable => candidateIds.has(cable.id))
       .map(cable => ({ type: 'Feature', geometry: cable.geometry, properties: { cable_id: cable.id, cable: cable.code } })) };
   }, [nocView, inventory]);
-  const mapSuspects = useMemo(() => noc.state === 'live' && role !== 'viewer' ? suspectFeatures(faultPon) : null,
-    [noc.state, role, suspectFeatures, faultPon]);
+  const savedSuspects = useMemo<FeatureCollection | null>(() => {
+    if (!incidentFocus) return null;
+    const ids = new Set(incidentFocus.candidates.map(item => item.cable_id));
+    return { type: 'FeatureCollection', features: (inventory?.cables ?? []).filter(cable => ids.has(cable.id))
+      .map(cable => ({ type: 'Feature', properties: { cable_id: cable.id, archived_incident: Boolean(incidentFocus.resolved_at) },
+        geometry: cable.geometry })) };
+  }, [incidentFocus, inventory?.cables]);
+  useEffect(() => {
+    if (savedSuspects?.features.length) map.current?.fit(savedSuspects);
+  }, [savedSuspects]);
+  const mapSuspects = useMemo(() => role === 'viewer' ? null : savedSuspects ??
+    (noc.state === 'live' ? suspectFeatures(faultPon) : null), [savedSuspects, noc.state, role, suspectFeatures, faultPon]);
   function locateFault(ponId: number) {
+    setIncidentFocus(null);
     setFaultPon(ponId);
     const features = suspectFeatures(ponId);
     if (features.features.length) {
@@ -772,9 +797,11 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </div>}
             {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
-            {Boolean(mapSuspects?.features.length) && <div className="suspect-map-key">
-              <i /> {faultPon === null ? 'Trechos suspeitos' : 'Trechos suspeitos desta PON'}
-              {faultPon !== null && <button type="button" className="plain-button" onClick={() => setFaultPon(null)}>Mostrar todos</button>}
+            {Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
+              <i aria-hidden="true" /><span>{incidentFocus ? `Incidente #${incidentFocus.id} · ${incidentFocus.resolved_at ? 'recuperado' : 'em aberto'}` :
+                faultPon === null ? 'Trechos suspeitos' : 'Trechos suspeitos desta PON'}</span>
+              {(faultPon !== null || incidentFocus) && <button type="button" className="plain-button"
+                onClick={() => { setIncidentFocus(null); setFaultPon(null); }}>Mostrar todos</button>}
             </div>}
             {tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
               <div className="trace-map-heading">
@@ -875,6 +902,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
           canConfigure={role !== 'operator'} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}
           cables={inventory?.cables ?? []} onLocateIncident={locateFault}
+          onOpenIncident={incident => { setIncidentFocus(incident); setFaultPon(null);
+            if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false); }}
           onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}
           onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
         {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} />}

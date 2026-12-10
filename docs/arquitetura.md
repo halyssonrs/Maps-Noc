@@ -282,3 +282,9 @@ O piloto busca por PON a janela com mais ONUs distintas afetadas (120 s, horizon
 ### Projeção da localização no painel e no mapa
 
 A coleta NOC obtém o caminho de serviços ativos por consulta em lote, no mesmo retrato do inventário. O Accounting é consultado fora dessa transação. A saída contém apenas os identificadores necessários e evidências normalizadas, filtradas no painel por POP, OLT e PON. O mapa usa as geometrias de cabos já cadastradas, não coordenadas de assinantes. O cruzamento não mistura fontes fictícias e reais; sinais vencidos ou indisponíveis não são tratados como LOS.
+
+### Ciclo de incidente e entrega Telegram
+
+O worker opcional usa o mesmo avaliador do painel e persiste a máquina de estados sob advisory lock. A abertura pode registrar hipótese de baixa confiança, mas a fila só recebe abertura live com candidato único, LOS explicitamente mapeado, comparação saudável e fonte óptica recente. Leituras anteriores à última avaliação e reenvios de encerramentos já recuperados não criam outro incidente. A recuperação compara as ONUs originalmente afetadas, com sessões frescas posteriores ao último stop e sem alarme óptico impeditivo.
+
+A fila tem unicidade por incidente/evento, vínculo ao destino configurado e claim transacional com SKIP LOCKED. A chamada HTTPS ao Telegram fica fora da transação, sem proxy de ambiente, sem redirecionamentos e sem credenciais no corpo do aviso. 429 reconhecido pode ser reagendado; timeout, resposta indeterminada ou claim abandonado viram estado incerto, sem reenvio automático. O link usa a origem HTTPS configurada e abre os trechos salvos após autenticação. A leitura pública do painel não processa a fila.

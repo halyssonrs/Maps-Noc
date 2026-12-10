@@ -250,3 +250,7 @@ A etapa 1 entrega o motor de evidências de PPPoE/Zabbix e candidatos por cabo o
 ### Trechos candidatos no painel e no mapa — etapa 2
 
 O painel NOC lê as observações e os caminhos do inventário em lote, apresenta as evidências e sinaliza os cabos candidatos no mapa. A projeção é somente leitura; não grava incidentes nesta etapa.
+
+### Histórico e avisos de incidentes — etapa 3
+
+A migração 028 registra abertura, evolução e recuperação de um incidente por PON, com aviso em fila e deduplicação por evento. O worker é independente do navegador e o Telegram requer habilitação e destino explícitos. A homologação no ambiente real e a entrega em grupo real permanecem pendentes. [Operação](README.md#incidentes-e-avisos-no-telegram).

@@ -26,7 +26,16 @@ export type Localization = {
   evidence: { source: string; kind: string; observed_at: number; count: number }[];
 };
 
+export type RecordedIncident = {
+  id: number; olt_id: number; pon_id: number; opened_at: number; resolved_at: number | null;
+  mode: 'demo' | 'live'; affected_onus: number; olt: string; pon: string; ctos: string[];
+  confidence: 'low' | 'medium';
+  candidates: (Localization['candidates'][number] & { code: string })[];
+  telegram: { opening: string | null; recovery: string | null };
+};
+
 export interface Snapshot {
+  incidents?: RecordedIncident[];
   localization?: { mode: 'live' | 'demo' | 'mixed' | 'disabled'; quality: 'ok' | 'mixed' | 'disabled' | 'unavailable';
     results: Localization[]; unmapped_service_count: number };
   diagnoses?: Hypothesis[];
@@ -162,5 +171,6 @@ export function sliceNoc(data: Snapshot, filters: Filters) {
   });
   return { scoped, sites: selectedSites, assets, cables, olts: olts.filter(olt => selectedOlts.has(olt.id)), ports, onus, ctos,
     customers, clientCounts, sessionCounts, backbone, alarms, diagnoses,
-    localizations: (data.localization?.results ?? []).filter(row => !scoped || ponIds.has(row.pon_id)) };
+    localizations: (data.localization?.results ?? []).filter(row => !scoped || ponIds.has(row.pon_id)),
+    incidents: (data.incidents ?? []).filter(row => !scoped || ponIds.has(row.pon_id)) };
 }

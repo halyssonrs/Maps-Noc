@@ -168,6 +168,8 @@ def can_access(role, method, path):
     if role == "viewer":
         return False
     section = category(path)
+    if section == "noc" and method == "GET" and path.startswith("/api/v1/noc/incidents/"):
+        return True
     if section in ("inventory", "radius", "correlation", "optical-sandbox", "netbox"):
         return True
     return section == "monitoring" and method == "GET" and path != "/api/v1/monitoring/config"

@@ -179,6 +179,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 27) AS inventory
     \ir /opt/soul/migrations/027_inventory_safe_purge.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 28) AS optical_incidents_upgraded \gset
+\if :optical_incidents_upgraded
+\else
+    \ir /opt/soul/migrations/028_optical_incidents.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -220,5 +226,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON noc.geogrid_pending_cto TO soul_api;
 GRANT EXECUTE ON FUNCTION noc.lock_geogrid_inventory(), noc.undo_geogrid_import(bigint) TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.splice_layout TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.catalog_type_code TO soul_api;
+GRANT SELECT, INSERT, UPDATE ON noc.optical_incident, noc.incident_telegram_outbox TO soul_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
 COMMIT;

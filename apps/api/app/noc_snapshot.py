@@ -200,7 +200,8 @@ def collect_details(connection):
         data, services, onu_by_port, mode, paths, locator_signals = snapshot(db)
     states, quality = subscriber_observations({row["pppoe_login"] for row in services})
     data["radius"] = quality
-    data["localization"], readings = evaluate(mode, quality, paths, services, states, locator_signals, int(time()))
+    data["localization_at"] = int(time())
+    data["localization"], readings = evaluate(mode, quality, paths, services, states, locator_signals, data["localization_at"])
     observations = []
     for row in services:
         observed = states.get(row["pppoe_login"], {"state": "unavailable", "observed_at": None, "nas": None})
@@ -218,7 +219,7 @@ def collect_details(connection):
     data["sessions"] = [{key: row[key] for key in ("customer_id", "pon_id", "state")} for row in observations]
     data["scope_assets"] = {asset: sorted(ports) for asset, ports in data["scope_assets"].items()}
     data["scope_cables"] = {cable: sorted(ports) for cable, ports in data["scope_cables"].items()}
-    return data, paths, readings
+    return data, paths, readings, locator_signals
 
 
 def collect(connection):

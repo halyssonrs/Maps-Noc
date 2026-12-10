@@ -89,6 +89,39 @@ services:
       - "127.0.0.1:8000:8000"
     networks: [data, api_ingress]
 
+  incident-worker:
+    profiles: [incidents]
+    build: ./apps/api
+    command: ["python", "-m", "app.incident_worker"]
+    depends_on:
+      inventory-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: soul_maps_noc
+      PGUSER: soul_api
+      SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+      SOUL_RADIUS_SOURCE: "${SOUL_RADIUS_SOURCE:-disabled}"
+      SOUL_RADIUS_MAX_AGE_SECONDS: "${SOUL_RADIUS_MAX_AGE_SECONDS:-900}"
+      SOUL_DIAGNOSTIC_RULES_FILE: "${SOUL_DIAGNOSTIC_RULES_FILE:-}"
+      SOUL_NOC_OFFLINE_MAX_AGE_SECONDS: "${SOUL_NOC_OFFLINE_MAX_AGE_SECONDS:-86400}"
+      SOUL_INCIDENTS_MODE: "${SOUL_INCIDENTS_MODE:-live}"
+      SOUL_INCIDENTS_INTERVAL_SECONDS: "${SOUL_INCIDENTS_INTERVAL_SECONDS:-30}"
+      SOUL_INCIDENTS_TELEGRAM: "${SOUL_INCIDENTS_TELEGRAM:-false}"
+      SOUL_INCIDENTS_PUBLIC_URL: "${SOUL_INCIDENTS_PUBLIC_URL:-}"
+      SOUL_TELEGRAM_TOKEN_FILE: /run/soul-telegram/token
+      SOUL_TELEGRAM_CHAT_FILE: /run/soul-telegram/chat-id
+    volumes:
+      - ./.secrets/radius:/run/soul-radius:ro
+      - ./.secrets/telegram:/run/soul-telegram:ro
+    secrets: [inventory_db_password]
+    networks: [data, api_ingress]
+
   zabbix-poller:
     profiles: [zabbix]
     build: ./apps/api

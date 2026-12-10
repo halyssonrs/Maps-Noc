@@ -1,3 +1,4 @@
+import type { RecordedIncident } from './noc';
 import { IncidentLocations } from './IncidentLocations';
 import type { CableRecord } from './inventory';
 import { Activity, Settings2, X } from 'lucide-react';
@@ -64,12 +65,12 @@ function Stat({ label, value }: { label: string; value: number }) {
   return <div className="inv-record noc-stat"><span>{label}</span><strong>{value.toLocaleString('pt-BR')}</strong></div>;
 }
 
-export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, cables, onLocateIncident, onClose }: {
+export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, cables, onLocateIncident, onOpenIncident, onClose }: {
   data: Snapshot | null; view: ReturnType<typeof sliceNoc> | null; filters: Filters;
   live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean;
   onFilters: (filters: Filters) => void; onClose: () => void;
   onOpenSplice?: (id: number) => void;
-  cables: CableRecord[]; onLocateIncident: (ponId: number) => void;
+  cables: CableRecord[]; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
 }) {
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
@@ -129,6 +130,19 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
         </section>
         <IncidentLocations report={live === 'live' ? data.localization : undefined} rows={live === 'live' ? view.localizations : []}
           cables={cables} ports={view.ports} olts={view.olts} onLocate={onLocateIncident} />
+        <section className="inv-stack" aria-label="Histórico de incidentes">
+          <h3>Histórico de incidentes</h3>
+          {!view.incidents.length && <p className="inv-muted">Nenhum incidente registrado neste recorte.</p>}
+          {view.incidents.slice(0, 15).map(incident => <article className="inv-record" key={incident.id}>
+            <strong>#{incident.id} · {incident.resolved_at ? 'Recuperado' : 'Em aberto'} · {incident.olt} / {incident.pon}</strong>
+            <small>{incident.affected_onus} ONUs no incidente · {sampleTime(incident.resolved_at ?? incident.opened_at)}</small>
+            <p>{incident.candidates.map(candidate => candidate.code).join(' · ')}</p>
+            {incident.mode === 'demo' && <small>Incidente de demonstração</small>}
+            {Object.values(incident.telegram).some(state => state === 'failed' || state === 'uncertain' || state === 'skipped') &&
+              <small className="inv-error">Aviso Telegram não confirmado ou não enviado.</small>}
+            <button type="button" className="inv-secondary" onClick={() => onOpenIncident(incident)}>Ver incidente no mapa</button>
+          </article>)}
+        </section>
         <section className="inv-stack" aria-label="Impacto na rede óptica">
           <h3>Impacto na rede óptica</h3>
           <div className="inv-grid">

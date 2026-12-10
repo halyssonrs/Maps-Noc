@@ -197,7 +197,7 @@ export function installLayers(map: Map, clustering: boolean): void {
       'circle-translate': [0, -26] } });
   map.addLayer({ id: 'noc-suspect-line', type: 'line', source: 'noc-suspects',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#ff9350', 'line-width': 7, 'line-dasharray': [1.6, .85] } });
+    paint: { 'line-color': ['case', ['==', ['get', 'archived_incident'], true], '#78bdaf', '#ff9350'], 'line-width': 7, 'line-dasharray': [1.6, .85] } });
   map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],

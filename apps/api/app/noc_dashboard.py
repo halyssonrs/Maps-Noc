@@ -12,7 +12,9 @@ from pydantic import Field, StringConstraints, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from .db import connect_database, database
-from .monitoring import BINDINGS
+from .monitoring import BINDINGS, checkpoint
+from .incident_store import read_incidents
+from .noc_locator import source_mode
 from .noc_snapshot import collect
 from .schemas import InventoryModel, Key
 from .security import audit, cookie_name, enabled, session_account
@@ -22,6 +24,23 @@ router = APIRouter(prefix="/api/v1/noc", tags=["Painel NOC"])
 logger = logging.getLogger("soul.noc")
 Database = Annotated[psycopg.Connection, Depends(database, scope="function")]
 interval = 10
+
+
+def dashboard_frame():
+    data = collect(connect_database)
+    mode = data["localization"]["mode"]
+    with connect_database() as db:
+        data["incidents"] = read_incidents(db, mode)
+    return data
+
+
+@router.get("/incidents/{incident_id}")
+def incident_detail(incident_id: Key, db: Database):
+    mode = source_mode(checkpoint(db)["mode"], os.getenv("SOUL_RADIUS_SOURCE", "disabled"))
+    found = read_incidents(db, mode, incident_id=incident_id)
+    if not found:
+        raise HTTPException(404, "Incidente não encontrado neste modo de operação.")
+    return found[0]
 
 
 class SnapshotCache:
@@ -34,7 +53,7 @@ class SnapshotCache:
 
     async def refresh(self):
         try:
-            data = await run_in_threadpool(collect, connect_database)
+            data = await run_in_threadpool(dashboard_frame)
             self.frame = json.dumps({"type": "snapshot", **data}, separators=(",", ":"), allow_nan=False)
         except Exception as error:
             logger.warning("Coleta do painel NOC indisponível (%s).", type(error).__name__)
