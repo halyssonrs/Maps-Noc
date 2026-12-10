@@ -1,6 +1,7 @@
 import { OpticalSchematic } from './CtoSchematic';
 import { popSchematic } from './popSchematic';
 import { RackElevation } from './RackElevation';
+import { createEquipmentPhotoLookup, EquipmentPhoto } from './EquipmentPhoto';
 import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
@@ -168,6 +169,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
 
   const pop = data.sites.find(({ id }) => id === siteId);
   const popAssets = useMemo(() => data.assets.filter((asset) => asset.site_id === siteId), [data, siteId]);
+  const photoFor = useMemo(() => createEquipmentPhotoLookup(data.equipment_templates), [data.equipment_templates]);
   const racks = useMemo(() => popAssets.filter((asset) => asset.kind === 'rack'), [popAssets]);
   const activeRack = racks.find(({ id }) => id === activeRackId) ?? racks[0] ?? null;
   const selectedAsset = popAssets.find(({ id }) => id === selectedAssetId) ?? popAssets[0] ?? null;
@@ -441,7 +443,9 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
               const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
               return <button key={asset.id} type="button" className={selectedAsset?.id === asset.id ? 'pop-equipment-item active' : 'pop-equipment-item'}
                 onClick={() => { setSelectedAssetId(asset.id); if (asset.kind !== 'rack') setTab('portas'); }}>
-                <span className="pop-equipment-icon"><Icon size={16} /></span>
+                <EquipmentPhoto template={photoFor(asset)} className="pop-equipment-photo">
+                    <span className="pop-equipment-icon"><Icon size={16} /></span>
+                  </EquipmentPhoto>
                 <span><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''}</small><small>{asset.kind === 'rack' ? `${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO ${asset.cto_capacity ?? '—'} saídas` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small></span>
                 <Plus size={14} />
               </button>;
@@ -470,7 +474,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
               {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout}
-                key={activeRack.id} onSelect={setSelectedAssetId} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
+                key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
 
             <section className="pop-equipment-grid">
@@ -480,7 +484,9 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 {filteredAssets.map((asset) => {
                   const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
                   return <button key={asset.id} type="button" className={selectedAsset?.id === asset.id ? 'pop-card active' : 'pop-card'} onClick={() => { setSelectedAssetId(asset.id); setTab(asset.kind === 'rack' ? 'visao' : 'portas'); }}>
+                    <EquipmentPhoto template={photoFor(asset)} className="pop-equipment-photo">
                     <span className="pop-card-icon"><Icon size={20} /></span>
+                  </EquipmentPhoto>
                     <div><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''}</small>
                       <small>{asset.kind === 'rack' ? `Rack · ${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO · ${asset.cto_capacity ?? 0} saídas` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small>
                       <small>{portsOf(asset.id).length} portas</small></div>
@@ -502,7 +508,9 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
               {filteredAssets.map((asset) => {
                 const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
                 return <article key={asset.id} className="pop-record">
-                  <span className="pop-card-icon"><Icon size={18} /></span>
+                  <EquipmentPhoto template={photoFor(asset)} className="pop-equipment-photo">
+                    <span className="pop-card-icon"><Icon size={18} /></span>
+                  </EquipmentPhoto>
                   <div><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''} · {asset.kind}{asset.catalog_code && ` · Catálogo: ${asset.catalog_code}`}</small>
                     <small>{asset.kind === 'rack' ? `${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO ${asset.cto_capacity ?? 0}` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small></div>
                   <span className="pop-port-count">{portsOf(asset.id).length} portas</span>
@@ -527,6 +535,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 setPortForm({ asset_id: String(selectedAsset.id), label: '', kind: first, direction: selectedAsset.kind === 'ont' ? 'in' : first === 'pon' ? 'out' : 'in', notes: '' });
                 setPortOpen(true);
               }} disabled={!selectedAsset || allowedPortKinds.length === 0}><Plus size={16} /> Nova porta</button></div>
+            {selectedAsset && <EquipmentPhoto template={photoFor(selectedAsset)}
+              className="pop-equipment-photo-detail" alt={`Foto frontal · ${selectedAsset.vendor ?? ''} ${selectedAsset.model ?? selectedAsset.code}`} />}
             {selectedAsset && <div className="pop-detail-grid">
               <div className="pop-detail"><span>Fabricante</span><strong>{selectedAsset.vendor ?? '—'}</strong></div>
               <div className="pop-detail"><span>Modelo</span><strong>{selectedAsset.model ?? '—'}</strong></div>

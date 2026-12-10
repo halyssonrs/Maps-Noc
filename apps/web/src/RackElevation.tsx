@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Box, RotateCcw, Server } from 'lucide-react';
+import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { isHardwareKind, hardwareSprite, paintHardwareSprite } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerHousingColor, paintOpticalMarker } from './assetMapSymbols';
 import { inventoryTitles, type Asset, type Inventory, type RackLayout, type RackPlacement } from './inventory';
@@ -34,8 +35,8 @@ interface Mounted extends RackPlacement {
   local?: boolean;
 }
 
-export function RackElevation({ data, rack, layout, onSelect }: {
-  data: Inventory; rack: Asset; layout?: RackLayout; onSelect: (id: number) => void;
+export function RackElevation({ data, rack, layout, onSelect, photoFor }: {
+  data: Inventory; rack: Asset; layout?: RackLayout; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup;
 }) {
   const [face, setFace] = useState<Face>('front');
   const [mode, setMode] = useState<'3d' | '2d'>('3d');
@@ -94,7 +95,8 @@ export function RackElevation({ data, rack, layout, onSelect }: {
               data-opposite={p.face !== face} data-half={p.height < 1}
               style={{ top, height: p.height * unitHeight }} onClick={() => onSelect(p.asset_id)}
               aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
-              <EquipmentGlyph asset={p.asset} />
+              <EquipmentPhoto template={face === 'front' && p.face === 'front' ? photoFor(p.asset) : undefined}
+                className="rack-equipment-photo"><EquipmentGlyph asset={p.asset} /></EquipmentPhoto>
               <span className="rack-elevation-device-name"><strong>{p.asset.code}</strong>
                 <small>{[p.asset.vendor, p.asset.model].filter(Boolean).join(' ') || inventoryTitles[p.asset.kind]}</small></span>
               <small className="rack-elevation-device-meta">{description} · U{u(unit)} · {u(p.height)}U</small>

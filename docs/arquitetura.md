@@ -312,3 +312,7 @@ A migração 033 armazena a numeração do rack em `netbox_rack_layout` e montag
 As vistas 3D e 2D usam a mesma geometria de unidades e os mesmos controles de seleção. A perspectiva CSS não adiciona dependências nem infere profundidade física. Para racks locais, a vista usa o slot manual de cadastro com representação de 1U. A confirmação de arquivamento continua usando o veredito da API e separa os bloqueios de arquivamento dos que só afetam a exclusão definitiva.
 
 O renderizador de folha óptica é compartilhado com o POP. O adaptador do POP projeta a ligação salva em trechos porta–fibra ou porta–porta; pontas A/Z da mesma fibra usam chaves distintas. Conexões só são desenhadas se os dois terminais existirem na folha. O roteamento em SVG é estritamente visual e não cria arestas, inclusive entre portas do mesmo DIO.
+
+### Fotos frontais de equipamentos nos POPs
+
+O frontend resolve a foto a partir da coleção de modelos do inventário. Prioriza o vínculo explícito e, na ausência dele, aceita apenas correspondência única de categoria, fabricante e modelo; não altera vínculos persistidos nem busca imagens externas. A foto é servida pela rota interna já usada pelo catálogo. O rack só usa foto na face frontal de uma montagem frontal e não altera dimensões ou ocupação em U.

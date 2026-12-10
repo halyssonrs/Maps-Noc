@@ -1234,3 +1234,15 @@ h3.inv-section-title { justify-content: flex-start; }
 .cto-sheet-wire[data-highlight="true"] { stroke: #0079ae; stroke-width: 3.4px; }
 .cto-sheet-svg [data-status="Livre"] .cto-sheet-jack { fill-opacity: .65; }
 .cto-sheet-svg [data-active-port="true"] .port-label { fill: #085da0; }
+
+
+/* Frontal photos supplied by operators; preserve slot size and face semantics. */
+.rack-equipment-photo {
+  width: clamp(40px, 42%, 220px); height: 100%; min-width: 0; flex-shrink: 1;
+  object-fit: contain; object-position: left center;
+}
+.pop-equipment-photo { width: 44px; height: 28px; object-fit: contain; flex-shrink: 0; }
+.pop-equipment-photo-detail {
+  display: block; width: min(100%, 480px); max-height: 160px; object-fit: contain;
+  object-position: left center; margin: 0 0 10px;
+}

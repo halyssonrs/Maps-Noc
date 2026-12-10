@@ -282,3 +282,7 @@ A visão de POP também oferece rack 3D esquemático com controle de rotação p
 ### Folha óptica de CTO, caixa de emenda e POP
 
 As três vistas usam o mesmo desenho técnico, com linhas curvas e realce por ligação. O POP ganhou a aba Esquema óptico, que mostra cabos, DIOs, OLTs e demais equipamentos internos com as ligações cadastradas, sem inferir passagens. O editor de fusões e o rack mantêm suas abas próprias.
+
+### Fotos de equipamentos nos POPs
+
+A frente do rack e as fichas de equipamentos reutilizam a foto do catálogo, por vínculo explícito ou por correspondência única de tipo, fabricante e modelo. Não altera o NetBox e não inclui fotografias de terceiros. O cadastro das fotos do inventário real depende da lista de modelos e de imagens autorizadas.
