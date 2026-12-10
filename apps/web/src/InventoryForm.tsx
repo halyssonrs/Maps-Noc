@@ -1,3 +1,4 @@
+import { hardwareColor, hardwareStyleLabel, hardwareStyles, isHardwareKind, type MarkerStyle } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerColors, markerHousingColor, type MarkerColor } from './assetMapSymbols';
 import { Crosshair, Route, Save, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -59,6 +60,11 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const [ends, setEnds] = useState(() => ({ origin: endValue(cable, 'origin'), destination: endValue(cable, 'destination') }));
   const equipmentMarker = record && 'marker_color' in record ? record.marker_color ?? null : null;
   const [markerColor, setMarkerColor] = useState<MarkerColor | null>(() => equipmentMarker);
+  const equipmentStyle = record && 'marker_style' in record ? record.marker_style ?? null : null;
+  const [markerStyle, setMarkerStyle] = useState<MarkerStyle | null>(() => equipmentStyle);
+  const markerStyles = hardwareStyles(kind);
+  const markerPreviewColor = isOpticalMarkerKind(kind) ? markerHousingColor(kind, markerColor)
+    : isHardwareKind(kind) ? hardwareColor(kind, markerColor) : undefined;
   const isAsset = inventoryTable(kind) === 'assets';
   const [longitude, setLongitude] = useState(initialPoint?.[0].toString() ?? '');
   const [latitude, setLatitude] = useState(initialPoint?.[1].toString() ?? '');
@@ -149,7 +155,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         }
         payload.point = point;
       }
-      if (isOpticalMarkerKind(kind) && markerColor !== equipmentMarker) payload.marker_color = markerColor;
+      if (isAsset && markerColor !== equipmentMarker) payload.marker_color = markerColor;
+      if (markerStyles.length > 0 && markerStyle !== equipmentStyle) payload.marker_style = markerStyle;
       if (kind === 'cto' && !equipmentTemplate && get('capacity')) payload.cto_capacity = Number(get('capacity'));
       if (showSpecs) Object.assign(payload, {
         vendor: get('vendor') || equipmentTemplate?.vendor || null,
@@ -316,13 +323,19 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={record && 'ip_address' in record ? record.ip_address ?? '' : ''} /></label>
         <label>Número de série<input name="serial" maxLength={80} defaultValue={record && 'serial_number' in record ? record.serial_number ?? '' : ''} /></label>
       </>}
-      {isOpticalMarkerKind(kind) && <label>Cor do ícone no mapa
+      {markerStyles.length > 0 && <label>Formato do ícone no mapa
+        <select value={markerStyle ?? ''} onChange={event => setMarkerStyle((event.target.value || null) as MarkerStyle | null)}>
+          <option value="">Automático pelo modelo ou categoria</option>
+          {markerStyles.map(style => <option key={style} value={style}>{hardwareStyleLabel(kind, style)}</option>)}
+        </select>
+      </label>}
+      {markerPreviewColor && <label>Cor do ícone no mapa
         <select value={markerColor ?? ''} onChange={event => setMarkerColor((event.target.value || null) as MarkerColor | null)}>
           <option value="">Padrão da categoria</option>
           {Object.entries(markerColors).map(([key, value]) => <option key={key} value={key}>{value.name}</option>)}
         </select>
         <small className="cable-color-preview">
-          <i aria-hidden="true" style={{ backgroundColor: markerHousingColor(kind, markerColor) }} />
+          <i aria-hidden="true" style={{ backgroundColor: markerPreviewColor }} />
           A cor do ícone não muda os indicadores de status.
         </small>
       </label>}

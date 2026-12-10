@@ -426,6 +426,15 @@ Em **Inventário → Cadastro**, selecione a categoria, clique no lápis do equi
 
 Referências de formato: [CTO Multi 8, Fibracem](https://www.fibracem.com/produtos/caixa-terminal-%C3%B3ptica-cto-multi-8), [caixas FOSC, CommScope](https://www.commscope.com/solutions/broadband/fast-track/fosc/) e [ONU R1, Intelbras](https://guiasmanuais.intelbras.com.br/R1/pt-BR/guiadeusuario_pt-BR.html).
 
+
+### Ícones dos demais equipamentos
+
+Em **Inventário → Cadastro**, escolha a categoria e abra o lápis do equipamento. O campo **Cor do ícone no mapa** também aparece em OLTs, racks, switches, roteadores (incluindo MikroTik), postes, splitters, servidores, DIO/ODF, módulos ópticos e patch cords.
+
+Em OLTs, switches e roteadores, **Formato do ícone no mapa** permite escolher o desenho do painel ou chassi. O modo automático distingue alguns modelos reconhecidos (por exemplo, Huawei MA5800-X2 e MA5800-X17, ZTE C620 e C600 e MikroTik CCR2116) e usa o formato genérico da categoria para os demais. Essa escolha é visual: funciona para qualquer marca e modelo e não altera o fabricante, as portas cadastradas, o rack, a topologia ou as bolinhas de status.
+
+Referências: [Huawei MA5800](https://carrier.huawei.com/en/products/fixed-network/access/OLT/smart-ng-olt-ma5800), [ZTE C620](https://www.zte.com.cn/global/home_and_enterprise/campus_network/zxa10_c620.html), [ZTE C600](https://www.zte.com.cn/global/home_and_enterprise/campus_network/zxa10_c600.html) e [MikroTik CCR2116](https://mikrotik.com/product/ccr2116_12g_4splus).
+
 ### Catálogo de splitters ópticos
 
 A migração 029 inclui 52 perfis iniciais em **Inventário → Catálogo → Equipamentos**, pesquisáveis por `SPL-`, tipo ou razão. Inclui PLC balanceados (1×2 a 1×128, inclusive 1×12; 2×2 a 2×128), FBT balanceados e desbalanceados (por exemplo 1×2 1/99 a 40/60) e PLC desbalanceados, incluindo derivações 1×5, 1×9 e 1×17.

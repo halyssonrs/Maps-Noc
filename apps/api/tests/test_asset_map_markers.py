@@ -22,7 +22,6 @@ def test_marker_color_is_optional_validated_and_does_not_change_assets_or_links(
         assert reply.status_code == 201, reply.text
         return reply.json()["id"]
 
-    assert client.post(root + "/assets", json=payload("pole", marker_color="red")).status_code == 422
     pole = create("pole")
     cto = create("cto", mount_id=pole, marker_color="blue", cto_capacity=8)
     splice = create("splice", mount_id=pole, marker_color="graphite")
@@ -37,7 +36,7 @@ def test_marker_color_is_optional_validated_and_does_not_change_assets_or_links(
         url = f"{root}/assets/{asset_id}"
         assert client.patch(url, json={"marker_color": "not-in-palette"}).status_code == 422
         assert client.patch(url, json={"marker_color": new_color}).status_code == 200
-    assert client.patch(f"{root}/assets/{pole}", json={"marker_color": "green"}).status_code == 422
+    assert client.patch(f"{root}/assets/{pole}", json={"marker_color": "green"}).status_code == 200
     current = assets()
     assert [current[ct]["marker_color"] for ct in (cto, splice, ont)] == ["purple", None, "white"]
     for asset_id in (cto, splice, ont):

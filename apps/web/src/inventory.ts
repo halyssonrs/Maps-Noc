@@ -1,3 +1,4 @@
+import { hardwareSprite, isHardwareKind, type MarkerStyle } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerSprite, type MarkerColor } from './assetMapSymbols';
 import { cableMapColor } from './cableMapColors';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
@@ -33,6 +34,7 @@ export type InventoryTable = 'sites' | 'assets' | 'ports' | 'cables' | 'customer
 
 export interface Asset extends LocationRecord {
   marker_color?: MarkerColor | null;
+  marker_style?: MarkerStyle | null;
   kind: AssetKind;
   site_id: number | null;
   mount_id: number | null;
@@ -391,7 +393,8 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
     ...data.assets.map((record) => ({ record, kind: styleKind[record.kind] ?? 'pop',
       description: [inventoryTitles[record.kind], record.vendor, record.model].filter(Boolean).join(' · '),
       status: statuses?.get(record.id) ?? (['olt', 'ont', 'router', 'switch'].includes(record.kind) ? 'unavailable' : undefined),
-      assetId: record.id, markerIcon: isOpticalMarkerKind(record.kind) ? markerSprite(record.kind, record.marker_color) : record.kind === 'odf' ? 'odf' : undefined })),
+      assetId: record.id, markerIcon: isOpticalMarkerKind(record.kind) ? markerSprite(record.kind, record.marker_color)
+        : isHardwareKind(record.kind) ? hardwareSprite(record.kind, record.marker_color, [record.vendor, record.model].filter(Boolean).join(" "), record.marker_style) : undefined })),
     ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: customers?.get(record.id), assetId: undefined, markerIcon: undefined })),
   ].map(({ record, kind, description, status, assetId, markerIcon }) => ({
     type: 'Feature', geometry: record.geometry,

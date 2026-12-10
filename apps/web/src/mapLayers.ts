@@ -1,3 +1,4 @@
+import { paintHardwareSprite } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerColors, markerHousingColor, markerSprite, opticalMarkerKinds, paintOpticalMarker, type MarkerColor } from './assetMapSymbols';
 import { defaultCableMapColor } from './cableMapColors';
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
@@ -108,8 +109,6 @@ function registerIcons(map: Map): void {
       canvasIcon(map, markerSprite(kind, color), ctx => paintOpticalMarker(ctx, kind, markerHousingColor(kind, color)));
     }
   }
-  const odfColor = categories.find(({ id }) => id === 'splice')!.color;
-  canvasIcon(map, 'odf', ctx => paintAsset(ctx, 'splice', odfColor));
   const counts = Array.from({ length: 98 }, (_, index) => String(index + 2));
   for (const count of [...counts, '99+']) {
     canvasIcon(map, `cluster-${count}`, (ctx) => {
@@ -228,7 +227,12 @@ function updateSource(map: Map, id: string, data: FeatureCollection): void {
 
 export function syncNetwork(map: Map, visible: MapLayers['visible'], network?: MapLayers['network']): void {
   updateSource(map, 'noc-links', featureCollection((network?.lines ?? connections).filter(({ properties }) => visible[properties.kind])));
-  updateSource(map, nodes, featureCollection((network?.nodes ?? assets).filter(({ properties }) => visible[properties.kind])));
+  const visibleNodes = (network?.nodes ?? assets).filter(({ properties }) => visible[properties.kind]);
+  const hardwareSprites = new Set(visibleNodes.map(({ properties }) => properties.marker_icon).filter(
+    (sprite): sprite is string => Boolean(sprite?.startsWith('hw:')),
+  ));
+  for (const sprite of hardwareSprites) canvasIcon(map, sprite, ctx => paintHardwareSprite(ctx, sprite));
+  updateSource(map, nodes, featureCollection(visibleNodes));
 }
 
 export function syncImports(map: Map, imports: ImportLayer[]): void {

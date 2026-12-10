@@ -203,6 +203,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 31) AS equipment
     \ir /opt/soul/migrations/031_equipment_map_markers.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 32) AS hardware_map_symbols_upgraded \gset
+\if :hardware_map_symbols_upgraded
+\else
+    \ir /opt/soul/migrations/032_hardware_map_symbols.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

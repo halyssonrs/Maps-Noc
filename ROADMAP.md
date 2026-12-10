@@ -266,3 +266,7 @@ A migração 030 habilita cores automáticas por capacidade e uma cor opcional p
 ### Ícones da infraestrutura óptica
 
 A migração 031 permite escolher a cor por CTO, caixa de emenda e ONU/ONT. O mapa usa símbolos distintos para cada equipamento sem alterar os indicadores operacionais. [Como editar](README.md#ícones-de-cto-caixa-de-emenda-e-onuont).
+
+### Identificação visual dos equipamentos de rede
+
+A migração 032 amplia a paleta para todo o cadastro de equipamentos e acrescenta formatos de OLT, switch e roteador. A alternativa manual também funciona para modelos não reconhecidos. [Como editar](README.md#ícones-dos-demais-equipamentos).
