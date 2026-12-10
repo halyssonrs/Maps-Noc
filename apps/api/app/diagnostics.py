@@ -4,7 +4,7 @@ from collections import defaultdict
 from hashlib import sha256
 from math import isfinite
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
@@ -33,9 +33,19 @@ class Optical(InventoryModel):
     max_age: Age = 300
 
 
+class LocatorAlarm(InventoryModel):
+    onu: Code
+    key: ItemKey
+    kind: Literal["los", "power_loss"]
+    active_value: Annotated[float, Field(allow_inf_nan=False)]
+    via_olt: bool = False
+    max_age: Age = 180
+
+
 class Rules(InventoryModel):
     uplinks: Annotated[list[Uplink], Field(max_length=2000)] = []
     optical: Annotated[list[Optical], Field(max_length=20000)] = []
+    locator_alarms: Annotated[list[LocatorAlarm], Field(max_length=20000)] = []
 
 
 def load_rules(mode):

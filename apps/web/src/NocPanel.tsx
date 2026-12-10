@@ -1,3 +1,5 @@
+import { IncidentLocations } from './IncidentLocations';
+import type { CableRecord } from './inventory';
 import { Activity, Settings2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { sampleTime, rate } from './monitoring';
@@ -62,11 +64,12 @@ function Stat({ label, value }: { label: string; value: number }) {
   return <div className="inv-record noc-stat"><span>{label}</span><strong>{value.toLocaleString('pt-BR')}</strong></div>;
 }
 
-export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, onClose }: {
+export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, cables, onLocateIncident, onClose }: {
   data: Snapshot | null; view: ReturnType<typeof sliceNoc> | null; filters: Filters;
   live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean;
   onFilters: (filters: Filters) => void; onClose: () => void;
   onOpenSplice?: (id: number) => void;
+  cables: CableRecord[]; onLocateIncident: (ponId: number) => void;
 }) {
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
@@ -124,6 +127,8 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           </div>
           <p className="inv-muted">Sessões por serviço · {view.sessionCounts.online} ativas · {view.sessionCounts.offline} encerradas · {view.sessionCounts.stale} desatualizadas · {view.sessionCounts.unavailable} sem evidência</p>
         </section>
+        <IncidentLocations report={live === 'live' ? data.localization : undefined} rows={live === 'live' ? view.localizations : []}
+          cables={cables} ports={view.ports} olts={view.olts} onLocate={onLocateIncident} />
         <section className="inv-stack" aria-label="Impacto na rede óptica">
           <h3>Impacto na rede óptica</h3>
           <div className="inv-grid">

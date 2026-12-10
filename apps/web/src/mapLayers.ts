@@ -29,6 +29,7 @@ export interface MapLayers {
   searchPoint: Coordinate | null;
   network?: ReturnType<typeof networkFrom>;
   trace: FeatureCollection | null;
+  suspects?: FeatureCollection | null;
 }
 
 const nodes = 'noc-nodes';
@@ -129,7 +130,7 @@ export function installLayers(map: Map, clustering: boolean): void {
       noc_state: ['max', ['match', ['get', 'operational_status'], 'offline', 6, 'affected', 5, 'high', 4, 'stale', 3, 'unavailable', 2, 'online', 1, 0]],
     },
   });
-  for (const id of ['noc-imports', 'noc-paths', 'noc-search', 'noc-trace']) {
+  for (const id of ['noc-imports', 'noc-paths', 'noc-search', 'noc-trace', 'noc-suspects']) {
     map.addSource(id, { type: 'geojson', data: featureCollection([]) });
   }
   map.addLayer({
@@ -194,6 +195,9 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-search-point', type: 'circle', source: 'noc-search',
     paint: { 'circle-color': '#68b3ff', 'circle-radius': 6, 'circle-stroke-width': 3, 'circle-stroke-color': '#eef7ff',
       'circle-translate': [0, -26] } });
+  map.addLayer({ id: 'noc-suspect-line', type: 'line', source: 'noc-suspects',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ff9350', 'line-width': 7, 'line-dasharray': [1.6, .85] } });
   map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],
@@ -253,4 +257,8 @@ export function syncSearch(map: Map, coordinate: Coordinate | null): void {
 
 export function syncTrace(map: Map, trace: FeatureCollection | null): void {
   updateSource(map, 'noc-trace', trace ?? featureCollection([]));
+}
+
+export function syncSuspects(map: Map, suspects: FeatureCollection | null | undefined): void {
+  updateSource(map, 'noc-suspects', suspects ?? featureCollection([]));
 }

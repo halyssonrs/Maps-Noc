@@ -165,7 +165,24 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
 
   const noc = useNocStream(Boolean(inventory) || nocOpen);
   const nocData = noc.snapshot;
+  const [faultPon, setFaultPon] = useState<number | null>(null);
   const nocView = useMemo(() => nocData ? sliceNoc(nocData, nocFilters) : null, [nocData, nocFilters]);
+  const suspectFeatures = useCallback((ponId: number | null): FeatureCollection => {
+    const candidateIds = new Set(nocView?.localizations
+      .filter(row => ponId === null || row.pon_id === ponId).flatMap(row => row.candidates.map(item => item.cable_id)));
+    return { type: 'FeatureCollection', features: (inventory?.cables ?? []).filter(cable => candidateIds.has(cable.id))
+      .map(cable => ({ type: 'Feature', geometry: cable.geometry, properties: { cable_id: cable.id, cable: cable.code } })) };
+  }, [nocView, inventory]);
+  const mapSuspects = useMemo(() => noc.state === 'live' && role !== 'viewer' ? suspectFeatures(faultPon) : null,
+    [noc.state, role, suspectFeatures, faultPon]);
+  function locateFault(ponId: number) {
+    setFaultPon(ponId);
+    const features = suspectFeatures(ponId);
+    if (features.features.length) {
+      if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false);
+      map.current?.fit(features);
+    }
+  }
   const monitorActive = Boolean(inventory) || monitoringOpen;
   useEffect(() => {
     if (!monitorActive) return;
@@ -721,7 +738,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <div className="map-viewport">
             <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
               draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} trace={tracedFeatures} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
+              network={network} trace={tracedFeatures} suspects={mapSuspects} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={(index, point) => setPicker(current => {
                 if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;
@@ -755,6 +772,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </div>}
             {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
+            {Boolean(mapSuspects?.features.length) && <div className="suspect-map-key">
+              <i /> {faultPon === null ? 'Trechos suspeitos' : 'Trechos suspeitos desta PON'}
+              {faultPon !== null && <button type="button" className="plain-button" onClick={() => setFaultPon(null)}>Mostrar todos</button>}
+            </div>}
             {tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
               <div className="trace-map-heading">
                 <span><i /> {traceSeed ? `${traceSeed.cable} · FO ${traceSeed.strand}` : 'Caminho óptico'}</span>
@@ -852,7 +873,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         }} />}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
-          canConfigure={role !== 'operator'} onFilters={setNocFilters}
+          canConfigure={role !== 'operator'} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}
+          cables={inventory?.cables ?? []} onLocateIncident={locateFault}
           onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}
           onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
         {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} />}

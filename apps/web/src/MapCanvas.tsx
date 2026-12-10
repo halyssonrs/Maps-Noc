@@ -8,7 +8,7 @@ import { demoEnabled } from './demoMode';
 import { center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
 import {
-  clusterLayer, clusterSource, installLayers, selectableLayers, syncImports, syncNetwork, syncPaths, syncSearch, syncTrace, type MapLayers,
+  clusterLayer, clusterSource, installLayers, selectableLayers, syncImports, syncNetwork, syncPaths, syncSearch, syncTrace, syncSuspects, type MapLayers,
 } from './mapLayers';
 
 export type BaseStatus = 'loading' | 'online' | 'offline' | 'unavailable';
@@ -149,6 +149,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       syncPaths(map, state.paths, state.draft);
       syncSearch(map, state.searchPoint);
       syncTrace(map, state.trace);
+      syncSuspects(map, state.suspects);
       setReady(true);
     });
 
@@ -436,6 +437,10 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     const map = instance.current;
     if (map) syncTrace(map, props.trace);
   }, [props.trace]);
+  useEffect(() => {
+    const map = instance.current;
+    if (map) syncSuspects(map, props.suspects);
+  }, [props.suspects]);
 
   return (
     <>

@@ -17,7 +17,18 @@ export type Hypothesis = {
   evidence: { source: string; at: number; detail: string }[];
 };
 
+export type Localization = {
+  olt_id: number; pon_id: number;
+  outcome: 'no_event' | 'insufficient_data' | 'isolated' | 'upstream_or_power' | 'no_common_segment' | 'ambiguous' | 'candidate';
+  confidence: 'none' | 'low' | 'medium';
+  candidates: { cable_id: number; scope: 'cable' | 'fiber'; fiber_ids: number[] }[];
+  affected_onu_ids: number[]; affected_cto_ids: number[]; comparison_onu_count: number;
+  evidence: { source: string; kind: string; observed_at: number; count: number }[];
+};
+
 export interface Snapshot {
+  localization?: { mode: 'live' | 'demo' | 'mixed' | 'disabled'; quality: 'ok' | 'mixed' | 'disabled' | 'unavailable';
+    results: Localization[]; unmapped_service_count: number };
   diagnoses?: Hypothesis[];
   diagnostic_rules_valid?: boolean;
   type: 'snapshot';
@@ -150,5 +161,6 @@ export function sliceNoc(data: Snapshot, filters: Filters) {
     return row.asset_id !== null && assets.has(row.asset_id);
   });
   return { scoped, sites: selectedSites, assets, cables, olts: olts.filter(olt => selectedOlts.has(olt.id)), ports, onus, ctos,
-    customers, clientCounts, sessionCounts, backbone, alarms, diagnoses };
+    customers, clientCounts, sessionCounts, backbone, alarms, diagnoses,
+    localizations: (data.localization?.results ?? []).filter(row => !scoped || ponIds.has(row.pon_id)) };
 }

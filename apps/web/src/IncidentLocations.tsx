@@ -1,0 +1,63 @@
+import { Crosshair } from 'lucide-react';
+import type { CableRecord } from './inventory';
+import type { Localization, Snapshot } from './noc';
+
+const outcomeLabels: Record<Localization['outcome'], string> = {
+  candidate: 'Trecho candidato',
+  ambiguous: 'Mais de um trecho possível',
+  insufficient_data: 'Dados insuficientes',
+  isolated: 'Queda isolada',
+  upstream_or_power: 'Verificar OLT, PON ou energia',
+  no_common_segment: 'Nenhum trecho comum confirmado',
+  no_event: 'Sem queda observada',
+};
+const evidenceLabels: Record<string, string> = {
+  confirmed_stops_in_window: 'ONUs com encerramento PPPoE na mesma janela',
+  online_after_last_stop_with_complete_path: 'ONUs online usadas na comparação',
+  candidate_segments_after_online_comparison: 'Cabos candidatos após comparar os caminhos',
+  affected_paths_missing_or_conflicting: 'Caminhos ausentes ou conflitantes',
+  affected_paths_have_no_common_cable: 'Os caminhos afetados não têm um cabo em comum',
+  observations_without_current_stops: 'ONUs com sessão online na leitura',
+  los: 'Perda de sinal (LOS) configurada no Zabbix',
+  olt_down: 'OLT indisponível no Zabbix',
+  pon_down: 'Porta PON indisponível no Zabbix',
+  power_loss: 'Sinal configurado de falta de energia',
+};
+
+export function IncidentLocations({ report, rows, cables, ports, olts, onLocate }: {
+  report: Snapshot['localization']; rows: Localization[]; cables: CableRecord[];
+  ports: Snapshot['ports']; olts: Snapshot['olts']; onLocate: (ponId: number) => void;
+}) {
+  const byCable = new Map(cables.map(cable => [cable.id, cable]));
+  const cablesByFiber = new Map(cables.map(cable => [cable.id, cable.code]));
+  const readable = rows.filter(row => row.outcome !== 'no_event');
+  return <section className="inv-stack" aria-label="Localização de falhas">
+    <h3>Localização de falhas</h3>
+    <p className="inv-muted">Mostra trechos prováveis pelo inventário. Não confirma um rompimento nem aponta a casa do cliente.</p>
+    {report?.mode === 'demo' && <p className="inv-muted">Dados de demonstração</p>}
+    {report?.quality === 'mixed' && <p className="inv-muted">Fontes de teste e fontes reais não são combinadas.</p>}
+    {report?.quality === 'disabled' && <p className="inv-muted">Accounting RADIUS desativado.</p>}
+    {(!report || report.quality === 'unavailable') && <p className="inv-muted">Dados insuficientes para localizar.</p>}
+    {report?.quality === 'ok' && !readable.length && <p className="inv-muted">Nenhuma queda em análise neste recorte.</p>}
+    {(report?.unmapped_service_count ?? 0) > 0 && <p className="inv-muted">{report!.unmapped_service_count} serviço(s) sem vínculo completo com uma PON.</p>}
+    {readable.map(row => {
+      const pon = ports.find(port => port.id === row.pon_id);
+      const olt = olts.find(asset => asset.id === row.olt_id);
+      const hasGeometry = row.candidates.some(candidate => byCable.has(candidate.cable_id));
+      return <article className="inv-record incident-location" key={row.pon_id} data-outcome={row.outcome}>
+        <strong>{outcomeLabels[row.outcome]} · {olt?.code ?? 'OLT'} / {pon?.label ?? 'PON'}</strong>
+        <small>{row.affected_onu_ids.length} ONU(s) · {row.affected_cto_ids.length} CTO(s)
+          {row.confidence !== 'none' ? ` · Confiança ${row.confidence === 'medium' ? 'média' : 'baixa'}` : ''}</small>
+        {row.candidates.length > 0 && <ul>{row.candidates.map(candidate => <li key={candidate.cable_id}>
+          {cablesByFiber.get(candidate.cable_id) ?? `Cabo #${candidate.cable_id}`}
+          {candidate.scope === 'fiber' ? ` · falha parcial, ${candidate.fiber_ids.length} fibra(s) candidata(s)` : ''}
+        </li>)}</ul>}
+        {hasGeometry && <button type="button" className="inv-secondary" onClick={() => onLocate(row.pon_id)}>
+          <Crosshair size={15} /> Ver trechos no mapa
+        </button>}
+        {row.evidence.length > 0 && <details><summary>Ver evidências</summary><ul>{row.evidence.map(item =>
+          <li key={item.kind}>{item.source} · {evidenceLabels[item.kind] ?? 'Amostra'} ({item.count})</li>)}</ul></details>}
+      </article>;
+    })}
+  </section>;
+}

@@ -1,9 +1,11 @@
+import os
 from collections import defaultdict
 from time import time
 
 from .monitoring import BINDINGS, all_rules, checkpoint, consistent_read
 from .diagnostics import WINDOW, configured_signals, load_rules, optical_hypotheses, pppoe_hypotheses
 from .radius import subscriber_observations
+from .noc_locator import evaluate, locator_alarms, locator_paths, source_mode
 from .zabbix_metrics import equipment_state, matching_templates, quality, scaled_value, series, vendor_name
 
 
@@ -157,8 +159,13 @@ def snapshot(db, now=None):
         cto["onus"] = sorted(set(cto["onus"]))
 
     services = db.execute(
-        """SELECT customer_id, pppoe_login, ont_port_id FROM noc.access_service
-           WHERE active AND customer_id IS NOT NULL ORDER BY customer_id, id"""
+        """SELECT s.id AS service_id, s.customer_id, s.pppoe_login, s.ont_port_id, p.asset_id AS onu_id,
+                  n.pon_port_id AS reviewed_pon_id, pon.asset_id AS reviewed_olt_id
+           FROM noc.access_service s JOIN noc.customer cust ON cust.id = s.customer_id
+           JOIN noc.port p ON p.id = s.ont_port_id
+           LEFT JOIN noc.onu_registration n ON n.onu_asset_id = p.asset_id
+           LEFT JOIN noc.port pon ON pon.id = n.pon_port_id
+           WHERE s.active AND cust.deleted_at IS NULL ORDER BY s.customer_id, s.id"""
     ).fetchall()
     alarms = db.execute(
         """SELECT p.id, p.host_id, p.name, p.severity, p.opened_at, p.acknowledged, h.name AS host_name
@@ -169,6 +176,11 @@ def snapshot(db, now=None):
     diagnoses = optical_hypotheses(olts, ports, onus.values(), ctos.values(), equipment, samples)
     diagnoses.extend(configured_signals(db, rules, links, equipment, link_items,
                                         {asset: onu["pon_ids"] for asset, onu in onus.items()}, now))
+    mode = source_mode(sync["mode"], os.getenv("SOUL_RADIUS_SOURCE", "disabled"))
+    paths = locator_paths(db, services) if mode in ("live", "demo") and services else ()
+    locator_signals = locator_alarms(db, rules, equipment, samples, olts, ports, link_items, paths, now) if (
+        mode in ("live", "demo") and sync["last_success"] and not sync["failure"] and now - sync["last_success"] <= 180
+    ) else ()
     # The external Accounting query runs after the local consistent snapshot transaction.
     return {
         "generated_at": now, "diagnoses": diagnoses, "diagnostic_rules_valid": rules_valid, "sites": sites, "olts": olts, "ports": ports, "onus": list(onus.values()),
@@ -180,14 +192,15 @@ def snapshot(db, now=None):
         },
         "alarms": [{**row, "asset_id": host_assets.get(row["host_id"])} for row in alarms],
         "backbone": [backbone_sample(row, link_items, now, sync) for row in links],
-    }, services, onu_by_port
+    }, services, onu_by_port, mode, paths, locator_signals
 
 
-def collect(connection):
+def collect_details(connection):
     with connection() as db:
-        data, services, onu_by_port = snapshot(db)
+        data, services, onu_by_port, mode, paths, locator_signals = snapshot(db)
     states, quality = subscriber_observations({row["pppoe_login"] for row in services})
     data["radius"] = quality
+    data["localization"], readings = evaluate(mode, quality, paths, services, states, locator_signals, int(time()))
     observations = []
     for row in services:
         observed = states.get(row["pppoe_login"], {"state": "unavailable", "observed_at": None, "nas": None})
@@ -205,4 +218,8 @@ def collect(connection):
     data["sessions"] = [{key: row[key] for key in ("customer_id", "pon_id", "state")} for row in observations]
     data["scope_assets"] = {asset: sorted(ports) for asset, ports in data["scope_assets"].items()}
     data["scope_cables"] = {cable: sorted(ports) for cable, ports in data["scope_cables"].items()}
-    return data
+    return data, paths, readings
+
+
+def collect(connection):
+    return collect_details(connection)[0]

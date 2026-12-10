@@ -321,7 +321,15 @@ cd apps/api
 python -m pytest -q tests/test_incident_locator.py
 ```
 
-O cenário adicional do caminho real em PostgreSQL/PostGIS exige um banco **descartável** com as migrações e os dados fictícios, `SOUL_INVENTORY_TEST_DB=1` e `SOUL_DATABASE_URL` apontando para esse banco. O piloto ainda não aparece no painel, não consulta equipamentos por conta própria e não envia notificações.
+O cenário adicional do caminho real em PostgreSQL/PostGIS exige um banco **descartável** com as migrações e os dados fictícios, `SOUL_INVENTORY_TEST_DB=1` e `SOUL_DATABASE_URL` apontando para esse banco. O motor usa a coleta existente e mostra o resultado em **Painel NOC → Localização de falhas**. **Ver trechos no mapa** destaca só os cabos candidatos. Laranja tracejado significa suspeita, não rompimento confirmado. Fontes de demonstração e reais não são combinadas.
+
+Por padrão, o localizador usa as leituras configuradas de disponibilidade da OLT e da PON. Se houver um item confiável de LOS ou falta de energia, acrescente `locator_alarms` ao mesmo arquivo JSON de diagnóstico. Exemplo de formato com códigos fictícios:
+
+```json
+{"locator_alarms":[{"onu":"ONT-EXEMPLO","kind":"los","key":"onu.los[{pon},{onu_id}]","active_value":1,"via_olt":true,"max_age":180}]}
+```
+
+Use apenas uma chave e um valor que de fato representem aquele estado no fabricante/template. Com `via_olt:true`, a associação ONU/PON deve estar revisada. Para um item lido diretamente na ONU, use `via_olt:false` e a chave literal. O painel não interpreta nomes de eventos como prova de LOS.
 
 ## Editor GIS FTTH
 
