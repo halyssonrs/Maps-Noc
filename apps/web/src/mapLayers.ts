@@ -37,9 +37,11 @@ export interface MapLayers {
 
 const nodes = 'noc-nodes';
 const markerLayer = 'noc-marker';
+const popSiteLayer = 'noc-pop-site';
+const isPopSite: ExpressionSpecification = ['all', ['==', ['get', 'kind'], 'pop'], ['!', ['has', 'marker_icon']]];
 const groupLayer = 'noc-group';
 const importColor: ExpressionSpecification = ['match', ['get', 'preview_status'], 'ready', '#62daa8', 'duplicate', '#f2c460', 'pending', '#ff9d52', 'rejected', '#ff8197', '#70adff'];
-export const selectableLayers = [markerLayer, 'noc-connection', 'noc-import-point', 'noc-import-line', 'noc-import-fill',
+export const selectableLayers = [popSiteLayer, markerLayer, 'noc-connection', 'noc-import-point', 'noc-import-line', 'noc-import-fill',
   'noc-geogrid-point', 'noc-geogrid-line'];
 export const clusterLayer = groupLayer;
 export const clusterSource = nodes;
@@ -186,8 +188,13 @@ export function installLayers(map: Map, clustering: boolean): void {
     },
   });
   map.addLayer({
-    id: markerLayer, type: 'symbol', source: nodes, filter: ['!', ['has', 'point_count']],
+    id: markerLayer, type: 'symbol', source: nodes, filter: ['all', ['!', ['has', 'point_count']], ['!', isPopSite]],
     layout: { 'icon-image': ['coalesce', ['get', 'marker_icon'], ['get', 'kind']], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+  });
+  // Imported devices can share the POP coordinates; the site must stay visible and clickable.
+  map.addLayer({
+    id: popSiteLayer, type: 'symbol', source: nodes, filter: ['all', ['!', ['has', 'point_count']], isPopSite],
+    layout: { 'icon-image': 'pop', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
   });
   map.addLayer({
     id: 'noc-operational-status', type: 'circle', source: nodes,

@@ -21,7 +21,7 @@ test('separa a casinha do POP do chassi da OLT e abre o POP ao clicar', async ({
     const map = (window as any).__soulMap;
     return [pop, olt].map((point, index) => {
       const wanted = index === 0 ? 'POP-FICTICIO' : 'OLT-FICTICIA';
-      const feature = map.queryRenderedFeatures(map.project(point), { layers: ['noc-marker'] })
+      const feature = map.queryRenderedFeatures(map.project(point), { layers: ['noc-pop-site', 'noc-marker'] })
         .find((item: any) => item.properties.name === wanted);
       const sprite = feature?.properties.marker_icon ?? feature?.properties.kind;
       return sprite && map.hasImage(sprite) ? sprite : null;

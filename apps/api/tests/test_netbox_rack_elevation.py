@@ -1,0 +1,110 @@
+from copy import deepcopy
+import os
+from uuid import uuid4
+
+import pytest
+from psycopg import connect
+from psycopg.rows import dict_row
+
+from app.netbox_plan import LocalState, NetBoxDump, SyncOptions, build_plan
+from app.netbox_sync import apply_preview, load_local, preview_token, save_preview
+from app.netbox_rack_plan import number_in_u
+
+
+def example(seed=780001):
+    site, rack = seed, seed + 10
+    specs = [
+        ("OLT-FRONT", "2.0", "front", 2, False),
+        ("SWITCH-REAR", "2.0", "rear", 2, False),
+        ("SERVER-DEEP", "5.5", "front", 1.5, True),
+        ("SWITCH-CONFLICT", "6.5", "rear", 1, False),
+        ("SWITCH-ZERO", None, None, 0, False),
+        ("SWITCH-OUTSIDE", "12.0", "front", 2, False),
+    ]
+    return NetBoxDump(
+        sites=[{"id": site, "name": f"POP NOC {seed}", "latitude": -23.5, "longitude": -46.6}],
+        racks=[{"id": rack, "name": f"Rack NOC {seed}", "site": {"id": site},
+                "u_height": 12, "starting_unit": 1, "desc_units": True}],
+        device_types=[{"id": seed + 100 + i, "u_height": height, "is_full_depth": depth}
+                      for i, (_, _, _, height, depth) in enumerate(specs)],
+        devices=[{"id": seed + 200 + i, "name": f"{name}-{seed}", "site": {"id": site}, "rack": {"id": rack},
+                  "position": unit, "face": {"value": face} if face else None,
+                  "device_type": {"id": seed + 100 + i, "model": f"Modelo {i}"}}
+                 for i, (name, unit, face, _, _) in enumerate(specs)],
+    )
+
+
+def mount_plan(plan):
+    return [item for item in plan.items if item.object_type == "rack_placement"]
+
+
+def test_preview_understands_two_faces_half_u_depth_and_no_u():
+    dump = example()
+    plan = build_plan(dump, LocalState(), SyncOptions())
+    by_record = mount_plan(plan)
+    assert [item.action for item in by_record] == ["create", "create", "create", "conflict", "create", "conflict"]
+    assert by_record[1].payload["face"] == "rear"
+    assert by_record[2].payload["unit"] == 5.5 and by_record[2].payload["height"] == 1.5
+    assert by_record[3].conflicts == ["sobreposicao"]
+    assert by_record[4].payload["unit"] is None and by_record[4].payload["height"] == 0
+    assert by_record[5].conflicts == ["posicao_invalida"]
+    assert not mount_plan(build_plan(dump, LocalState(), SyncOptions(include_racks=False)))
+    assert number_in_u("0.5") == 0.5
+    assert number_in_u("2.25") is None and number_in_u("NaN") is None
+
+
+def test_preview_adopts_existing_rack_respects_manual_slots_and_pop_coordinates():
+    dump = example()
+    dump.sites[0].update(latitude=None, longitude=None)
+    state = LocalState(
+        sites=[{"id": 1, "name": dump.sites[0]["name"], "code": "LOCAL", "latitude": -23.5, "longitude": -46.6}],
+        assets=[{"id": 2, "kind": "rack", "name": dump.racks[0]["name"], "code": "RACK-LOCAL", "site_id": 1,
+                 "slot_count": 12}, {"id": 3, "kind": "switch", "code": "MANUAL", "site_id": 1, "mount_id": 2, "slot": 2}],
+    )
+    plan = build_plan(dump, state, SyncOptions())
+    rack = next(i for i in plan.items if i.object_type == "rack")
+    assert rack.action == "update" and rack.local_id == 2
+    assert [i.action for i in mount_plan(plan)[:2]] == ["conflict", "conflict"]
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Requer PostgreSQL descartável com migração 033.")
+def test_apply_recovers_legacy_rack_links_and_rechecks_stale_previews():
+    seed = 1_000_000 + int(uuid4().hex[:7], 16)
+    dump = example(seed)
+    with connect(os.environ["SOUL_DATABASE_URL"], row_factory=dict_row) as db:
+        def save(d):
+            plan = build_plan(d, load_local(db), SyncOptions())
+            token = preview_token({}, plan)
+            return save_preview(db, {}, plan, token), token, plan
+
+        source = db.execute("SELECT id FROM noc.integration_source WHERE code = 'netbox'").fetchone()["id"]
+        result = db.execute("""INSERT INTO noc.netbox_object (source_id, object_type, object_id, payload, fingerprint)
+                               VALUES (%s, 'rack', %s, '{}', 'legacy') RETURNING id""",
+                            (source, dump.racks[0]["id"])).fetchone()
+        db.execute("UPDATE noc.netbox_object SET local_id = id WHERE id = %s", (result["id"],))
+        pre, token, plan = save(dump)
+        assert next(i for i in plan.items if i.object_type == "rack").action == "create"
+        apply_preview(db, pre, token)
+        state = load_local(db)
+        kind, rid = state.objects["rack", dump.racks[0]["id"]]
+        assert kind == "asset" and state.rack_layouts[rid]["descending"]
+        slots = {p["title"]: p for p in state.rack_placements if p["rack_id"] == rid}
+        assert len(slots) == 4
+        assert next(p for p in slots.values() if p["face"] == "rear")["unit"] == 2
+        unchanged = save(dump)[2]
+        assert [p.action for p in mount_plan(unchanged)] == ["skip", "skip", "skip", "conflict", "skip", "conflict"]
+
+        move = deepcopy(dump)
+        move.devices[0]["position"] = 8
+        pre, token, _ = save(move)
+        later = deepcopy(dump)
+        later.devices[0]["position"] = 9
+        other, token2, _ = save(later)
+        apply_preview(db, other, token2)
+        with pytest.raises(RuntimeError, match="mudou depois da prévia"), db.transaction():
+            apply_preview(db, pre, token)
+
+        later.devices[0].update(rack=None, position=None)
+        final, final_token, _ = save(later)
+        apply_preview(db, final, final_token)
+        assert len([p for p in load_local(db).rack_placements if p["rack_id"] == rid]) == 3

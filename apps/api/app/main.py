@@ -142,6 +142,11 @@ SNAPSHOT_QUERIES = {
                  JOIN noc.asset ua ON ua.id = up.asset_id AND ua.deleted_at IS NULL
                  JOIN noc.asset da ON da.id = down.asset_id AND da.deleted_at IS NULL
                  ORDER BY e.id""",
+    "rack_layouts": """SELECT r.rack_id, r.start_unit, r.descending FROM noc.netbox_rack_layout r
+                       JOIN noc.asset a ON a.id = r.rack_id AND a.deleted_at IS NULL""",
+    "rack_placements": """SELECT p.asset_id, p.rack_id, p.unit::float8 AS unit, p.height::float8 AS height, p.face, p.full_depth
+                          FROM noc.netbox_rack_placement p JOIN noc.asset a ON a.id = p.asset_id AND a.deleted_at IS NULL
+                          JOIN noc.asset r ON r.id = p.rack_id AND r.deleted_at IS NULL AND r.site_id = a.site_id""",
     "ctos": CTO_OCCUPANCY,
     "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, splitter_catalog, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template WHERE deleted_at IS NULL ORDER BY name",
     "cable_templates": """SELECT id, code, name, construction, vendor, model, strand_count, fibers_per_tube,

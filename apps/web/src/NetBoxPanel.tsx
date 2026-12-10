@@ -392,6 +392,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
             <select value={type} onChange={(event) => { setType(event.target.value); setPage(0); }} aria-label="Filtrar por tipo">
               <option value="">Todos os tipos</option>
               {netBoxObjectTypes.map((key) => <option key={key} value={key}>{netBoxObjectLabels[key]}</option>)}
+              <option value="rack_placement">Montagem no rack</option>
             </select>
             <label className="netbox-search">
               <Search size={14} />
@@ -407,7 +408,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
               <tbody>
                 {items.map((item) => (
                   <tr key={`${item.object_type}-${item.netbox_id}`}>
-                    <td>{netBoxObjectLabels[item.object_type] ?? item.object_type}</td>
+                    <td>{item.object_type === 'rack_placement' ? 'Montagem no rack' : netBoxObjectLabels[item.object_type] ?? item.object_type}</td>
                     <td className="netbox-title">{item.title}</td>
                     <td><span className={`netbox-action netbox-action-${item.action}`}>{netBoxActionLabels[item.action]}</span></td>
                     <td className="netbox-detail">{item.detail || (item.conflicts.length ? item.conflicts.join(', ') : '—')}</td>

@@ -252,7 +252,24 @@ export interface PendingCto {
   geometry: PointGeometry;
 }
 
+export interface RackLayout {
+  rack_id: number;
+  start_unit: number;
+  descending: boolean;
+}
+
+export interface RackPlacement {
+  rack_id: number;
+  asset_id: number;
+  unit: number | null;
+  height: number;
+  face: 'front' | 'rear' | null;
+  full_depth: boolean | null;
+}
+
 export interface Inventory {
+  rack_layouts?: RackLayout[];
+  rack_placements?: RackPlacement[];
   pending_ctos?: PendingCto[];
   catalog_type_codes?: CatalogTypeCode[];
   projects?: GisProject[];

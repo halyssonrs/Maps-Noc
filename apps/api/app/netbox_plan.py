@@ -17,6 +17,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from .netbox_rack_plan import add_placements
+
 
 @dataclass
 class PlanItem:
@@ -87,6 +89,8 @@ class LocalState:
     templates: list[dict[str, Any]] = field(default_factory=list)
     objects: dict[tuple[str, int], tuple[str | None, int | None]] = field(default_factory=dict)
     zabbix_hosts: list[dict[str, Any]] = field(default_factory=list)
+    rack_layouts: dict[int, dict[str, Any]] = field(default_factory=dict)
+    rack_placements: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -176,6 +180,8 @@ def _device_kind(device: dict[str, Any]) -> str | None:
         return "router"
     if "switch" in text:
         return "switch"
+    if re.search(r"\b(?:server|servidor)\b", text):
+        return "server"
     if "splitter" in text or "divisor" in text:
         return "splitter"
     if "cto" in text:
@@ -263,8 +269,11 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         used_codes.add(candidate)
         return candidate
 
+    site_by_id = {_number(s.get("id")): s for s in dump.sites if _number(s.get("id")) is not None}
+    local_sites = {s["id"]: s for s in local.sites}
+
     def site_record(site_id: int | None) -> dict[str, Any]:
-        return next((s for s in dump.sites if _number(s.get("id")) == site_id), {})
+        return site_by_id.get(site_id, {})
 
     def site_selected(site_id: int | None) -> bool:
         return options.selected_site_ids is None or (site_id is not None and site_id in options.selected_site_ids)
@@ -293,15 +302,15 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         if existing:
             add("site", site_id, "skip", name, local_id=existing[1])
             continue
-        coords = _site_coordinates(site)
-        if coords is None:
-            add("site", site_id, "conflict", name, detail="O site NetBox não tem latitude/longitude válida.",
-                conflicts=["sem_coordenadas"])
-            continue
         local_site = find_site(_slug(name, f"nb-{site_id}"), name)
         if local_site:
             add("site", site_id, "skip", name, local_id=_number(local_site.get("id")),
                 detail="Já existe um POP local com o mesmo nome ou código.")
+            continue
+        coords = _site_coordinates(site)
+        if coords is None:
+            add("site", site_id, "conflict", name, detail="O site NetBox não tem latitude/longitude válida.",
+                conflicts=["sem_coordenadas"])
             continue
         add("site", site_id, "create", name, payload={
             "code": unique_code(_slug(name, f"nb-{site_id}"), site_id),
@@ -322,29 +331,71 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         add("location", location_id, "create", _text(location.get("name")) or "Local",
             payload={"name": _text(location.get("name"))})
 
-    for rack in dump.racks:
+    site_items = {item.netbox_id: item for item in items if item.object_type == "site"}
+    def site_coords(site_id):
+        item = site_items.get(site_id)
+        return _site_coordinates(site_record(site_id)) or _site_coordinates(
+            local_sites.get(item.local_id, {}) if item else {},
+        )
+
+    local_racks = {asset["id"]: asset for asset in local.assets if asset["kind"] == "rack"}
+    claimed_racks = {record[1] for (kind, _), record in local.objects.items()
+                     if kind == "rack" and record[0] == "asset"}
+    for rack in dump.racks if options.include_racks else []:
         rack_id = _number(rack.get("id"))
-        site = _dict(rack.get("site"))
-        if rack_id is None or not site_selected(_site_id(site.get("id"))):
+        site_id = _object_id(rack.get("site"))
+        if rack_id is None or not site_selected(site_id):
             continue
         existing = mapped("rack", rack_id)
         name = _text(rack.get("name")) or f"Rack {rack_id}"
-        if existing:
-            add("rack", rack_id, "skip", name, local_id=existing[1],
-                detail="Já existe no inventário local.")
-            continue
         u_height = _number(rack.get("u_height")) or 0
-        if u_height <= 0:
-            add("rack", rack_id, "conflict", name, detail="O rack não informa altura em U.", conflicts=["sem_altura"])
+        start = _number(rack.get("starting_unit", 1))
+        if not 1 <= u_height <= 60 or start is None or not 0 <= start <= 999:
+            add("rack", rack_id, "conflict", name, detail="Altura ou unidade inicial do rack fora dos limites do inventário.",
+                conflicts=["sem_altura" if u_height <= 0 else "medidas_nao_suportadas"])
             continue
-        site_id = _site_id(site.get("id"))
-        coords = _site_coordinates(site_record(site_id))
-        add("rack", rack_id, "create", name, payload={
-            "code": unique_code(f"RK-{name}", rack_id), "kind": "rack",
-            "site_netbox_id": site_id, "name": name,
-            "u_height": u_height, "capacity": u_height, "slot_count": u_height,
-            "longitude": coords[0] if coords else None, "latitude": coords[1] if coords else None,
-        })
+        pop = site_items.get(site_id)
+        if pop is None or pop.action == "conflict":
+            add("rack", rack_id, "conflict", name, detail="O POP do rack não está disponível no plano.",
+                conflicts=["pop_indisponivel"])
+            continue
+        coords = site_coords(site_id)
+        payload = {"kind": "rack", "site_netbox_id": site_id, "name": name,
+                   "u_height": u_height, "capacity": u_height, "slot_count": u_height,
+                   "start_unit": start, "descending": rack.get("desc_units") is True}
+        linked = existing[1] if existing and existing[0] == "asset" else None
+        if linked is None and pop.local_id is not None:
+            candidates = [a for a in local_racks.values() if a.get("site_id") == pop.local_id
+                          and name.casefold() in (_text(a.get("name")).casefold(), _text(a.get("code")).casefold())]
+            if len(candidates) > 1 or (candidates and candidates[0]["id"] in claimed_racks):
+                add("rack", rack_id, "conflict", name, detail="O rack local é ambíguo ou já tem outro vínculo.",
+                    conflicts=["rack_ambiguo"])
+                continue
+            if candidates:
+                linked = candidates[0]["id"]
+                claimed_racks.add(linked)
+        if linked is not None:
+            asset = local_racks.get(linked)
+            if not asset or asset.get("site_id") != pop.local_id or asset.get("slot_count") != u_height:
+                add("rack", rack_id, "conflict", name, detail="Rack local ausente, em outro POP ou com altura diferente.",
+                    conflicts=["rack_local_divergente"])
+                continue
+            if any(p["rack_id"] == linked and p["unit"] is not None
+                   and (p["unit"] < start or p["unit"] + p["height"] > start + u_height)
+                   for p in local.rack_placements):
+                add("rack", rack_id, "conflict", name, detail="A nova numeração deixa posições já importadas fora do rack.",
+                    conflicts=["numeracao_local"])
+                continue
+            saved = local.rack_layouts.get(linked, {})
+            same = all(saved.get(field) == payload[field] for field in ("start_unit", "descending"))
+            add("rack", rack_id, "skip" if same and existing and existing[0] == "asset" else "update", name,
+                local_id=linked, detail="Rack local preservado; desenho da elevação lido do NetBox.", payload=payload)
+        elif coords is not None:
+            add("rack", rack_id, "create", name, payload={**payload,
+                "code": unique_code(f"RK-{name}", rack_id), "longitude": coords[0], "latitude": coords[1]})
+        else:
+            add("rack", rack_id, "conflict", name, detail="Não há coordenadas para cadastrar o rack.",
+                conflicts=["sem_coordenadas"])
 
     for manufacturer in dump.manufacturers:
         manufacturer_id = _number(manufacturer.get("id"))
@@ -396,7 +447,7 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
             add("device", device_id, "skip", name, local_id=existing[1],
                 detail="Já existe no inventário.")
             continue
-        coords = _site_coordinates(site_record(_site_id(site.get("id"))))
+        coords = site_coords(_site_id(site.get("id")))
         if coords is None:
             add("device", device_id, "conflict", name, detail="O equipamento não está em um site com coordenadas.",
                 conflicts=["sem_coordenadas"])
@@ -408,13 +459,15 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         serial = _text(device.get("serial"))
         kind = _device_kind(device)
         template = templates_by_identity.get((vendor.lower(), model.lower())) if vendor and model else None
+        pop_plan = site_items.get(_site_id(site.get("id")))
+        local_site = pop_plan.local_id if pop_plan else None
         local_asset = next((a for a in local.assets if serial and _text(a.get("serial_number")) == serial), None)
         if local_asset is None and vendor and model:
             local_asset = next(
                 (a for a in local.assets
                  if _text(a.get("vendor")).lower() == vendor.lower()
                  and _text(a.get("model")).lower() == model.lower()
-                 and _number(a.get("site_id")) == _site_id(site.get("id"))
+                 and local_site is not None and _number(a.get("site_id")) == local_site
                  and _text(a.get("code")).lower() == name.lower()),
                 None,
             )
@@ -443,6 +496,9 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
             "longitude": coords[0], "latitude": coords[1],
         })
         device_local_ids[device_id] = None  # criado na aplicação
+
+    if options.include_racks:
+        add_placements(items, dump, local)
 
     # Interfaces e portas
     included_devices = {

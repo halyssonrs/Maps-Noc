@@ -209,6 +209,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 32) AS hardware_
     \ir /opt/soul/migrations/032_hardware_map_symbols.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 33) AS netbox_rack_elevation_upgraded \gset
+\if :netbox_rack_elevation_upgraded
+\else
+    \ir /opt/soul/migrations/033_netbox_rack_elevation.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -251,5 +257,6 @@ GRANT EXECUTE ON FUNCTION noc.lock_geogrid_inventory(), noc.undo_geogrid_import(
 GRANT SELECT, INSERT, UPDATE ON noc.splice_layout TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.catalog_type_code TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.optical_incident, noc.incident_telegram_outbox TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.netbox_rack_layout, noc.netbox_rack_placement TO soul_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
 COMMIT;

@@ -352,6 +352,11 @@ def test_plan_second_pass_has_no_creates(netbox_payloads):
         (item.object_type, item.netbox_id): (item.object_type, 900000 + index)
         for index, item in enumerate(first.items) if item.action == "create"
     }
+    rack_id = local.objects["rack", 20][1]
+    local.objects["rack", 20] = ("asset", rack_id)
+    local.assets.append({"id": rack_id, "code": "rk-pop", "kind": "rack",
+                         "site_id": local.objects["site", 1][1], "slot_count": next(r["u_height"] for r in dump.racks if r["id"] == 20)})
+    local.rack_layouts[rack_id] = {"start_unit": 1, "descending": False}
     second = build_plan(dump, local, SyncOptions(selected_site_ids={1, 2}))
     assert second.counts["create"] == 0
     assert second.counts["skip"] == 17

@@ -153,6 +153,17 @@ O coletor guarda dados numéricos de itens e seus horários de coleta. Itens tex
 
 ## Integração NetBox (somente leitura)
 
+### Elevação de rack importada
+
+Marque **Racks** na prévia de importação. A aplicação confirmada cria ou vincula o rack ao POP e traz a montagem dos equipamentos: unidade inicial, altura em U, face e ocupação em profundidade. A prévia lista **Montagem no rack** separadamente do cadastro do equipamento e mostra conflitos, como posição fora do rack, sobreposição ou montagem manual diferente. A migração 033 também permite corrigir vínculos antigos que apareciam como importados sem um rack local.
+
+No mapa, abra a casinha do POP, selecione o rack e alterne **Frente** e **Traseira**. Um equipamento multi-U ocupa toda a altura informada pelo NetBox, inclusive meio U; se for de profundidade total, a outra face mostra a área bloqueada. Unidades 0U ou sem posição ficam em uma lista separada, sem inventar um slot. O desenho usa os ícones e as cores do inventário. Racks manuais continuam disponíveis.
+
+A aplicação altera só a representação local, nunca escreve no NetBox. Trocas de posição entram em uma nova prévia, e uma remoção explícita do rack no NetBox remove apenas a montagem importada, não o equipamento do Maps NOC. Racks com mais de 60U ou conflitos fora do escopo precisam de análise; nenhuma altura é truncada. Para testar, comece por um único POP com um certificado HTTPS válido e token de leitura.
+
+Referência: [montagem de dispositivos no NetBox](https://netbox.readthedocs.io/en/stable/models/dcim/device/).
+
+
 Em Docker, guarde o token em `.secrets/netbox/token` e defina `NETBOX_URL` na configuração local. A API monta somente essa pasta em modo leitura. Veja o [guia do piloto em VM](docs/piloto-zabbix-netbox.md).
 
 O painel **NetBox** lê POPs (sites), racks, fabricantes, modelos, equipamentos, interfaces, endereços IP, prefixos, VLANs e conexões do NetBox e propõe uma atualização do inventário local. A integração é somente leitura no NetBox: todas as chamadas são GET. Nada é criado ou alterado no NetBox. A escrita ocorre apenas no inventário local e apenas depois de uma prévia persistida, com contadores visíveis e confirmação explícita do operador.

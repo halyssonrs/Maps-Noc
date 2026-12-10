@@ -20,6 +20,7 @@ from .netbox_service import create_preview, get_netbox_client, site_overview
 from .netbox_sync import (
     OBJECT_ACTIONS,
     OBJECT_TYPES,
+    PREVIEW_TYPES,
     apply_preview,
     get_preview,
     json_value,
@@ -136,7 +137,7 @@ def preview_detail(
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
-    if object_type and object_type not in OBJECT_TYPES:
+    if object_type and object_type not in PREVIEW_TYPES:
         raise HTTPException(422, "Tipo de objeto inválido.")
     if action and action not in OBJECT_ACTIONS:
         raise HTTPException(422, "Ação inválida.")

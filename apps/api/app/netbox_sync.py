@@ -9,18 +9,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from psycopg import Connection
 
 from .netbox_plan import LocalState, Plan
+from .netbox_rack_plan import overlaps
+from .topology import lock_topology
 
 SOURCE_CODE = "netbox"
 OBJECT_TYPES = (
     "site", "location", "rack", "manufacturer", "device_type", "device",
     "interface", "ip_address", "prefix", "vlan", "connection",
 )
+PREVIEW_TYPES = (*OBJECT_TYPES, "rack_placement")
 OBJECT_ACTIONS = ("seen", "created", "updated", "skipped", "conflict")
 
 
@@ -42,18 +46,30 @@ def fingerprint(payload: dict[str, Any]) -> str:
 
 def preview_token(parameters: dict[str, Any], plan: Plan) -> str:
     raw = json.dumps(
-        {"parameters": parameters, "plan": json.loads(plan.canonical())},
+        {"parameters": parameters, "plan": json.loads(plan.canonical()), "nonce": secrets.token_hex(16)},
         sort_keys=True,
         default=str,
     )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def rack_placements(db, rack_id=None, asset_id=None):
+    return db.execute(
+        """SELECT p.asset_id, p.rack_id, p.unit::float8 AS unit, p.height::float8 AS height,
+                  p.face, p.full_depth, a.code AS title
+           FROM noc.netbox_rack_placement p
+           JOIN noc.asset a ON a.id = p.asset_id AND a.deleted_at IS NULL
+           JOIN noc.asset r ON r.id = p.rack_id AND r.deleted_at IS NULL
+           WHERE (%s::bigint IS NULL OR p.rack_id = %s) AND (%s::bigint IS NULL OR p.asset_id = %s)""",
+        (rack_id, rack_id, asset_id, asset_id),
+    ).fetchall()
+
+
 def load_local(db: Connection) -> LocalState:
     source = source_id(db)
-    sites = db.execute("SELECT id, code, name FROM noc.site WHERE deleted_at IS NULL").fetchall()
+    sites = db.execute("SELECT id, code, name, ST_X(geom) AS longitude, ST_Y(geom) AS latitude FROM noc.site WHERE deleted_at IS NULL").fetchall()
     assets = db.execute(
-        """SELECT id, code, kind, site_id, vendor, model, serial_number, ip_address, template_id
+        """SELECT id, code, name, kind, site_id, vendor, model, serial_number, ip_address, template_id, mount_id, slot, slot_count
            FROM noc.asset WHERE deleted_at IS NULL"""
     ).fetchall()
     ports = db.execute("SELECT id, asset_id, label FROM noc.port").fetchall()
@@ -71,6 +87,9 @@ def load_local(db: Connection) -> LocalState:
         templates=[dict(row) for row in templates],
         objects={(row["object_type"], int(row["object_id"])): (row["local_kind"], row["local_id"]) for row in objects},
         zabbix_hosts=[dict(row) for row in zabbix],
+        rack_layouts={row["rack_id"]: dict(row) for row in db.execute(
+            "SELECT rack_id, start_unit, descending FROM noc.netbox_rack_layout").fetchall()},
+        rack_placements=[dict(row) for row in rack_placements(db)],
     )
 
 
@@ -221,6 +240,68 @@ def _asset_id_for_device(db: Connection, source: int, device_netbox_id: int) -> 
     return _local_id(db, source, "device", device_netbox_id)
 
 
+def _sync_rack_layout(db, source, local_id, payload):
+    rack = db.execute(
+        "SELECT kind, site_id, slot_count FROM noc.asset WHERE id = %s AND deleted_at IS NULL", (local_id,),
+    ).fetchone()
+    site_id = _local_id(db, source, "site", payload["site_netbox_id"])
+    if not rack or rack["kind"] != "rack" or rack["site_id"] != site_id or rack["slot_count"] != payload["u_height"]:
+        raise RuntimeError("O rack local mudou. Crie uma nova prévia de importação.")
+    start = payload["start_unit"]
+    if any(p["unit"] is not None and (p["unit"] < start or p["unit"] + p["height"] > start + rack["slot_count"])
+           for p in rack_placements(db, rack_id=local_id)):
+        raise RuntimeError("A nova numeração do rack conflita com uma montagem já importada.")
+    db.execute(
+        """INSERT INTO noc.netbox_rack_layout (rack_id, start_unit, descending) VALUES (%s, %s, %s)
+           ON CONFLICT (rack_id) DO UPDATE SET start_unit = EXCLUDED.start_unit, descending = EXCLUDED.descending""",
+        (local_id, start, payload["descending"]),
+    )
+
+
+def _sync_rack_placement(db, source, item):
+    payload = item["payload"]
+    aid = _local_id(db, source, "device", item["netbox_id"])
+    asset = db.execute(
+        "SELECT id, kind, site_id, mount_id, slot FROM noc.asset WHERE id = %s AND deleted_at IS NULL", (aid,),
+    ).fetchone()
+    if not asset:
+        raise RuntimeError("Equipamento do rack indisponível. Gere uma nova prévia.")
+    current = next(iter(rack_placements(db, asset_id=aid)), None)
+    keys = ("rack_id", "unit", "height", "face", "full_depth")
+    expected = payload.get("expected")
+    if (current is None) != (expected is None) or (current and any(current[k] != expected[k] for k in keys)):
+        raise RuntimeError("A posição do equipamento mudou depois da prévia. Gere uma nova análise.")
+    if payload["rack_netbox_id"] is None:
+        db.execute("DELETE FROM noc.netbox_rack_placement WHERE asset_id = %s", (aid,))
+        return
+    rid = _local_id(db, source, "rack", payload["rack_netbox_id"])
+    rack = db.execute(
+        """SELECT r.site_id, r.slot_count, d.start_unit FROM noc.asset r JOIN noc.netbox_rack_layout d ON d.rack_id = r.id
+           WHERE r.kind = 'rack' AND r.deleted_at IS NULL AND r.id = %s""", (rid,),
+    ).fetchone()
+    if not rack or asset["kind"] == "rack" or asset["site_id"] != rack["site_id"]:
+        raise RuntimeError("Rack e equipamento precisam estar ativos no mesmo POP. Gere uma nova prévia.")
+    unit = payload["unit"]
+    height = payload["height"]
+    if unit is not None and (unit < rack["start_unit"] or unit + height > rack["start_unit"] + rack["slot_count"]):
+        raise RuntimeError("A posição deixou de caber no rack. Gere uma nova prévia.")
+    if asset["mount_id"] is not None and (asset["mount_id"] != rid or asset["slot"] != unit or height != 1):
+        raise RuntimeError("A montagem manual mudou ou não corresponde ao NetBox.")
+    manual = db.execute(
+        """SELECT id AS asset_id, slot AS unit, 1 AS height, 'front' AS face, true AS full_depth
+           FROM noc.asset WHERE mount_id = %s AND slot IS NOT NULL AND deleted_at IS NULL""", (rid,),
+    ).fetchall()
+    if any(p["asset_id"] != aid and overlaps(p, payload) for p in (*rack_placements(db, rack_id=rid), *manual)):
+        raise RuntimeError("A posição já está ocupada no rack. Gere uma nova prévia.")
+    db.execute(
+        """INSERT INTO noc.netbox_rack_placement (asset_id, rack_id, unit, height, face, full_depth)
+           VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (asset_id) DO UPDATE SET
+             rack_id = EXCLUDED.rack_id, unit = EXCLUDED.unit, height = EXCLUDED.height,
+             face = EXCLUDED.face, full_depth = EXCLUDED.full_depth""",
+        (aid, rid, unit, height, payload["face"], payload["full_depth"]),
+    )
+
+
 def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
     object_type = item["object_type"]
     payload = item.get("payload") or {}
@@ -234,7 +315,7 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
             (payload["code"], payload["name"], float(payload["longitude"]), float(payload["latitude"])),
         ).fetchone()
         local_kind, local_id = "site", int(row["id"])
-    elif object_type == "device":
+    elif object_type in ("device", "rack"):
         site_netbox_id = payload.get("site_netbox_id")
         site_netbox_id = int(site_netbox_id) if site_netbox_id is not None else None
         site_id = _local_id(db, source, "site", site_netbox_id) if site_netbox_id is not None else None
@@ -256,6 +337,8 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
             ),
         ).fetchone()
         local_kind, local_id = "asset", int(row["id"])
+        if object_type == "rack":
+            _sync_rack_layout(db, source, local_id, payload)
         if payload.get("serial_number"):
             _associate_zabbix(db, source, local_id, payload.get("serial_number"), payload.get("name"))
     elif object_type == "interface":
@@ -328,6 +411,11 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
 
 
 def _apply_update(db: Connection, source: int, item: dict[str, Any]) -> int | None:
+    if item["object_type"] == "rack":
+        local_id = int(item["local_id"])
+        _sync_rack_layout(db, source, local_id, item["payload"])
+        _record(db, source, item, "updated", "asset", local_id)
+        return local_id
     fields = item.get("fields") or {}
     if not fields:
         _record(db, source, item, "skipped", None, item.get("local_id"))
@@ -385,9 +473,18 @@ def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]
     items = json_value(preview["plan"])
     if not isinstance(items, list):
         raise RuntimeError("A prévia armazenada tem conteúdo inválido.")
+    if any(item["object_type"] in ("rack", "rack_placement") and item["action"] in ("create", "update") for item in items):
+        lock_topology(db)
+        # Rack layout must be rechecked against manual asset/slot edits at apply time.
+        db.execute("LOCK TABLE noc.asset IN SHARE ROW EXCLUSIVE MODE")
     counts = {"create": 0, "update": 0, "skip": 0, "conflict": 0}
     for item in items:
         action = item["action"]
+        if item["object_type"] == "rack_placement":
+            if action in ("create", "update"):
+                _sync_rack_placement(db, source, item)
+            counts[action] += 1
+            continue
         if action == "create":
             _apply_create(db, source, item)
             counts["create"] += 1

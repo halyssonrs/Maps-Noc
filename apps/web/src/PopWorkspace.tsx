@@ -1,3 +1,4 @@
+import { RackElevation } from './RackElevation';
 import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
@@ -219,6 +220,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
     ? data.ports.filter((port) => port.asset_id === selectedUpstreamAsset.id && port.direction === 'out' && port.kind === 'optical')
     : [];
   const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
+  const netboxLayout = data.rack_layouts?.find(layout => layout.rack_id === activeRack?.id);
   const rackSlots = activeRack ? Array.from({ length: Math.max(1, activeRack.slot_count ?? activeRack.capacity ?? 24) }, (_, index) => index + 1) : [];
   const assetsBySlot = new Map(
     data.assets.filter((asset) => asset.mount_id === activeRack?.id && asset.slot != null)
@@ -458,10 +460,11 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
           {tab === 'visao' && <div className="pop-overview">
             <section className="pop-rack-panel">
               <div className="pop-section-head">
-                <div><h2>{activeRack ? activeRack.code : 'Rack'}</h2><p>{activeRack ? `${activeRack.slot_count ?? activeRack.capacity ?? 0} posições · ${assetsBySlot.size} ocupadas` : 'Cadastre um rack para visualizar as posições.'}</p></div>
-                {activeRack && <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Equipamento no rack</button>}
+                <div><h2>{activeRack ? activeRack.code : 'Rack'}</h2><p>{activeRack ? `${activeRack.slot_count ?? activeRack.capacity ?? 0} posições${netboxLayout ? ' · elevação NetBox' : ` · ${assetsBySlot.size} ocupadas`}` : 'Cadastre um rack para visualizar as posições.'}</p></div>
+                {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
+                  <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
-              {activeRack ? <div className="rack-scroll"><div className="rack-visual">
+              {activeRack && netboxLayout ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} key={activeRack.id} onSelect={setSelectedAssetId} /> : activeRack ? <div className="rack-scroll"><div className="rack-visual">
                 {rackSlots.map((slot) => {
                   const asset = assetsBySlot.get(slot);
                   return asset ? <button key={slot} type="button" className="rack-row used" onClick={() => setSelectedAssetId(asset.id)}>

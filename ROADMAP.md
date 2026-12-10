@@ -272,3 +272,7 @@ A migração 031 permite escolher a cor por CTO, caixa de emenda e ONU/ONT. O ma
 A migração 032 amplia a paleta para todo o cadastro de equipamentos e acrescenta formatos de OLT, switch e roteador. A alternativa manual também funciona para modelos não reconhecidos. [Como editar](README.md#ícones-dos-demais-equipamentos).
 
 O marcador dos POPs agora tem formato de casa, distinto dos equipamentos que compartilham a camada.
+
+### Elevação dos racks NetBox
+
+A migração 033 traz altura, posição, face e profundidade para a elevação exibida no POP. A prévia separa conflitos de montagem da importação do equipamento. Homologação em um POP real depende de HTTPS confiável e token somente leitura.
