@@ -316,3 +316,7 @@ O renderizador de folha óptica é compartilhado com o POP. O adaptador do POP p
 ### Fotos frontais de equipamentos nos POPs
 
 O frontend resolve a foto a partir da coleção de modelos do inventário. Prioriza o vínculo explícito e, na ausência dele, aceita apenas correspondência única de categoria, fabricante e modelo; não altera vínculos persistidos nem busca imagens externas. A foto é servida pela rota interna já usada pelo catálogo. O rack só usa foto na face frontal de uma montagem frontal e não altera dimensões ou ocupação em U.
+
+### Painel da OLT e referência de cordão
+
+O painel usa os registros do inventário e a imagem frontal já mantida no catálogo. A seleção pode realçar uma aresta persistida da folha, sem inferir a posição de uma porta na foto. A migração 034 estende `noc.optical_edge` com uma referência opcional ao modelo de cordão. Esse vínculo só é aceito em jumpers de saída óptica de OLT para entrada óptica de DIO/ODF no mesmo POP, usa o bloqueio de edição da topologia e mantém as regras de exclusão e ocupação. Os perfis genéricos do catálogo não representam peças instaladas nem criam passagem óptica interna.

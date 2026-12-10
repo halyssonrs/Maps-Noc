@@ -100,7 +100,7 @@ export function popSchematic(data: Inventory, siteId: number): SheetDiagram {
     } else if (localIds.has(up) && localIds.has(down)) {
       const label = link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' :
         [up, down].some(p => ports.get(p)?.kind === 'pon') ? 'Jumper PON' : 'Emenda ou jumper';
-      edge(`edge:${id}`, portEnd(up), portEnd(down), label, link.notes);
+      edge(`edge:${id}`, portEnd(up), portEnd(down), label, [link.cord_model_name, link.notes].filter(Boolean).join(' · '));
     }
   }
 

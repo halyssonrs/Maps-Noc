@@ -130,6 +130,15 @@ def dependency_rows(db: Connection, entity: DeletableEntity, record_id: int) -> 
         ):
             rows.append(dependency("asset", row["id"], row["code"], row["name"],
                                   "instância do modelo", active=row["active"]))
+        for row in db.execute(
+            """SELECT e.id, up.label AS source, down.label AS target FROM noc.optical_edge e
+               JOIN noc.port up ON up.id = e.upstream_port_id
+               JOIN noc.port down ON down.id = e.downstream_port_id
+               WHERE e.cord_template_id = %s ORDER BY e.id""",
+            (record_id,),
+        ):
+            rows.append(dependency("link", row["id"], f"Ligação {row['id']}",
+                                   f"{row['source']} → {row['target']}", "ligação usa este modelo de cordão"))
 
     elif table == "cable":
         fibers = db.execute(

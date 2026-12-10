@@ -1,0 +1,86 @@
+import { useMemo, useState } from 'react';
+import { Cable, Server } from 'lucide-react';
+import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
+import type { Asset, Inventory, Port } from './inventory';
+
+export function opticalOltOutput(port: Port) {
+  return port.direction === 'out' && (port.kind === 'pon' || port.kind === 'optical') && port.editor_fiber_id == null;
+}
+
+export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHighlight, canHighlight }: {
+  data: Inventory; siteId: number; photoFor: EquipmentPhotoLookup;
+  onPorts: (assetId: number) => void; onConnect: (portId: number) => void;
+  onHighlight: (edgeId: string) => void; canHighlight: (edgeId: string) => boolean;
+}) {
+  const olts = data.assets.filter(asset => asset.site_id === siteId && asset.kind === 'olt');
+  const [chosenOlt, setChosenOlt] = useState<number | null>(null);
+  const [chosenPort, setChosenPort] = useState<number | null>(null);
+  const olt = olts.find(asset => asset.id === chosenOlt) ?? olts[0];
+  const ports = data.ports.filter(port => port.asset_id === olt?.id && port.editor_fiber_id == null)
+    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true }));
+  const selected = ports.find(port => port.id === chosenPort);
+  const assetById = useMemo(() => new Map(data.assets.map(a => [a.id, a])), [data.assets]);
+  const portById = useMemo(() => new Map(data.ports.map(p => [p.id, p])), [data.ports]);
+  const linksByPort = useMemo(() => {
+    const entries = new Map<number, typeof data.links>();
+    for (const link of data.links) for (const id of [link.upstream_port_id, link.downstream_port_id]) {
+      const links = entries.get(id);
+      if (links) links.push(link); else entries.set(id, [link]);
+    }
+    return entries;
+  }, [data.links]);
+  const links = selected ? linksByPort.get(selected.id) ?? [] : [];
+
+  if (!olt) return null;
+  function portButtons(title: string, items: Port[]) {
+    return items.length > 0 && <div className="pop-olt-group" role="group" aria-label={title}>
+      <strong>{title}</strong>
+      <div>{items.map(port => <button type="button" key={port.id} aria-pressed={selected?.id === port.id}
+        onClick={() => { setChosenPort(port.id); onHighlight(''); }}>
+        <span className="pop-olt-jack" aria-hidden="true" /><b>{port.label}</b>
+        <small>{linksByPort.has(port.id) ? 'Vinculada' : 'Sem vínculo'}</small>
+      </button>)}</div>
+    </div>;
+  }
+
+  return <section className="pop-olt-panel" aria-label="Painel da OLT">
+    <div className="pop-olt-header">
+      <div><h3>Painel da OLT</h3><p>{olt.code} · {[olt.vendor, olt.model].filter(Boolean).join(' ') || 'Modelo não informado'}</p></div>
+      {olts.length > 1 && <label>OLT <select value={olt.id} onChange={event => {
+        setChosenOlt(Number(event.target.value)); setChosenPort(null); onHighlight('');
+      }}>{olts.map((item: Asset) => <option key={item.id} value={item.id}>{item.code}</option>)}</select></label>}
+      <button type="button" onClick={() => onPorts(olt.id)}>Gerenciar portas da OLT</button>
+    </div>
+    <EquipmentPhoto template={photoFor(olt)} className="pop-olt-photo" alt={`Frente da OLT ${olt.code}`}>
+      <p className="pop-olt-face"><Server size={20} aria-hidden="true" /> Painel esquemático · sem foto no catálogo</p>
+    </EquipmentPhoto>
+    <p className="pop-olt-hint">Selecione uma porta cadastrada para ver as conexões. A posição dos botões não representa a posição física.</p>
+    {portButtons('Portas PON', ports.filter(p => p.kind === 'pon'))}
+    {portButtons('Uplinks e demais interfaces', ports.filter(p => p.kind !== 'pon'))}
+    {!ports.length && <p>Esta OLT ainda não tem portas cadastradas. Cadastre ou importe as portas reais para montar o painel.</p>}
+    {selected && <div className="pop-olt-detail" aria-live="polite">
+      <strong>{selected.label} · {selected.kind === 'pon' ? 'PON' : selected.kind === 'optical' ? 'Óptica' : 'Ethernet'}
+        {selected.connector ? ` · ${selected.connector}` : ''}</strong>
+      {!links.length && <p>Sem conexão registrada.</p>}
+      {links.map(link => {
+        const outgoing = link.upstream_port_id === selected.id;
+        const peer = portById.get(outgoing ? link.downstream_port_id : link.upstream_port_id);
+        const device = peer && assetById.get(peer.asset_id);
+        const fiberEnd = outgoing ? 'out' : 'in';
+        const edge = link.kind === 'fiber' ? `edge:${link.id}:${fiberEnd}` : `edge:${link.id}`;
+        const fiber = link.fiber_id == null ? undefined : data.fibers.find(f => f.id === link.fiber_id);
+        const cable = fiber && data.cables.find(c => c.id === fiber.cable_id);
+        const detail = link.cord_model_name || (cable && fiber ? `${cable.code} · fibra ${fiber.strand}` :
+          link.kind === 'patch' ? 'Jumper registrado' : 'Ligação registrada');
+        return <div className="pop-olt-peer" key={link.id}>
+          <span>{device?.code || 'Equipamento não exibido'} · {peer?.label || 'Porta não exibida'}<small>{detail}</small></span>
+          {canHighlight(edge) && <button type="button" onClick={() => onHighlight(edge)}>Realçar no esquema</button>}
+        </div>;
+      })}
+      {!links.length && opticalOltOutput(selected) && <button type="button" onClick={() => onConnect(selected.id)}>
+        <Cable size={15} aria-hidden="true" /> Conectar ao DIO/ODF
+      </button>}
+      {!links.length && selected.kind === 'ethernet' && <p>Uma interface cadastrada como Ethernet não é presumida óptica. Para usar um cordão, confirme o meio e o conector na ficha do equipamento.</p>}
+    </div>}
+  </section>;
+}

@@ -233,6 +233,8 @@ export interface InventoryLink {
   downstream_port_id: number;
   kind: LinkKind;
   fiber_id: number | null;
+  cord_template_id?: number | null;
+  cord_model_name?: string | null;
   splice_in_edge_id?: number | null;
   splice_out_edge_id?: number | null;
   notes: string;

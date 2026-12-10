@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { Asset, Inventory, LocationRecord } from './inventory';
 import { handleId, type BoxNode, type Group, type Terminal, type spliceDiagram } from './spliceDiagram';
 
@@ -145,9 +145,10 @@ export function CtoSchematic({ box, data, diagram, dirty }: {
     ]} />;
 }
 
-export function OpticalSchematic({ subject, diagram, heading, metadata, station = false, dirty = false }: {
+export function OpticalSchematic({ subject, diagram, heading, metadata, station = false, dirty = false, stationPanel }: {
   subject: LocationRecord; diagram: SavedDiagram; heading: string; metadata: [string, string][];
   station?: boolean; dirty?: boolean;
+  stationPanel?: (highlight: (id: string) => void) => ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [highlight, setHighlight] = useState('');
@@ -177,6 +178,7 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
           <span><strong>{gearCount}</strong> {station ? gearCount === 1 ? 'equipamento' : 'equipamentos' : gearCount === 1 ? 'splitter' : 'splitters'}</span>
           <span><strong>{options.length}</strong> {options.length === 1 ? 'ligação salva' : 'ligações salvas'}</span></p>
       </header>
+      {stationPanel?.(setHighlight)}
       <div className="cto-sheet-controls">
         <div className="cto-sheet-legend">
           <span><i data-wire="fusion" /> Fusão</span><span><i data-wire="termination" /> Fibra terminada</span>

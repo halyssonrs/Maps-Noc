@@ -286,3 +286,7 @@ As três vistas usam o mesmo desenho técnico, com linhas curvas e realce por li
 ### Fotos de equipamentos nos POPs
 
 A frente do rack e as fichas de equipamentos reutilizam a foto do catálogo, por vínculo explícito ou por correspondência única de tipo, fabricante e modelo. Não altera o NetBox e não inclui fotografias de terceiros. O cadastro das fotos do inventário real depende da lista de modelos e de imagens autorizadas.
+
+### Painel de OLT e cordões ópticos
+
+O Esquema óptico do POP mostra as portas registradas e permite abrir a conexão ao DIO/ODF por cordão de catálogo. Migração 034 adiciona o vínculo opcional ao modelo e 105 perfis genéricos; instalações e diagramas reais não são preenchidos automaticamente.

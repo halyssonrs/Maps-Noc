@@ -29,6 +29,8 @@ const inventory = {
     port(1, 2, 'PON 1', 'out', 'pon'), port(2, 3, 'Frente 01', 'in'), port(3, 3, 'Traseira 01', 'out'),
     port(4, 4, 'Editor A', 'in', 'optical', 101), port(5, 4, 'Editor Z', 'out', 'optical', 201),
     port(6, 6, 'Entrada', 'in'), port(7, 3, 'Porta livre', 'out'),
+    port(8, 2, 'Uplink SFP1', 'out'), port(9, 2, 'Uplink RJ45', 'out', 'ethernet'),
+    port(10, 3, 'Frente 02', 'in'),
   ],
   cables: [cable(10, 'CABO-TRONCO', 3, 4), cable(20, 'CABO-DERIVACAO', 4, 6)],
   fibers: [101, 102, 201, 202].map(id => ({ id, cable_id: id < 200 ? 10 : 20, strand: id % 100, tube_number: 1, position_in_tube: id % 100 })),
@@ -37,7 +39,10 @@ const inventory = {
     link(12, 3, 4, 101), link(13, 5, 6, 201),
     link(14, 4, 5, null, 'Fusão registrada', { splice_in_edge_id: 12, splice_out_edge_id: 13 }),
   ],
-  customers: [], services: [], ctos: [], equipment_templates: [], cable_templates: [], backbone: [],
+  customers: [], services: [], ctos: [], equipment_templates: [{
+    id: 20, name: 'Cordão OS2 fictício', kind: 'patch_cord',
+    ports: [{ label: 'A', kind: 'optical', direction: 'in' }, { label: 'Z', kind: 'optical', direction: 'out' }],
+  }], cable_templates: [], backbone: [],
 };
 
 async function openMapItem(page: Page, coordinates: number[], code: string) {
@@ -88,12 +93,40 @@ test('caixa de emenda abre com as duas fibras e a fusão, sem ligar fibras livre
 });
 
 test('mantém A e Z da mesma fibra como terminais separados quando as duas pontas ficam no POP', () => {
-  const local = { ...inventory, ports: [...inventory.ports, port(8, 2, 'Entrada óptica', 'in')],
-    cables: [cable(10, 'CABO-INTERNO', 3, 2)], links: [link(12, 3, 8, 101)] };
+  const local = { ...inventory, ports: [...inventory.ports, port(99, 2, 'Entrada óptica', 'in')],
+    cables: [cable(10, 'CABO-INTERNO', 3, 2)], links: [link(12, 3, 99, 101)] };
   const diagram = popSchematic(local as unknown as Inventory, 1);
   expect(diagram.edges.map(edge => [edge.sourceHandle, edge.targetHandle])).toEqual([
-    ['p:3:source', 'f:101-A:target'], ['f:101-Z:source', 'p:8:target'],
+    ['p:3:source', 'f:101-A:target'], ['f:101-Z:source', 'p:99:target'],
   ]);
   expect(diagram.handles.get('f:101-A:target')?.nodeId).toBe('c:10:A');
   expect(diagram.handles.get('f:101-Z:source')?.nodeId).toBe('c:10:Z');
+});
+
+test('inspeciona PON, realça o DIO e registra cordão de uplink no formulário existente', async ({ page }, testInfo) => {
+  const sheet = await openMapItem(page, popPoint, 'POP-FICTICIO');
+  await page.getByRole('button', { name: 'Esquema óptico', exact: true }).click();
+  const panel = sheet.getByRole('region', { name: 'Painel da OLT' });
+  await expect(panel).toContainText('Painel esquemático');
+  await panel.getByRole('button', { name: /PON 1/ }).click();
+  await expect(panel).toContainText('DIO-FICTICIO · Frente 01');
+  await panel.getByRole('button', { name: 'Realçar no esquema' }).click();
+  await expect(sheet.locator('[data-active-port="true"]')).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath('olt-pon.png') });
+  await panel.getByRole('button', { name: /Uplink RJ45/ }).click();
+  await expect(panel.getByRole('button', { name: 'Conectar ao DIO/ODF' })).toHaveCount(0);
+  await panel.getByRole('button', { name: /Uplink SFP1/ }).click();
+  await panel.getByRole('button', { name: 'Conectar ao DIO/ODF' }).click();
+  await expect(page.locator('select[name=upstream_port_id]')).toHaveValue('8');
+  await page.locator('select[name=downstream_port_id]').selectOption('10');
+  await page.getByLabel('Modelo do cordão').selectOption('20');
+  let sent: unknown;
+  await page.route('**/api/v1/inventory/links', async route => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ status: 201, json: { id: 15 } });
+  });
+  await page.getByRole('button', { name: 'Registrar conexão' }).click();
+  await expect.poll(() => sent).toMatchObject({
+    kind: 'patch', upstream_port_id: 8, downstream_port_id: 10, cord_template_id: 20, fiber_id: null,
+  });
 });
