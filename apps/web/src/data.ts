@@ -6,6 +6,7 @@ export type PointKind = 'pop' | 'splitter' | 'ont' | 'pole' | 'cto' | 'splice' |
 export type NetworkKind = PointKind | 'fiber' | 'backbone';
 
 export interface NetworkInfo {
+  map_color?: string;
   kind: NetworkKind;
   name: string;
   detail: string;

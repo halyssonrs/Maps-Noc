@@ -1,5 +1,6 @@
 import { Crosshair, Route, Save, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { cableMapColor } from './cableMapColors';
 import type { Coordinate } from './data';
 import { formatDistance, routeLength } from './geography';
 import {
@@ -63,6 +64,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const [ontPort, setOntPort] = useState('');
   const [modelQuery, setModelQuery] = useState('');
   const [templateId, setTemplateId] = useState('');
+  const [strandCount, setStrandCount] = useState('12');
+  const [mapColor, setMapColor] = useState<string | null>(() => cable?.map_color ?? null);
   const [measured, setMeasured] = useState(cable?.measured_m?.toString() ?? '');
   const [reserve, setReserve] = useState(record && 'reserve_m' in record ? String(record.reserve_m) : '0');
   const [pending, setPending] = useState(false);
@@ -71,6 +74,9 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const equipmentTemplates = isAsset ? data.equipment_templates.filter((template) => template.kind === kind) : [];
   const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
   const cableTemplate = isCable ? data.cable_templates.find(template => template.id === (cable?.template_id ?? Number(templateId))) : undefined;
+  const defaultColor = cableMapColor(cable
+    ? data.fibers.filter(fiber => fiber.cable_id === cable.id).length
+    : cableTemplate?.strand_count ?? Number(strandCount));
   const catalogCode = record
     ? record.catalog_code
     : resolveCatalogCode(data, kind, equipmentTemplate?.code ?? cableTemplate?.code);
@@ -115,6 +121,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       if (isCable) {
         if (!endsOnly) {
           if (cable) payload.name = get('name');
+          if (mapColor !== (cable?.map_color ?? null)) payload.map_color = mapColor;
           Object.assign(payload, { line: parseLine(line), reserve_m: Number(reserve),
             measured_m: get('measured') ? Number(get('measured')) : null });
           if (!cableTemplate) Object.assign(payload, {
@@ -244,6 +251,16 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         cableTemplate.fibers_per_tube ? `até ${cableTemplate.fibers_per_tube} FO por tubo` : null, cableTemplate.fiber_type].filter(Boolean).join(' · ')}</p>}
       {!isPort && (isCable ? (
         <>
+          <label>Cor do cabo no mapa
+            <select value={mapColor ? 'custom' : 'auto'}
+              onChange={event => setMapColor(event.target.value === 'custom' ? defaultColor : null)}>
+              <option value="auto">Automática pela quantidade de fibras</option>
+              <option value="custom">Personalizada</option>
+            </select>
+          </label>
+          {mapColor ? <label>Escolher cor do cabo<input className="cable-map-color-input" type="color" value={mapColor.toLowerCase()}
+            onChange={event => setMapColor(event.target.value)} /></label> :
+            <p className="inv-muted cable-color-preview"><i style={{ backgroundColor: defaultColor }} />Prévia da cor automática</p>}
           <button className="inv-secondary" type="button" onClick={() => {
             try {
               const points = parseLine(line);
@@ -302,7 +319,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
               defaultValue={record && 'cto_capacity' in record ? record.cto_capacity ?? '' : ''} />}
       </label>}
       {isCable && !record && <>
-        {!cableTemplate && <label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} required defaultValue={12} /></label>}
+        {!cableTemplate && <label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} required value={strandCount} onChange={event => setStrandCount(event.target.value)} /></label>}
         <label>Postes do traçado<select value="" onChange={(event) => {
           if (event.target.value) setPoles([...poles, Number(event.target.value)]);
         }}>

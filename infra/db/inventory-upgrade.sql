@@ -191,6 +191,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 29) AS fttx_spli
     \ir /opt/soul/migrations/029_fttx_splitter_catalog.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 30) AS cable_map_color_upgraded \gset
+\if :cable_map_color_upgraded
+\else
+    \ir /opt/soul/migrations/030_cable_map_color.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

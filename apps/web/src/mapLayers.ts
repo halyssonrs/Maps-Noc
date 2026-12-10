@@ -1,3 +1,4 @@
+import { defaultCableMapColor } from './cableMapColors';
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
 import type { ExpressionSpecification, GeoJSONSource, Map } from 'maplibre-gl';
 import {
@@ -136,7 +137,7 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({
     id: 'noc-link-aura', type: 'line', source: 'noc-links',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': ['match', ['get', 'kind'], 'backbone', '#a98aff', '#36dcef'], 'line-width': 10, 'line-opacity': 0.14, 'line-blur': 4 },
+    paint: { 'line-color': ['match', ['get', 'kind'], 'backbone', '#a98aff', ['to-color', ['get', 'map_color'], defaultCableMapColor]], 'line-width': 10, 'line-opacity': 0.14, 'line-blur': 4 },
   });
   map.addLayer({
     id: 'noc-backbone-dash', type: 'line', source: 'noc-links', filter: ['==', ['get', 'kind'], 'backbone'],
@@ -144,11 +145,16 @@ export function installLayers(map: Map, clustering: boolean): void {
     paint: { 'line-width': 3, 'line-color': ['match', ['get', 'operational_status'], 'online', '#71e4ab', 'high', '#ff974e', 'stale', '#ffd075', 'unavailable', '#a7b5c8', '#b69aff'], 'line-dasharray': [2.2, 1.5] },
   });
   map.addLayer({
+    id: 'noc-fiber-outline', type: 'line', source: 'noc-links', filter: ['==', ['get', 'kind'], 'fiber'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-width': 5.8, 'line-color': '#162435', 'line-opacity': 0.8 },
+  });
+  map.addLayer({
     id: 'noc-connection', type: 'line', source: 'noc-links',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'line-width': ['match', ['get', 'kind'], 'backbone', 9, 2.6],
-      'line-color': ['match', ['get', 'kind'], 'backbone', 'rgba(0,0,0,0)', '#46d6e7'],
+      'line-width': ['match', ['get', 'kind'], 'backbone', 9, 3.2],
+      'line-color': ['match', ['get', 'kind'], 'backbone', 'rgba(0,0,0,0)', ['to-color', ['get', 'map_color'], defaultCableMapColor]],
     },
   });
   map.addLayer({ id: 'noc-import-fill', type: 'fill', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Polygon'],

@@ -1,3 +1,4 @@
+import { cableMapPalette } from './cableMapColors';
 import {
   Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
   Minus, MoveRight, Network, Pencil, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
@@ -868,7 +869,13 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             <span className="base-indicator"><i data-online={baseStatus === 'online'} />{baseLabels[baseStatus]}</span>
             <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
             <div className="map-key" aria-label="Legenda de enlaces">
-              <span><i />Cabo óptico</span><span><i className="key-backbone" />Backbone</span>
+              {visible.fiber && <>
+                {cableMapPalette.map(({ fibers, name, color }) => <span key={fibers} aria-label={`${fibers} fibras: ${name.toLowerCase()}`}>
+                  <i style={{ borderColor: color }} />{fibers} FO
+                </span>)}
+                <span title="Outras capacidades ou cabos sem contagem cadastrada"><i />Outros cabos</span>
+              </>}
+              <span><i className="key-backbone" />Backbone</span>
               {visible.cto && Boolean(pendingCtos?.length) && <span><i className="key-pending-cto" />CTO pendente</span>}
             </div>
           </footer>

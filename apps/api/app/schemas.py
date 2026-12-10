@@ -281,7 +281,11 @@ class FiberSpliceCreate(InventoryModel):
     notes: Notes = ""
 
 
+CableMapColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
 class CableDetails(InventoryModel):
+    map_color: CableMapColor | None = None
     vendor: Name | None = None
     model: Name | None = None
     construction: Construction | None = None

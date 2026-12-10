@@ -258,3 +258,7 @@ A migração 028 registra abertura, evolução e recuperação de um incidente p
 ### Biblioteca de splitters FTTx
 
 A migração 029 adiciona perfis PLC e FBT ao catálogo reutilizável. O cadastro de uma entrada cria portas e divisões pelo perfil; o de duas entradas preserva apenas a representação física, sem presumir fluxo óptico. [Fluxo do catálogo](README.md#catálogo-de-splitters-ópticos).
+
+### Cores de cabos no mapa
+
+A migração 030 habilita cores automáticas por capacidade e uma cor opcional por cabo, sem alterar as cores físicas nem as camadas operacionais. [Como configurar](README.md#cores-dos-cabos-no-mapa).

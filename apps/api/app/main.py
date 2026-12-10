@@ -98,7 +98,7 @@ SNAPSHOT_QUERIES = {
                        p.zabbix_item_key, p.zabbix_metric_role, p.zabbix_max_age_seconds, p.revision, p.updated_at,
                        t.code AS catalog_code
                 FROM noc.port p LEFT JOIN noc.catalog_type_code t ON t.kind = p.kind ORDER BY p.asset_id, p.label""",
-    "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id,
+    "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id, c.map_color,
                         c.reserve_m::float8 AS reserve_m, ST_Length(c.geom::geography, false) AS route_m,
                         c.measured_m::float8 AS measured_m, c.origin_asset_id, c.destination_asset_id,
                         c.origin_site_id, c.destination_site_id,
@@ -620,8 +620,8 @@ def create_cable(data: CableCreate, db: Database):
     cable = db.execute(
         """INSERT INTO noc.cable (code, name, geom, notes, template_id, reserve_m, project_id,
                                  vendor, model, construction, tube_count, measured_m, origin_asset_id, destination_asset_id,
-                                 origin_site_id, destination_site_id)
-           VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                 origin_site_id, destination_site_id, map_color)
+           VALUES (%s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (
             data.code,
             data.name,
@@ -631,6 +631,7 @@ def create_cable(data: CableCreate, db: Database):
             data.reserve_m,
             data.project_id,
             *(getattr(data, key) for key in DETAILS),
+            data.map_color,
         ),
     ).fetchone()
     db.execute(
@@ -802,6 +803,11 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
             raise HTTPException(422, "A edição de linha é aplicável a cabos ópticos.")
         changes.append(sql.SQL("geom = ST_GeomFromGeoJSON(%s)"))
         params.append(line_json(data.line))
+    if "map_color" in data.model_fields_set:
+        if kind != "cables":
+            raise HTTPException(422, "A cor no mapa é aplicável a cabos ópticos.")
+        changes.append(sql.SQL("map_color = %s"))
+        params.append(data.map_color)
     if data.cto_capacity is not None:
         lock_topology(db)
         if kind != "assets" or find_asset(db, record_id)["kind"] != "cto":

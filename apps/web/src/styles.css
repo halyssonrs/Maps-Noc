@@ -1115,3 +1115,7 @@ h3.inv-section-title { justify-content: flex-start; }
 .suspect-map-key .plain-button { font-size: .72rem; color: #fff0df; }
 .incident-location ul { list-style: disc; padding-inline-start: 1rem; }
 .incident-location details { font-size: .78rem; }
+
+.inv-form input.cable-map-color-input { width: 4rem; min-height: 34px; padding: 3px; cursor: pointer; }
+.cable-color-preview { display: flex; align-items: center; gap: 7px; }
+.cable-color-preview i { width: 16px; height: 10px; border: 1px solid #8390a1; border-radius: 2px; }

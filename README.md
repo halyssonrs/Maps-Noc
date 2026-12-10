@@ -412,6 +412,12 @@ A migração 026 preenche os códigos dos tipos de inventário que ainda não t�
 
 Em **Inventário → Catálogo → Cabos ópticos**, pesquise pelo código `FTTX-` ou pelo nome. São 62 perfis genéricos de 10 famílias: drop plano e circular, ASU, AS/ADSS, figura 8, duto, microduto, armado para enterramento direto, distribuição interna e riser. A biblioteca cobre combinações de 1 a 144 fibras. Fabricante, padrão de fibra, tubos e atenuação dependem da ficha do cabo instalado; os perfis não preenchem esses dados nem representam produtos homologados. Escolha o perfil no lançamento do cabo e informe o traçado.
 
+### Cores dos cabos no mapa
+
+O mapa usa a quantidade cadastrada de fibras do cabo: **6** amarelo, **12** verde, **24** azul, **36** branco e **48** vermelho. As demais capacidades e os cabos sem contagem cadastrada usam ciano. As cores são só do traçado no mapa, não dos tubos nem das fibras individuais.
+
+Para trocar a cor de um cabo, clique no traçado, abra **Editar cabo → Cor do cabo no mapa → Personalizada**, escolha a cor e salve. Volte para **Automática pela quantidade de fibras** se quiser restaurar a cor padrão. O mesmo seletor fica disponível ao cadastrar um cabo. A migração 030 não muda as fibras, o traçado ou os vínculos existentes; rastreamento, incidentes e status do backbone continuam em camadas próprias.
+
 ### Catálogo de splitters ópticos
 
 A migração 029 inclui 52 perfis iniciais em **Inventário → Catálogo → Equipamentos**, pesquisáveis por `SPL-`, tipo ou razão. Inclui PLC balanceados (1×2 a 1×128, inclusive 1×12; 2×2 a 2×128), FBT balanceados e desbalanceados (por exemplo 1×2 1/99 a 40/60) e PLC desbalanceados, incluindo derivações 1×5, 1×9 e 1×17.
