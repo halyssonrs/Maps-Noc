@@ -242,3 +242,7 @@ A ficha do cabo abre ações explícitas de vincular A/Z e editar. As caixas pod
 ### Esquema técnico da CTO e da caixa
 
 O clique no mapa abre uma folha com fibras/portas, splitters e ligações salvas. Cabeamento vinculado sem emenda aparece sem linhas de ligação. O editor de fusões continua acessível sem perder o rascunho. [Guia](README.md#editor-visual-de-fusões-ópticas). A homologação na VM permanece pendente.
+
+### Localizador de trecho provável — piloto de backend
+
+A etapa 1 entrega o motor de evidências de PPPoE/Zabbix e candidatos por cabo ou fibra, com cenários automatizados para ramal coletivo, queda isolada, falha parcial e leituras vencidas. O motor pode retornar múltiplos candidatos ou dados insuficientes. Permanecem pendentes a projeção no Painel NOC/mapa, o estado persistente de incidente, o Telegram e a homologação com fontes reais. [Teste local](README.md#localizador-de-trecho-provável-piloto-de-backend).

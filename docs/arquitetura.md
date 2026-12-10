@@ -272,3 +272,9 @@ A escolha cartográfica usa IDs de CTOs e caixas ativas, sem inferência por pro
 ### Esquema técnico da caixa
 
 A abertura cartográfica e a ação na lista usam a projeção SVG do mesmo grafo que alimenta o editor. As placas dos cabos orientam-se pela ponta na caixa; portas dos splitters e fusões são desenhadas com rótulos e cores do inventário. Em cabos grandes, a visão inicial recolhe parte das fibras livres, sem ocultar as ligações visíveis no grafo. O desenho é de consulta e mantém as edições pendentes isoladas no modo editor. Não grava coordenadas de layout nem introduz migração.
+
+### Localizador de trecho provável
+
+A função pura `locate_incidents` trabalha com IDs internos e horários UTC de eventos, não com coordenadas, credenciais ou nomes de assinantes. O adaptador usa a projeção interna de `trace_steps` e normaliza o resumo de Accounting sem tratar falta de sessão, dado vencido ou estado indeterminado como encerramento. A resposta pública de rastreio continua com as mesmas chaves. O localizador não roda no polling nem abre um endpoint nesta etapa.
+
+O piloto busca por PON a janela com mais ONUs distintas afetadas (120 s, horizonte 900 s, mínimo de duas ONUs), usando a janela mais recente no empate. A ausência de caminho completo impede localizar o grupo; caminhos conflitantes também ficam fora da comparação. Só evidência online posterior ou contemporânea ao último encerramento, com caminho completo, pode excluir um candidato. Uma ONU ativa na mesma fibra exclui a hipótese de interrupção compartilhada nela; uma ONU ativa em outra fibra do mesmo cabo limita a hipótese à fibra comum ainda suspeita, sem declarar o cabo inteiro rompido. A resposta nunca escolhe um ponto de rompimento quando há ambiguidade. A confiança máxima do piloto é média e exige candidato único, comparação saudável e LOS recente com escopo de PON/ONU. Os números são critérios do piloto, não limites homologados em produção.

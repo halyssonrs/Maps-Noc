@@ -96,8 +96,8 @@ def trace_customer(db, customer_id: int, service_id: int | None):
     return {"complete": complete, "customer": customer, "service": service["code"], "steps": steps}
 
 
-def trace_steps(db, ont_port_id: int):
-    return db.execute(
+def trace_steps(db, ont_port_id: int, *, include_locator_ids: bool = False):
+    rows = db.execute(
         """WITH RECURSIVE path(port_id, edge_id, depth, visited) AS (
                SELECT %s::bigint, NULL::bigint, 0, ARRAY[%s::bigint]
                UNION ALL
@@ -109,13 +109,22 @@ def trace_steps(db, ont_port_id: int):
                   a.id AS asset_id, a.kind AS asset_kind, a.code AS asset_code,
                   COALESCE(a.name, a.code) AS asset_name, ST_AsGeoJSON(a.geom, 9)::jsonb AS geometry,
                   e.kind AS next_kind, c.code AS cable_code, f.strand,
-                  ST_AsGeoJSON(c.geom, 9)::jsonb AS cable_geometry
+                  ST_AsGeoJSON(c.geom, 9)::jsonb AS cable_geometry,
+                  c.id AS cable_id, f.id AS fiber_id,
+                  mounted.id AS mounted_cto_id,
+                  (a.deleted_at IS NULL AND (c.id IS NULL OR c.deleted_at IS NULL)
+                    AND (mounted.id IS NULL OR mounted.deleted_at IS NULL)) AS locator_active
            FROM path
            JOIN noc.port p ON p.id = path.port_id
            JOIN noc.asset a ON a.id = p.asset_id
+           LEFT JOIN noc.asset mounted ON mounted.id = a.mount_id AND mounted.kind = 'cto'
            LEFT JOIN noc.optical_edge e ON e.id = path.edge_id
            LEFT JOIN noc.fiber f ON f.id = e.fiber_id
            LEFT JOIN noc.cable c ON c.id = f.cable_id
            ORDER BY path.depth DESC""",
         (ont_port_id, ont_port_id),
     ).fetchall()
+    if include_locator_ids:
+        return rows
+    locator_fields = {"cable_id", "fiber_id", "mounted_cto_id", "locator_active"}
+    return [{key: value for key, value in row.items() if key not in locator_fields} for row in rows]

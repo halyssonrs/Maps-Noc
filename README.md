@@ -310,6 +310,19 @@ Use o ambiente fictício para conferir o fluxo. Para analisar uplinks e níveis 
 
 O uplink reutiliza o host Zabbix associado ao enlace no mapeamento de backbone. Use a chave exata do estado da interface. A regra óptica pode usar uma chave exata com `via_olt: false` para um host vinculado à ONU. Para `via_olt: true`, a chave exige `{pon}` e `{onu_id}`, uma correlação revisada e concordância com o caminho atual. Coletas antigas, itens ambíguos e tráfego zerado não confirmam falhas de uplink. A ausência de sessão PPPoE não confirma falha óptica.
 
+### Localizador de trecho provável (piloto de backend)
+
+O módulo `apps/api/app/incident_locator.py` compara caminhos ópticos completos de ONUs na mesma PON com quedas PPPoE confirmadas e ONUs observadas online depois das quedas. Retorna IDs de cabos ou fibras candidatos, CTOs afetadas, evidências, horário e confiança. Alarmes normalizados e recentes do Zabbix corroboram a hipótese, ou impedem atribuí-la ao cabo quando a evidência aponta para indisponibilidade de OLT/PON ou energia. Não lê coordenadas de assinantes nem inventa um ponto de rompimento.
+
+Para executar os cenários sintéticos a partir da raiz do repositório, com as dependências de teste da API instaladas:
+
+```bash
+cd apps/api
+python -m pytest -q tests/test_incident_locator.py
+```
+
+O cenário adicional do caminho real em PostgreSQL/PostGIS exige um banco **descartável** com as migrações e os dados fictícios, `SOUL_INVENTORY_TEST_DB=1` e `SOUL_DATABASE_URL` apontando para esse banco. O piloto ainda não aparece no painel, não consulta equipamentos por conta própria e não envia notificações.
+
 ## Editor GIS FTTH
 
 Abra **Inventário → Projetos** para criar, editar e arquivar projetos com cidade, região e POP. Use **Exibir no mapa** para mostrar o POP e os elementos explicitamente vinculados. Esse recorte também vale para a busca local do mapa. Você pode associar um elemento já cadastrado pela ficha de inventário. Projetos arquivados continuam consultáveis e aceitam desvinculação de elementos.
