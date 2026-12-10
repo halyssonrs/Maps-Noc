@@ -25,7 +25,26 @@ def output_count(db, asset_id: int):
     ).fetchone()["count"]
 
 
-def validate_link(db, data, enclosure_id=None):
+def rack_patch_media(up, down):
+    if (up["asset_id"] == down["asset_id"] or up["site_id"] is None
+            or up["site_id"] != down["site_id"]
+            or up["editor_fiber_id"] is not None or down["editor_fiber_id"] is not None):
+        return None
+    kinds = {up["asset_kind"], down["asset_kind"]}
+    if (up["asset_kind"] == "olt" and up["kind"] in ("pon", "optical")
+            and down["asset_kind"] in ("dio", "odf") and down["kind"] == "optical"
+            and (up["direction"], down["direction"]) == ("out", "in")):
+        return "optical"
+    if "switch" not in kinds or len(kinds) != 2 or not kinds <= {"switch", "olt", "router", "dio", "odf"}:
+        return None
+    if up["kind"] == down["kind"] == "optical":
+        return "optical"
+    if up["kind"] == down["kind"] == "ethernet" and kinds <= {"switch", "olt", "router"}:
+        return "ethernet"
+    return None
+
+
+def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
     up = read_port(db, data.upstream_port_id)
     down = read_port(db, data.downstream_port_id)
     internal = up["asset_id"] == down["asset_id"]
@@ -44,15 +63,23 @@ def validate_link(db, data, enclosure_id=None):
             or (up_root and down_root and direction == ("out", "out") and down["editor_fiber_id"] is not None)
             or (up_root and down_root and direction == ("in", "in") and up["editor_fiber_id"] is not None)
         )
+    if rack_patch:
+        medium = rack_patch_media(up, down)
+        valid = data.kind == "patch" and medium is not None
+        if not valid or (medium == "optical") != (data.cord_template_id is not None):
+            raise HTTPException(422, "Escolha portas compatíveis no mesmo POP e um modelo para o cordão óptico.")
+        if db.execute(
+            """SELECT 1 FROM noc.optical_edge
+               WHERE upstream_port_id = ANY(%s) OR downstream_port_id = ANY(%s) LIMIT 1""",
+            ([up["id"], down["id"]], [up["id"], down["id"]]),
+        ).fetchone():
+            raise HTTPException(409, "Uma das portas já tem uma ligação registrada.")
     if not valid:
         raise HTTPException(422, "As direções e os tipos das portas são incompatíveis com essa ligação.")
 
     if data.cord_template_id is not None:
-        if not (up["asset_kind"] == "olt" and up["kind"] in ("pon", "optical")
-                and down["asset_kind"] in ("dio", "odf") and down["kind"] == "optical"
-                and direction == ("out", "in") and up["site_id"] is not None
-                and up["site_id"] == down["site_id"]
-                and up["editor_fiber_id"] is None and down["editor_fiber_id"] is None):
+        if not rack_patch and not (up["asset_kind"] == "olt" and rack_patch_media(up, down) == "optical"
+                                   and down["asset_kind"] in ("dio", "odf")):
             raise HTTPException(422, "Use uma saída PON/óptica da OLT e uma entrada óptica do DIO/ODF no mesmo POP.")
         cord = db.execute(
             """SELECT id FROM noc.equipment_template

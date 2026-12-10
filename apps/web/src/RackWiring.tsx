@@ -6,12 +6,16 @@ import { opticalOltOutput } from './PopOltPanel';
 
 type Device = { asset: Asset; unit: number | null; height: number };
 type Anchor = { x: number; y: number };
+type Medium = 'optical' | 'ethernet';
+const panels = new Set(['dio', 'odf']);
+const uplinkPeers = new Set(['olt', 'router', ...panels]);
 
 export function RackWiring({ data, devices, front, photoFor, onReload }: {
   data: Inventory; devices: Device[]; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
   const board = useRef<HTMLDivElement>(null);
   const [anchors, setAnchors] = useState<{ width: number; points: Map<number, Anchor> }>({ width: 0, points: new Map() });
+  const [medium, setMedium] = useState<Medium>('optical');
   const [modelId, setModelId] = useState('');
   const [modelQuery, setModelQuery] = useState('');
   const [fromId, setFromId] = useState<number | null>(null);
@@ -49,12 +53,28 @@ export function RackWiring({ data, devices, front, photoFor, onReload }: {
   const to = toId == null ? undefined : portById.get(toId);
   const inspected = inspectedId == null ? undefined : portById.get(inspectedId);
   const inspectedLinks = rackLinks.filter(link => link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId);
-  const source = (port: Port) => opticalOltOutput(port) && assetById.get(port.asset_id)?.kind === 'olt';
-  const target = (port: Port) => port.kind === 'optical' && port.direction === 'in'
-    && ['dio', 'odf'].includes(assetById.get(port.asset_id)?.kind ?? '');
   const label = (port?: Port) => port ? `${assetById.get(port.asset_id)?.code ?? 'Equipamento'} · ${port.label}` : '—';
-  const canSave = Boolean(model && from && to && shownPorts.has(from.id) && shownPorts.has(to.id)
-    && source(from) && target(to) && !occupied.has(from.id) && !occupied.has(to.id));
+  function pair(a: Port, b: Port): [Port, Port] | undefined {
+    const aa = assetById.get(a.asset_id), bb = assetById.get(b.asset_id);
+    if (!aa || !bb || aa.id === bb.id || aa.site_id == null || aa.site_id !== bb.site_id) return;
+    if (medium === 'optical') {
+      if (aa.kind === 'olt' && opticalOltOutput(a) && panels.has(bb.kind) && b.kind === 'optical' && b.direction === 'in') return [a, b];
+      if (bb.kind === 'olt' && opticalOltOutput(b) && panels.has(aa.kind) && a.kind === 'optical' && a.direction === 'in') return [b, a];
+    }
+    const peer = aa.kind === 'switch' ? bb.kind : bb.kind === 'switch' ? aa.kind : undefined;
+    if (!peer || !uplinkPeers.has(peer) || a.kind !== medium || b.kind !== medium ||
+      (medium === 'ethernet' && panels.has(peer))) return;
+    // Uplinks are bidirectional; prefer the documented direction when present.
+    if (a.direction === 'out' && b.direction !== 'out') return [a, b];
+    if (b.direction === 'out' && a.direction !== 'out') return [b, a];
+    return a.id < b.id ? [a, b] : [b, a];
+  }
+  const selected = from && to && pair(from, to);
+  const configured = medium === 'ethernet' || Boolean(model);
+  const freePorts = [...portsByDevice.values()].flat().filter(port => !occupied.has(port.id));
+  const canStart = (port: Port) => freePorts.some(other => pair(port, other));
+  const canSave = Boolean(configured && from && to && selected && shownPorts.has(from.id) && shownPorts.has(to.id)
+    && !occupied.has(from.id) && !occupied.has(to.id));
 
   useLayoutEffect(() => {
     const el = board.current;
@@ -91,22 +111,25 @@ export function RackWiring({ data, devices, front, photoFor, onReload }: {
     setInspectedId(port.id);
     setFailure('');
     setMessage('');
-    if (!model || occupied.has(port.id)) return;
-    if (source(port)) { setFromId(port.id); setToId(null); return; }
-    if (from && !occupied.has(from.id) && target(port)) { setToId(port.id); return; }
-    setFailure(from ? 'Escolha uma entrada óptica livre do DIO/ODF.' : 'Escolha uma saída PON ou óptica livre da OLT.');
+    if (!configured || occupied.has(port.id)) return;
+    if (!from && canStart(port)) { setFromId(port.id); setToId(null); return; }
+    if (port.id === fromId) { reset(); return; }
+    if (from && !occupied.has(from.id) && pair(from, port)) { setToId(port.id); return; }
+    setFailure(from
+      ? 'Essa porta não é compatível com a outra ponta. Escolha uma porta destacada ou limpe a seleção.'
+      : 'Não há outra porta livre compatível com essa ponta. Confira o tipo de cabo e as portas cadastradas.');
   }
 
   async function save() {
-    if (saveLock.current || !canSave || !model || !from || !to) return;
+    if (saveLock.current || !canSave || !selected || !from) return;
     saveLock.current = true;
     setPending(true);
     setFailure('');
     setMessage('');
     try {
-      await requestInventory('/links', { method: 'POST', body: JSON.stringify({
-        kind: 'patch', upstream_port_id: from.id, downstream_port_id: to.id,
-        cord_template_id: model.id, fiber_id: null, notes: notes.trim(),
+      await requestInventory('/rack-links', { method: 'POST', body: JSON.stringify({
+        kind: 'patch', upstream_port_id: selected[0].id, downstream_port_id: selected[1].id,
+        cord_template_id: medium === 'optical' ? model?.id : null, fiber_id: null, notes: notes.trim(),
       }) });
       reset();
       setModelId('');
@@ -127,22 +150,27 @@ export function RackWiring({ data, devices, front, photoFor, onReload }: {
   return <section className="rack-wiring" aria-label="Editor de cabeamento do rack">
     <header className="rack-wire-title">
       <div><h3><Cable size={18} /> Cabeamento do rack</h3>
-      <p>Escolha o cordão, clique na saída da OLT e depois na entrada do DIO/ODF.</p></div>
+      <p>Escolha o cabo e clique em duas portas compatíveis. Switch ↔ OLT (uplink), MikroTik/roteador ou DIO/ODF.</p></div>
       <span>{drawable.length} {drawable.length === 1 ? 'ligação nesta face' : 'ligações nesta face'}</span>
     </header>
     <div className="rack-wire-tools">
-      <label>Buscar modelo<input value={modelQuery} onChange={e => setModelQuery(e.target.value)}
+      <label>Tipo de cabo<select value={medium} disabled={pending} onChange={e => {
+        setMedium(e.target.value as Medium); reset(); setFailure(''); setMessage('');
+      }}>
+        <option value="optical">Cordão óptico</option><option value="ethernet">Cabo Ethernet</option>
+      </select></label>
+      {medium === 'optical' && <><label>Buscar modelo<input value={modelQuery} onChange={e => setModelQuery(e.target.value)}
         placeholder="Ex.: SC-APC ou LC-UPC" /></label>
       <label>Modelo do cordão<select value={modelId} disabled={pending} onChange={e => {
         setModelId(e.target.value); reset(); setFailure(''); setMessage('');
       }}>
         <option value="">Selecione no catálogo</option>
         {filteredModels.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>
+      </select></label></>}
     </div>
-    {!models.length && <p className="rack-wire-note">O catálogo ainda não tem cordões ópticos. Verifique se a migração 034 está aplicada.</p>}
-    {model && <p className="rack-wire-note" role="status">{!from ? '1. Selecione uma saída da OLT.' :
-      !to ? '2. Selecione uma entrada do DIO/ODF.' : '3. Revise as pontas e confirme o registro.'}</p>}
+    {medium === 'optical' && !models.length && <p className="rack-wire-note">O catálogo ainda não tem cordões ópticos. Verifique se a migração 034 está aplicada.</p>}
+    {configured && <p className="rack-wire-note" role="status">{!from ? '1. Clique em uma porta livre destacada.' :
+      !to ? '2. Clique na porta compatível da outra ponta.' : '3. Revise as pontas e confirme o registro.'}</p>}
     {devices.length ? <div className="rack-wire-board" ref={board}>
       <ul className="rack-wire-chassis" aria-label={front ? 'Equipamentos na frente' : 'Equipamentos na traseira'}>
         {devices.map(({ asset, unit, height }) => <li className="rack-wire-device" key={asset.id}>
@@ -156,12 +184,13 @@ export function RackWiring({ data, devices, front, photoFor, onReload }: {
             <div className="rack-wire-ports">
               {(portsByDevice.get(asset.id) ?? []).map(port => {
                 const used = occupied.has(port.id);
-                const ready = !used && (source(port) || Boolean(from && target(port)));
+                const ready = !used && (from ? Boolean(pair(from, port)) : canStart(port));
                 return <button type="button" className="rack-wire-port" key={port.id} disabled={pending}
                   aria-label={`${label(port)} · ${used ? 'vinculada' : 'sem vínculo'}`}
                   aria-pressed={port.id === fromId || port.id === toId || port.id === inspectedId}
-                  data-ready={Boolean(model && ready)} data-used={used} onClick={() => selectPort(port)}>
+                  data-ready={configured && ready} data-used={used} onClick={() => selectPort(port)}>
                   <span aria-hidden="true" className="rack-wire-jack" data-rack-jack={port.id} />{port.label}
+                  <small>{port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet'}</small>
                 </button>;
               })}
               {!portsByDevice.has(asset.id) && <small>Sem portas cadastradas</small>}
@@ -180,12 +209,12 @@ export function RackWiring({ data, devices, front, photoFor, onReload }: {
       <strong>{label(inspected)}{inspected.connector ? ` · ${inspected.connector}` : ''}</strong>
       {inspectedLinks.length ? <ul>{inspectedLinks.map(link => {
         const peer = portById.get(link.upstream_port_id === inspected.id ? link.downstream_port_id : link.upstream_port_id);
-        return <li key={link.id}>{label(peer)} · {link.cord_model_name ?? (link.kind === 'fiber' ? 'Fibra cadastrada' : 'Jumper registrado')}</li>;
+        return <li key={link.id}>{label(peer)} · {link.cord_model_name ?? (link.kind === 'fiber' ? 'Fibra cadastrada' : inspected.kind === 'ethernet' ? 'Cabo Ethernet' : 'Jumper registrado')}</li>;
       })}</ul> : <p>Sem ligação registrada.</p>}
     </div>}
-    {model && from && <div className="rack-wire-confirm">
+    {configured && from && <div className="rack-wire-confirm">
       <strong>{label(from)} → {label(to)}</strong>
-      <p>Confira conectores, polimento e polaridade. O traçado no rack é esquemático.</p>
+      <p>{medium === 'optical' ? 'Confira conectores, polimento e polaridade.' : 'Confira os conectores e o meio das duas portas.'} O traçado no rack é esquemático.</p>
       <label>Documentação opcional<input value={notes} disabled={pending} maxLength={8000}
         onChange={e => setNotes(e.target.value)} placeholder="Ex.: comprimento ou identificação do cordão" /></label>
       <div><button type="button" className="inv-secondary" onClick={reset} disabled={pending}><X size={15} /> Limpar seleção</button>

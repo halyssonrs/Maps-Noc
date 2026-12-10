@@ -293,7 +293,7 @@ O Esquema óptico do POP mostra as portas registradas e permite abrir a conexão
 
 ### Cabeamento interativo no rack
 
-A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. Desenha a prévia antes de confirmar ligações OLT → DIO/ODF, mostra os vínculos nas portas e compartilha o mesmo inventário com o Esquema óptico. A primeira etapa não edita cabos Ethernet nem inventa roteamento físico.
+A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. Desenha a prévia antes de confirmar ligações OLT → DIO/ODF, mostra os vínculos nas portas e compartilha o mesmo inventário com o Esquema óptico. Agora também registra uplinks ópticos ou Ethernet entre switch e OLT/roteador, e ópticos entre switch e DIO/ODF, com a migração 035. A PON continua reservada ao fluxo óptico OLT–DIO/ODF. O editor não inventa roteamento físico.
 
 ### Gabinete físico do rack inspirado no Packet Tracer
 

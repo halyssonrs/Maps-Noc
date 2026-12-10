@@ -183,7 +183,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   const portKindOptions = (kind: Asset['kind']): Port['kind'][] => {
     switch (kind) {
       case 'olt': return ['pon', 'optical', 'ethernet'];
-      case 'switch': case 'router': case 'server': return ['ethernet'];
+      case 'switch': case 'router': return ['ethernet', 'optical'];
+      case 'server': return ['ethernet'];
       case 'dio': case 'splitter': case 'cto': case 'splice': case 'odf': case 'optical_module': return ['optical'];
       case 'patch_cord': return ['optical', 'ethernet'];
       case 'ont': return ['optical'];

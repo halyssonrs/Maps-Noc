@@ -206,6 +206,8 @@ def validate_port_type(kind, data):
     elif data.kind == "optical":
         if kind not in (
             "olt",
+            "switch",
+            "router",
             "dio",
             "splitter",
             "cto",
@@ -696,8 +698,17 @@ def create_customer_service(customer_id: Key, data: ServiceCreate, db: Database)
 
 @inventory.post("/links", status_code=201)
 def create_link(data: LinkCreate, db: Database):
+    return register_link(data, db)
+
+
+@inventory.post("/rack-links", status_code=201)
+def create_rack_link(data: LinkCreate, db: Database):
+    return register_link(data, db, rack_patch=True)
+
+
+def register_link(data: LinkCreate, db: Database, *, rack_patch=False):
     lock_topology(db)
-    validate_link(db, data)
+    validate_link(db, data, rack_patch=rack_patch)
     if data.fiber_id is not None:
         validate_fiber_endpoints(db, data.fiber_id, data.upstream_port_id, data.downstream_port_id)
     return db.execute(

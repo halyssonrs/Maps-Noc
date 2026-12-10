@@ -332,3 +332,7 @@ A vista física é composta no frontend; não há mudança na importação nem n
 ### Cabeamento na face do gabinete
 
 A vista física desenha os vínculos registrados em uma camada sobre os painéis dos dois equipamentos na face selecionada. Âncoras vêm das portas esquemáticas visíveis, com uma referência genérica no chassi para fotos ou portas recortadas. A canaleta é apenas visual; a curva não representa o trajeto físico, não atravessa faces e não muda inventário, topologia ou edição.
+
+### Uplinks documentados no rack
+
+A migração 035 amplia a validação do tipo de porta para interfaces ópticas de switches e roteadores; não reclassifica interfaces existentes. `POST /api/v1/inventory/rack-links` reutiliza o registro de jumpers, o lock de topologia e o catálogo óptico. Valida equipamento, meio, mesmo POP e ocupação antes de gravar. O rack só oferece pontas na face aberta. O switch liga a uplinks ópticos/Ethernet da OLT ou roteador, ou a portas ópticas de DIO/ODF; PON não é uplink de switch. Para links bidirecionais a ordem da ficha não indica o sentido do tráfego. A API anterior e as conexões OLT–DIO/ODF continuam disponíveis, sem escrita no NetBox.

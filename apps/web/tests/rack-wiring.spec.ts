@@ -12,25 +12,38 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
       { ...asset, id: 3, kind: 'olt', code: 'OLT-TESTE', mount_id: 2, slot: 8 },
       { ...asset, id: 4, kind: 'dio', code: 'DIO-TESTE', mount_id: 2, slot: 4 },
       { ...asset, id: 5, kind: 'switch', code: 'SW-TESTE', mount_id: 2, slot: 1 },
+      { ...asset, id: 6, kind: 'router', code: 'MIKROTIK-TESTE', mount_id: 2, slot: 2 },
     ],
     ports: [
       { id: 10, asset_id: 3, label: 'PON 1', kind: 'pon', direction: 'out' },
       { id: 11, asset_id: 3, label: 'PON 2', kind: 'pon', direction: 'out' },
       { id: 12, asset_id: 4, label: 'Frente 01', kind: 'optical', direction: 'in' },
       { id: 13, asset_id: 5, label: 'RJ45 1', kind: 'ethernet', direction: 'in' },
+      { id: 14, asset_id: 5, label: 'SFP 1', kind: 'optical', direction: 'in' },
+      { id: 15, asset_id: 3, label: 'Uplink 1', kind: 'optical', direction: 'out' },
+      { id: 16, asset_id: 5, label: 'SFP 2', kind: 'optical', direction: 'out' },
+      { id: 17, asset_id: 4, label: 'Frente 02', kind: 'optical', direction: 'in' },
+      { id: 18, asset_id: 6, label: 'Ether 1', kind: 'ethernet', direction: 'in' },
+      { id: 19, asset_id: 5, label: 'SFP 3', kind: 'optical', direction: 'out' },
+      { id: 20, asset_id: 6, label: 'SFP 1', kind: 'optical', direction: 'in' },
     ],
     cables: [], cable_templates: [], fibers: [], links, customers: [], services: [], ctos: [], backbone: [],
     equipment_templates: [{ id: 40, code: 'COR-FICTICIO', name: 'Cordão OS2 SC-APC', kind: 'patch_cord',
       ports: [{ kind: 'optical', direction: 'in' }, { kind: 'optical', direction: 'out' }] }],
   };
   await page.route('**/api/v1/inventory', route => route.fulfill({ json: inventory }));
-  await page.route('**/api/v1/inventory/links', async route => {
+  await page.route('**/api/v1/inventory/rack-links', async route => {
     expect(route.request().method()).toBe('POST');
     const payload = route.request().postDataJSON();
-    expect(payload).toMatchObject({ kind: 'patch', upstream_port_id: 10, downstream_port_id: 12, cord_template_id: 40,
-      fiber_id: null, notes: 'Cordão 2 m' });
-    links.push({ id: 77, ...payload, cord_model_name: 'Cordão OS2 SC-APC' });
-    await route.fulfill({ status: 201, json: { id: 77 } });
+    const [up, down, model, notes] = [
+      [10, 12, 40, 'Cordão 2 m'], [15, 14, 40, ''], [16, 17, 40, ''],
+      [19, 20, 40, ''], [13, 18, null, ''],
+    ][links.length];
+    expect(payload).toMatchObject({ kind: 'patch', upstream_port_id: up, downstream_port_id: down, cord_template_id: model,
+      fiber_id: null, notes });
+    const id = 77 + links.length;
+    links.push({ id, ...payload, cord_model_name: model ? 'Cordão OS2 SC-APC' : null });
+    await route.fulfill({ status: 201, json: { id } });
   });
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
   await page.goto('/');
@@ -51,7 +64,7 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
   const to = board.getByRole('button', { name: 'DIO-TESTE · Frente 01 · sem vínculo' });
   await from.click();
   await board.getByRole('button', { name: /RJ45 1/ }).click();
-  await expect(board.getByRole('alert')).toContainText('entrada óptica livre');
+  await expect(board.getByRole('alert')).toContainText('não é compatível');
   await expect(board.getByRole('button', { name: 'Confirmar ligação' })).toBeDisabled();
   await to.click();
   await expect(board.locator('path[data-wire-draft]')).toBeVisible();
@@ -65,6 +78,26 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
   await expect(board).toContainText('Ligação registrada no inventário.');
   await expect(board.locator('path[data-wire-link="77"]')).toBeVisible();
   await expect(board).toContainText('Cordão OS2 SC-APC');
+  for (const [index, [first, second]] of [
+    ['SW-TESTE · SFP 1', 'OLT-TESTE · Uplink 1'],
+    ['SW-TESTE · SFP 2', 'DIO-TESTE · Frente 02'],
+    ['SW-TESTE · SFP 3', 'MIKROTIK-TESTE · SFP 1'],
+    ['SW-TESTE · RJ45 1', 'MIKROTIK-TESTE · Ether 1'],
+  ].entries()) {
+    if (index === 3) await board.getByLabel('Tipo de cabo').selectOption('ethernet');
+    else await board.getByLabel('Modelo do cordão').selectOption('40');
+    await board.getByRole('button', { name: `${first} · sem vínculo` }).click();
+    if (index === 0) {
+      await board.getByRole('button', { name: 'OLT-TESTE · PON 2 · sem vínculo' }).click();
+      await expect(board.getByRole('alert')).toContainText('não é compatível');
+    }
+    await board.getByRole('button', { name: `${second} · sem vínculo` }).click();
+    await expect(board.locator('path[data-wire-draft]')).toBeVisible();
+    await board.getByRole('button', { name: 'Confirmar ligação' }).click();
+    await expect(board.locator(`path[data-wire-link="${78 + index}"]`)).toBeVisible();
+  }
+  expect(links).toHaveLength(5);
+  await expect(board.getByText('MIKROTIK-TESTE · Ether 1 · Cabo Ethernet')).toBeVisible();
   await board.screenshot({ path: testInfo.outputPath('rack-cabeamento.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(board.getByRole('button', { name: /OLT-TESTE · PON 1 · vinculada/ })).toBeVisible();
