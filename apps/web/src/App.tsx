@@ -1,6 +1,6 @@
 import { cableMapPalette } from './cableMapColors';
 import {
-  Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, Layers3, MapPin,
+  Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, House, Layers3, MapPin,
   Minus, MoveRight, Network, Pencil, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
@@ -31,11 +31,11 @@ import type { EditableRecord, MapPick } from './InventoryForm';
 import { networkFrom, nearestPole, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type CableRecord, type Trace } from './inventory';
 
 const icons = {
-  pop: Server, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
+  pop: House, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
   pole: UtilityPole, cto: SquareTerminal, splice: GitFork, customer: UserRound, equipment: Box,
 };
 const registrationTools = [
-  { kind: 'pop', name: 'POP', icon: Server },
+  { kind: 'pop', name: 'POP', icon: House },
   { kind: 'pole', name: 'Poste', icon: UtilityPole },
   { kind: 'olt', name: 'OLT', icon: Server },
   { kind: 'cto', name: 'CTO', icon: SquareTerminal },

@@ -71,10 +71,19 @@ function paintAsset(ctx: CanvasRenderingContext2D, kind: PointKind, color: strin
   ctx.lineCap = 'round';
   ctx.beginPath();
   if (kind === 'pop') {
-    ctx.roundRect(-6, -6, 12, 5, 1);
-    ctx.roundRect(-6, 1, 12, 5, 1);
-    ctx.moveTo(-3, -3.5); ctx.lineTo(-2.5, -3.5);
-    ctx.moveTo(-3, 3.5); ctx.lineTo(-2.5, 3.5);
+    // A building silhouette for the site; equipment has its own sprites.
+    ctx.lineJoin = 'round';
+    ctx.moveTo(-9, -1);
+    ctx.lineTo(0, -8.5);
+    ctx.lineTo(9, -1);
+    ctx.moveTo(-6.8, -2.6);
+    ctx.lineTo(-6.8, 7.8);
+    ctx.lineTo(6.8, 7.8);
+    ctx.lineTo(6.8, -2.6);
+    ctx.moveTo(-2.4, 7.8);
+    ctx.lineTo(-2.4, 2);
+    ctx.lineTo(2.4, 2);
+    ctx.lineTo(2.4, 7.8);
   } else if (kind === 'splitter') {
     ctx.moveTo(0, -6); ctx.lineTo(0, -1); ctx.lineTo(-5, 4);
     ctx.moveTo(0, -1); ctx.lineTo(5, 4);

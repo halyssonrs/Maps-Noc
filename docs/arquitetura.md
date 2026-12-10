@@ -103,6 +103,8 @@ A migração 031 persiste apenas uma chave de cor opcional em `noc.asset.marker_
 
 A migração 032 amplia o mesmo campo de cor para todas as categorias de `noc.asset` e acrescenta `marker_style` opcional para OLT, switch e roteador. O identificador da imagem combina família, formato e chave de cor. O mapa registra só as combinações de hardware demandadas pelos itens das camadas visíveis; troca de estilo reinstala as imagens usadas. A classificação visual usa apenas alguns nomes de modelos documentados, com padrão neutro e opção de escolha manual. Nenhuma dimensão ou contagem de portas é deduzida do ícone.
 
+POPs usam o sprite de casa da categoria `pop`. OLTs e roteadores continuam usando os sprites de equipamento, mesmo quando compartilham a mesma camada de visibilidade. Essa distinção não altera a categoria nem o destino do clique.
+
 ## Decisões de catálogo e lançamento
 
 A migração 029 usa `equipment_template.splitter_catalog` para a tecnologia, quantidade de entradas/saídas e proporções nominais dos perfis iniciais. A migração acrescenta modelos, sem reusar códigos ocupados nem copiar dados para ativos existentes. Novos ativos de uma entrada recebem sua própria cópia da divisão em `asset.splitter_profile`, com portas e ligações internas consistentes. O rastreamento e o cenário óptico convertem os percentuais nominais na perda teórica da saída escolhida; a perda excedente não é preenchida no catálogo. Para duas entradas, a topologia mantém uma entrada a montante por saída e, portanto, nenhum caminho é inferido pelo modelo.

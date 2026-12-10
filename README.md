@@ -429,6 +429,8 @@ Referências de formato: [CTO Multi 8, Fibracem](https://www.fibracem.com/produt
 
 ### Ícones dos demais equipamentos
 
+Os POPs aparecem como casinhas no mapa. As OLTs continuam com seus ícones de painel ou chassi.
+
 Em **Inventário → Cadastro**, escolha a categoria e abra o lápis do equipamento. O campo **Cor do ícone no mapa** também aparece em OLTs, racks, switches, roteadores (incluindo MikroTik), postes, splitters, servidores, DIO/ODF, módulos ópticos e patch cords.
 
 Em OLTs, switches e roteadores, **Formato do ícone no mapa** permite escolher o desenho do painel ou chassi. O modo automático distingue alguns modelos reconhecidos (por exemplo, Huawei MA5800-X2 e MA5800-X17, ZTE C620 e C600 e MikroTik CCR2116) e usa o formato genérico da categoria para os demais. Essa escolha é visual: funciona para qualquer marca e modelo e não altera o fabricante, as portas cadastradas, o rack, a topologia ou as bolinhas de status.

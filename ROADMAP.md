@@ -270,3 +270,5 @@ A migração 031 permite escolher a cor por CTO, caixa de emenda e ONU/ONT. O ma
 ### Identificação visual dos equipamentos de rede
 
 A migração 032 amplia a paleta para todo o cadastro de equipamentos e acrescenta formatos de OLT, switch e roteador. A alternativa manual também funciona para modelos não reconhecidos. [Como editar](README.md#ícones-dos-demais-equipamentos).
+
+O marcador dos POPs agora tem formato de casa, distinto dos equipamentos que compartilham a camada.

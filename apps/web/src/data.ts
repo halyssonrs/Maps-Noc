@@ -1,3 +1,4 @@
+import { hardwareSprite } from './hardwareMapSymbols';
 import { markerHousingColor } from './assetMapSymbols';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { MapState } from './noc';
@@ -37,8 +38,8 @@ export const categories = [
   { id: 'customer', name: 'Clientes', color: '#f5a0bf' },
 ] as const;
 
-function asset(coordinates: Coordinate, kind: PointKind, name: string, detail: string): Feature<Point, NetworkInfo> {
-  return { type: 'Feature', properties: { kind, name, detail }, geometry: { type: 'Point', coordinates } };
+function asset(coordinates: Coordinate, kind: PointKind, name: string, detail: string, marker_icon?: string): Feature<Point, NetworkInfo> {
+  return { type: 'Feature', properties: { kind, name, detail, ...(marker_icon ? { marker_icon } : {}) }, geometry: { type: 'Point', coordinates } };
 }
 
 function connection(coordinates: Coordinate[], kind: 'fiber' | 'backbone', name: string, detail: string): Feature<LineString, NetworkInfo> {
@@ -47,7 +48,7 @@ function connection(coordinates: Coordinate[], kind: 'fiber' | 'backbone', name:
 
 export const assets = [
   asset([-46.6100, -23.5500], 'pop', 'POP-DEMO', '4 OLTs · Huawei, ZTE, Parks e Intelbras'),
-  asset([-46.6250, -23.5400], 'pop', 'CORE-02', 'Roteador de agregação · 100 Gbps'),
+  asset([-46.6250, -23.5400], 'pop', 'CORE-02', 'Roteador de agregação · 100 Gbps', hardwareSprite('router', null, null, 'rack')),
   asset([-46.6050, -23.5500], 'splitter', 'SPLIT-N1', 'Primeiro nível · PON 0/1/0'),
   asset([-46.6010, -23.5500], 'splitter', 'SPLIT-N2', 'Segundo nível · alimentado por SPLIT-N1'),
   asset([-46.5980, -23.5480], 'ont', 'ONT-DEMO-01', 'Serviço PPPoE · ACS-DEMO-01'),
