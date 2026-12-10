@@ -383,6 +383,14 @@ Em **Inventário → Catálogo → Cabos ópticos**, pesquise pelo código `FTTX
 
 Ao cadastrar **POP, CTO, ONU, OLT ou switch**, deixe **Código** em branco. O sistema gera um código da unidade, por exemplo `CTO-000001` ou `SW-000002`. No mapa, a posição vem do ponto selecionado; a CTO aérea exige indicar seu poste físico. Sem modelo, a capacidade da CTO pode ser informada mais tarde e é exigida antes de cadastrar portas de saída. Um equipamento sem modelo não recebe portas automaticamente. Códigos manuais, ativos existentes e identificadores de importação ficam inalterados.
 
+### Arquivar e excluir itens do inventário
+
+O botão de lixeira na lista de **Cadastro**, no POP e no catálogo consulta os vínculos antes de arquivar. No mapa, o menu de contexto abre a mesma confirmação. POPs, equipamentos, clientes, cabos e modelos arquivados podem ser restaurados pela **Lixeira**.
+
+Se houver bloqueio, confira os itens e relações na janela. Por exemplo, transfira os equipamentos para outro POP ou remova a ligação na aba **Conexões** antes de arquivar o cabo. Históricos e referências de integração podem permitir arquivamento, mas impedir exclusão definitiva. Não há remoção automática de vínculos com outros registros.
+
+Na **Lixeira**, apenas um administrador pode **Excluir definitivo**, digitando o código do registro. A migração 027 corrige a execução desse fluxo com o usuário do banco usado pelo contêiner da API.
+
 ## Módulo 3 · Cabos ópticos
 
 Na barra lateral **Editor GIS**, escolha **Cabo**, marque os vértices diretamente no mapa e aplique o traçado. Na ficha, selecione um modelo do catálogo ou informe fabricante, modelo, tipo, quantidade de fibras e quantidade de tubos. No cadastro manual, os tubos são uniformes e têm até 24 fibras cada.

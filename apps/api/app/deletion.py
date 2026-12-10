@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from psycopg import Connection
+from psycopg.errors import ForeignKeyViolation, RaiseException
 
 from .db import database
 from .security import audit_operation
@@ -57,7 +58,7 @@ def dependency(
 def get_record(db: Connection, entity: DeletableEntity, record_id: int) -> dict:
     table, code, name, _ = ENTITY_COLUMNS[entity]
     row = db.execute(
-        f"SELECT id, {code} AS code, {name} AS name, deleted_at "
+        f"SELECT id, {code} AS code, COALESCE({name}, {code}) AS name, deleted_at "
         f"FROM noc.{table} WHERE id = %s",
         (record_id,),
     ).fetchone()
@@ -191,12 +192,11 @@ def dependency_rows(db: Connection, entity: DeletableEntity, record_id: int) -> 
                       CONCAT(COALESCE(u.label, '?'), ' → ', COALESCE(d.label, '?')) AS name,
                       'ligação em porta do equipamento' AS relation
                FROM noc.optical_edge e
-               JOIN noc.port p ON p.id IN (e.upstream_port_id, e.downstream_port_id)
                JOIN noc.port u ON u.id = e.upstream_port_id
                JOIN noc.port d ON d.id = e.downstream_port_id
-               WHERE p.asset_id = %s
+               WHERE u.asset_id = %s OR d.asset_id = %s
                ORDER BY e.id""",
-            (record_id,),
+            (record_id, record_id),
         ):
             rows.append(dependency("link", row["id"], row["code"], row["name"], row["relation"]))
         for row in db.execute(
@@ -251,6 +251,34 @@ def dependency_rows(db: Connection, entity: DeletableEntity, record_id: int) -> 
         ):
             rows.append(dependency("external_reference", row["asset_id"], row["code"], row["kind"],
                                   f"referência externa {row['source']}", blocking=False))
+        for row in db.execute(
+            """WITH asset_ports AS (SELECT id FROM noc.port WHERE asset_id = %(asset)s)
+               SELECT 'backbone' AS entity, b.id, b.code, 'porta usada em enlace de backbone' AS relation,
+                      true AS blocks_archive
+                 FROM noc.backbone_link b
+                WHERE b.port_a_id IN (SELECT id FROM asset_ports) OR b.port_z_id IN (SELECT id FROM asset_ports)
+               UNION ALL SELECT 'onu_registration', r.onu_asset_id, a.code, 'registro de ONU', true
+                 FROM noc.onu_registration r JOIN noc.asset a ON a.id = r.onu_asset_id
+                WHERE r.onu_asset_id = %(asset)s
+               UNION ALL SELECT 'service_correlation', sc.service_id, s.code, 'CTO em correlação de serviço', true
+                 FROM noc.service_correlation sc JOIN noc.access_service s ON s.id = sc.service_id
+                WHERE sc.cto_asset_id = %(asset)s
+               UNION ALL SELECT 'netbox_ip', n.id, CONCAT('IP NetBox ', n.object_id), 'endereço vinculado no NetBox', false
+                 FROM noc.netbox_ip_address n
+                WHERE n.asset_id = %(asset)s OR n.port_id IN (SELECT id FROM asset_ports)
+               UNION ALL SELECT 'netbox_connection', n.id, CONCAT('Conexão NetBox ', n.object_id), 'conexão vinculada no NetBox', false
+                 FROM noc.netbox_connection n
+                WHERE n.local_a_port_id IN (SELECT id FROM asset_ports) OR n.local_b_port_id IN (SELECT id FROM asset_ports)
+               UNION ALL SELECT DISTINCT 'external_port', x.port_id, CONCAT('Porta ', x.port_id), 'referência de integração na porta', false
+                 FROM noc.external_reference x WHERE x.port_id IN (SELECT id FROM asset_ports)
+               UNION ALL SELECT 'operational_event', e.id, CONCAT('Evento ', e.id), 'evento no histórico operacional', false
+                 FROM noc.operational_event e
+                WHERE e.asset_id = %(asset)s OR e.port_id IN (SELECT id FROM asset_ports)
+                ORDER BY entity, id""",
+            {"asset": record_id},
+        ):
+            rows.append(dependency(row["entity"], row["id"], row["code"], None,
+                                   row["relation"], blocking=row["blocks_archive"]))
         kind = db.execute("SELECT kind FROM noc.asset WHERE id = %s", (record_id,)).fetchone()["kind"]
         if kind == "pole":
             for row in db.execute(
@@ -269,26 +297,18 @@ def dependency_rows(db: Connection, entity: DeletableEntity, record_id: int) -> 
     return rows, owned, blocking, permanent_blocking
 
 
-def delete_owned(db: Connection, entity: DeletableEntity, record_id: int) -> None:
-    table = ENTITY_COLUMNS[entity][0]
-    if table == "asset":
-        db.execute("DELETE FROM noc.port WHERE asset_id = %s", (record_id,))
-    elif table == "cable":
-        db.execute("DELETE FROM noc.cable_pole WHERE cable_id = %s", (record_id,))
-        db.execute("DELETE FROM noc.fiber WHERE cable_id = %s", (record_id,))
-
-
 def conflict(entity: DeletableEntity, row: dict, dependencies: list[dict], owned: list[dict], action: str):
     label = ENTITY_COLUMNS[entity][3]
     details = ", ".join(
-        f"{dependency['code']} ({dependency['relation']})" for dependency in dependencies
+        f"{item['code']} ({item['relation']})" for item in dependencies[:5]
     )
+    if len(dependencies) > 5:
+        details += f" e mais {len(dependencies) - 5}"
     raise HTTPException(
         409,
         {
             "message": f"Não é possível {action} {label.lower()} {row['code']}: "
-                       f"{len(dependencies)} dependência(s) ativa(s) de equipamentos, serviços, "
-                       f"ligações, cabos, portas ou referências externas: {details}.",
+                       f"há {len(dependencies)} dependência(s) de equipamentos, cabos ou outros vínculos: {details}.",
             "entity": entity,
             "id": row["id"],
             "code": row["code"],
@@ -395,6 +415,7 @@ def permanent_record(
 ):
     if request.state.account.get("role") != "admin":
         raise HTTPException(403, "Apenas administradores podem excluir definitivamente.")
+    lock_topology(db)
     row = get_record(db, entity, record_id)
     if not row["deleted_at"]:
         raise HTTPException(409, "A exclusão definitiva é feita a partir da lixeira.")
@@ -403,8 +424,14 @@ def permanent_record(
     rows, owned, _, permanent_blocking = dependency_rows(db, entity, record_id)
     if permanent_blocking:
         conflict(entity, row, permanent_blocking, owned, "excluir definitivamente")
-    delete_owned(db, entity, record_id)
-    db.execute(f"DELETE FROM noc.{ENTITY_TABLE[entity]} WHERE id = %s", (record_id,))
+    try:
+        status = db.execute(
+            "SELECT noc.purge_inventory_record(%s, %s, %s) AS status", (entity, record_id, confirm),
+        ).fetchone()["status"]
+    except (ForeignKeyViolation, RaiseException) as error:
+        raise HTTPException(409, "O item ainda tem um vínculo de inventário ou histórico. Nenhum registro foi removido.") from error
+    if status != "ok":
+        raise HTTPException(409, "O registro mudou. Atualize a lixeira e confira a confirmação novamente.")
     audit_operation(
         db,
         request.state.account.get("id"),

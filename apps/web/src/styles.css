@@ -975,3 +975,5 @@ h3.inv-section-title { justify-content: flex-start; }
 
 .inv-form .geogrid-pending-option { display: flex; align-items: center; gap: 8px; }
 .inv-form .geogrid-pending-option input { width: auto; margin: 0; }
+
+.pop-record > .pop-record-actions { display: flex; align-items: center; gap: 8px; }

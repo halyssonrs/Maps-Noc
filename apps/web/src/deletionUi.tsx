@@ -46,7 +46,7 @@ function DependencyList({ data, permanent = false }: { data: DeletionDetails; pe
   const items = permanent ? data.dependencies.filter((item) => item.permanent_blocking) : data.dependencies.filter((item) => !item.owned);
   if (!items.length) return <p className="inv-success">Nenhuma dependência bloqueante.</p>;
   return <div className="dependency-list">
-    {items.map((item) => <div className="dependency-row" key={`${item.entity}-${item.id}`}>
+    {items.map((item) => <div className="dependency-row" key={`${item.entity}-${item.id}-${item.relation}`}>
       <span><strong>{item.code ?? item.name ?? 'Item'}</strong><small>{item.relation} · {item.entity}</small></span>
       <span className={item.blocking || item.permanent_blocking ? 'tech-in-use' : 'tech-connected'}>
         {permanent ? (item.permanent_blocking ? 'bloqueia definitivo' : 'não bloqueia') : (item.blocking ? 'bloqueante' : 'não bloqueia')}
@@ -84,14 +84,14 @@ export function ArchiveDialog({ target, onClose, onArchived }: {
         <div className="modal-section-title">Dependências</div>
         <DependencyList data={data} />
         {data.owned.length > 0 && <>
-          <div className="modal-section-title">Removidos junto com o registro</div>
+          <div className="modal-section-title">Removidos somente na exclusão definitiva</div>
           <div className="dependency-list">
             {data.owned.map((item) => <div className="dependency-row" key={`owned-${item.entity}-${item.id}`}>
               <span><strong>{item.code}</strong><small>{item.relation}</small></span><span className="tech-connected">próprio</span>
             </div>)}
           </div>
         </>}
-        {data.blocking && <p className="inv-error">Bloqueado por dependências ativas. Resolva-as para liberar o arquivamento.</p>}
+        {data.blocking && <p className="inv-error">Remova ou transfira os vínculos indicados acima antes de arquivar. Nenhum item foi alterado.</p>}
       </>}
     </div>
     <footer className="modal-actions">

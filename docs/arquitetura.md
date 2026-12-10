@@ -246,3 +246,9 @@ A API insere a pendência e o relatório na mesma transação do lote. Confirmar
 A migração 026 inclui perfis genéricos em `noc.cable_template` e códigos em `noc.catalog_type_code`, sob o bloqueio de catálogo já existente. Conflitos com tipos, nomes ou códigos existentes são ignorados sem substituir registros. Os perfis especificam família e contagem de fibras, não especificações de fabricante, medições ou infraestrutura física.
 
 `noc.quick_inventory_code_seq` gera sufixos para POP, CTO, ONU, OLT e switch quando o código não é informado; postes conservam a sequência própria. O código da unidade continua separado do catálogo e preserva identificadores fornecidos manualmente ou em importações. CTOs sem modelo podem nascer sem capacidade conhecida, mas a API não permite portas de saída até que a capacidade seja informada. O suporte aéreo segue obrigatório.
+
+## Exclusão definitiva e diagnóstico de dependências
+
+A migração 027 adiciona `noc.purge_inventory_record`, função privilegiada restrita a tabelas conhecidas, registros arquivados e confirmação exata. A API exige perfil administrativo, consulta dependências e registra auditoria. A operação usa bloqueio de topologia em transação. Chaves estrangeiras e gatilhos continuam bloqueando dependências; a remoção de portas e fibras próprias só ocorre na mesma transação da exclusão definitiva, que é revertida se qualquer vínculo impedir a operação. O papel `soul_api` não recebe DELETE direto nas tabelas operacionais para essa finalidade.
+
+A prévia distingue bloqueios ao arquivamento de bloqueios por histórico ou integração que só impedem a exclusão definitiva. Inclui enlaces de backbone, registros/correlações de ONU, referências NetBox e eventos. A interface exibe o motivo fornecido pela API e oferece a mesma confirmação na lista do inventário e no POP.

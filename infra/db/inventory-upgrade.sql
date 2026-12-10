@@ -173,6 +173,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 26) AS fttx_cata
     \ir /opt/soul/migrations/026_fttx_catalog_and_quick_ids.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 27) AS inventory_safe_purge_upgraded \gset
+\if :inventory_safe_purge_upgraded
+\else
+    \ir /opt/soul/migrations/027_inventory_safe_purge.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -181,6 +187,8 @@ SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \g
 \endif
 GRANT USAGE ON SCHEMA noc TO soul_api;
 GRANT SELECT ON noc.backbone_link TO soul_api;
+GRANT SELECT (id, asset_id, port_id) ON noc.operational_event TO soul_api;
+GRANT EXECUTE ON FUNCTION noc.purge_inventory_record(text, bigint, text) TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.backbone_monitor TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.site, noc.asset, noc.port, noc.cable,
     noc.customer, noc.access_service TO soul_api;

@@ -216,3 +216,9 @@ Passaram 100 testes da API, a verificação do fluxo com o papel da API no Postg
 A migração 026 acrescenta códigos para tipos sem cadastro, perfis de cabo por família e contagem de fibras, e identificadores automáticos para POPs, CTOs, ONUs, OLTs e switches. Não adiciona itens físicos, não preenche especificações desconhecidas e não substitui códigos ou modelos existentes. [Como usar](README.md#catálogo-inicial-fttx-e-cadastro-rápido)
 
 Passaram 102 testes de API em PostgreSQL/PostGIS descartável, oito testes no Chromium, o build de produção e a validação do Compose. A atualização 025 → 026 e sua reexecução preservaram os ativos e o código de catálogo previamente configurado. A VM operacional ainda não foi atualizada.
+
+### Exclusão de inventário e permissões do banco
+
+A migração 027 corrige a exclusão definitiva com o papel operacional da API sem conceder DELETE irrestrito. Inventário, mapa, equipamentos do POP e catálogo usam a confirmação com dependências; a lixeira mantém restauração e confirmação administrativa. [Fluxo de exclusão](README.md#arquivar-e-excluir-itens-do-inventário)
+
+Passaram 104 testes de API em PostgreSQL/PostGIS descartável, a repetição do fluxo com o papel `soul_api`, cinco testes no Chromium, o build e a validação do Compose. A atualização 026 → 027 foi reexecutada sem alterar os ativos existentes. A VM operacional não foi atualizada.

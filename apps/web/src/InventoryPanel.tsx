@@ -1,6 +1,7 @@
 import { BookOpen, ClipboardList, Crosshair, FileDown, GitBranch, Layers3, MapPinned, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { FeatureCollection } from 'geojson';
+import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { InventoryConnections } from './InventoryConnections';
 import { InventoryForm, type EditableRecord, type PickLocation } from './InventoryForm';
 import { InventoryPages } from './InventoryPages';
@@ -111,6 +112,11 @@ function CustomerServiceForm({ customerId, data, onSaved }: { customerId: number
   </details>;
 }
 
+function archiveEntityFor(kind: InventoryKind): DeletionTarget['entity'] | null {
+  const table = inventoryTable(kind);
+  return table === 'ports' ? null : table;
+}
+
 export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOnly, canUndoImport, trace, onClose, onReload, onPick, onTrace, onCenter, onGeogridMap, onOpenPort, registration, projectId, onProject }: Props) {
   const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history' | 'migration'>('register');
   const [kind, setKind] = useState<InventoryKind>(registration?.kind ?? 'pop');
@@ -122,7 +128,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
   const [traceError, setTraceError] = useState('');
   const [saved, setSaved] = useState('');
   const [page, setPage] = useState(0);
-  const [deleting, setDeleting] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
   const [registerNotice, setRegisterNotice] = useState<{ text: string; error?: boolean } | null>(null);
 
   useEffect(() => {
@@ -132,25 +138,6 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
   async function refresh() {
     onTrace(null);
     await onReload();
-  }
-
-  async function deletePole(record: Asset) {
-    if (deleting) return;
-    setDeleting(true);
-    setRegisterNotice(null);
-    try {
-      if (!window.confirm(`Excluir o poste ${record.code}? Esta ação não pode ser desfeita.`)) return;
-      await requestInventory(`/assets/${record.id}`, { method: 'DELETE' });
-      await refresh();
-      setRegisterNotice({ text: 'Poste excluído.' });
-    } catch (error) {
-      setRegisterNotice({
-        text: error instanceof Error ? error.message : 'Não foi possível excluir o poste.',
-        error: true,
-      });
-    } finally {
-      setDeleting(false);
-    }
   }
 
   async function tracePath(event: FormEvent<HTMLFormElement>) {
@@ -225,8 +212,11 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
                     type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }],
                   })}><Crosshair size={16} /></button>}
                   <button className="plain-button" type="button" aria-label={`Editar ${code}`} onClick={() => setForm({ record })}><Pencil size={16} /></button>
-                  {kind === 'pole' && 'mount_id' in record && <button className="plain-button" type="button" aria-label={`Excluir poste ${code}`} title="Excluir poste"
-                    disabled={deleting} onClick={() => void deletePole(record)}><Trash2 size={14} /></button>}
+                  {'code' in record && archiveEntityFor(kind) && <button className="plain-button" type="button" aria-label={`Excluir ${code}`} title="Arquivar na lixeira"
+                    onClick={() => {
+                      const entity = archiveEntityFor(kind);
+                      if (entity) setArchiveTarget({ entity, id: record.id, code, name: record.name || code });
+                    }}><Trash2 size={14} /></button>}
                 </div></div>
                 {'name' in record && record.name !== code && <p>{record.name}</p>}
                 {record.catalog_code && <small>Código de catálogo: {record.catalog_code}</small>}
@@ -299,5 +289,10 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
     {data && <footer className="inv-footer"><button className="inv-secondary" type="button" onClick={() => downloadDocumentation(data)}>
       <FileDown size={16} /> Exportar documentação
     </button></footer>}
+    {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)} onArchived={() => {
+      setArchiveTarget(null);
+      setRegisterNotice({ text: 'Registro arquivado na lixeira.' });
+      void refresh();
+    }} />}
   </aside>;
 }

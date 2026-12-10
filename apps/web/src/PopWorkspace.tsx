@@ -1,3 +1,4 @@
+import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import {
@@ -97,6 +98,7 @@ function portAsset(data: Inventory, portId: number): Asset | undefined {
 export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   const [tab, setTab] = useState<Tab>('visao');
   const [query, setQuery] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
   const [activeRackId, setActiveRackId] = useState<number | null>(null);
   const [equipmentOpen, setEquipmentOpen] = useState(false);
@@ -504,7 +506,13 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                   <div><strong>{asset.code}</strong><small>{asset.vendor ?? '—'} {asset.model ?? ''} · {asset.kind}{asset.catalog_code && ` · Catálogo: ${asset.catalog_code}`}</small>
                     <small>{asset.kind === 'rack' ? `${asset.slot_count ?? asset.capacity ?? 0} U` : asset.kind === 'cto' ? `CTO ${asset.cto_capacity ?? 0}` : `${asset.capacity ?? '—'} capacidade`}{asset.slot ? ` · slot ${asset.slot}` : ''}</small></div>
                   <span className="pop-port-count">{portsOf(asset.id).length} portas</span>
-                  <button type="button" className="inv-secondary" onClick={() => { setSelectedAssetId(asset.id); setTab('portas'); }}>Ver portas</button>
+                  <div className="pop-record-actions">
+                    <button type="button" className="inv-secondary" onClick={() => { setSelectedAssetId(asset.id); setTab('portas'); }}>Ver portas</button>
+                    <button type="button" className="plain-button" title="Arquivar na lixeira" aria-label={`Excluir ${asset.code}`}
+                      onClick={() => setArchiveTarget({ entity: 'assets', id: asset.id, code: asset.code, name: asset.name || asset.code })}>
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </article>;
               })}
               {!filteredAssets.length && <p className="pop-muted">Nenhum equipamento para exibir.</p>}
@@ -695,6 +703,13 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
             <button className="inv-primary" type="submit" disabled={pending}><Save size={16} /> {pending ? 'Salvando…' : 'Cadastrar equipamento'}</button></div>
         </form>
       </dialog>}
+      {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)} onArchived={() => {
+        const { id } = archiveTarget;
+        setArchiveTarget(null);
+        if (selectedAssetId === id) setSelectedAssetId(null);
+        if (activeRackId === id) setActiveRackId(null);
+        void reload().then(() => setNotice('Registro arquivado na lixeira.'));
+      }} />}
     </section>
   );
 }
