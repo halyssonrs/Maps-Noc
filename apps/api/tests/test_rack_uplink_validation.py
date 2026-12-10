@@ -22,10 +22,10 @@ class DB:
 
     def execute(self, sql, args=()):
         row = None
-        if "JOIN noc.asset" in sql:
-            row = self.ports.get(args[0])
-        elif "SELECT 1 FROM noc.optical_edge" in sql:
+        if "SELECT 1 FROM noc.optical_edge" in sql:
             row = {"hit": 1} if self.occupied else None
+        elif "JOIN noc.asset" in sql:
+            row = self.ports.get(args[0])
         elif "FROM noc.equipment_template" in sql:
             row = {"id": 40} if self.catalog else None
         elif "WITH RECURSIVE" in sql:

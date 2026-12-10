@@ -1,6 +1,8 @@
 import { opticalOltOutput, PopOltPanel } from './PopOltPanel';
 import { OpticalSchematic } from './CtoSchematic';
 import { popSchematic } from './popSchematic';
+import { DioPanel } from './DioPanel';
+import { externalLinks } from './dioTopology';
 import { RackElevation } from './RackElevation';
 import { createEquipmentPhotoLookup, EquipmentPhoto } from './EquipmentPhoto';
 import { ArchiveDialog, type DeletionTarget } from './deletionUi';
@@ -226,7 +228,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   const patchDownstream = selectedUpstreamAsset && isPatchAsset(selectedUpstreamAsset)
     ? data.ports.filter((port) => port.asset_id === selectedUpstreamAsset.id && port.direction === 'out' && port.kind === 'optical')
     : [];
-  const linkedPortIds = new Set(data.links.flatMap(link => [link.upstream_port_id, link.downstream_port_id]));
+  const linkedPortIds = new Set(externalLinks(data).flatMap(link => [link.upstream_port_id, link.downstream_port_id]));
   const cordFrom = popAssets.filter(a => a.kind === 'olt').flatMap(a => portsOf(a.id))
     .filter(port => opticalOltOutput(port) && !linkedPortIds.has(port.id));
   const cordTo = popAssets.filter(a => a.kind === 'dio' || a.kind === 'odf').flatMap(a => portsOf(a.id))
@@ -479,11 +481,11 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
           </nav>
 
           {opticalSheet && <OpticalSchematic subject={pop} diagram={opticalSheet} heading="Estação · POP" metadata={[]} station
-            stationPanel={highlight => <PopOltPanel data={data} siteId={siteId} photoFor={photoFor}
+            stationPanel={highlight => <><PopOltPanel data={data} siteId={siteId} photoFor={photoFor}
               onPorts={id => { setSelectedAssetId(id); setTab('portas'); }}
               onConnect={id => { setFailure(''); setLinkForm({ upstream_port_id: String(id),
                 downstream_port_id: '', kind: 'cord', fiber_id: '', notes: '' }); setTab('conexoes'); }}
-              canHighlight={id => opticalSheet.edges.some(edge => edge.id === id)} onHighlight={highlight} />} />}
+              canHighlight={id => opticalSheet.edges.some(edge => edge.id === id)} onHighlight={highlight} /><DioPanel data={data} siteId={siteId} onReload={onReload} /></>} />}
 
           {tab === 'visao' && <div className="pop-overview">
             <section className="pop-rack-panel">
@@ -565,7 +567,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
             <div className="pop-port-table">
               <div className="pop-table-head"><span>Rótulo</span><span>Tipo</span><span>Direção</span><span>Estado</span><span /></div>
               {selectedPorts.map((port) => {
-                const connected = data.links.some((link) => link.upstream_port_id === port.id || link.downstream_port_id === port.id);
+                const connected = linkedPortIds.has(port.id);
                 const served = data.services.some((service) => service.ont_port_id === port.id && service.active);
                 return <div className="pop-table-row" key={port.id}><span>{port.label}{port.catalog_code && <small> · Catálogo: {port.catalog_code}</small>}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
                   <span>{port.direction === 'in' ? 'Entrada' : port.direction === 'out' ? 'Saída' : '—'}</span>

@@ -69,8 +69,13 @@ def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
         if not valid or (medium == "optical") != (data.cord_template_id is not None):
             raise HTTPException(422, "Escolha portas compatíveis no mesmo POP e um modelo para o cordão óptico.")
         if db.execute(
-            """SELECT 1 FROM noc.optical_edge
-               WHERE upstream_port_id = ANY(%s) OR downstream_port_id = ANY(%s) LIMIT 1""",
+            """SELECT 1 FROM noc.optical_edge e
+               JOIN noc.port u ON u.id=e.upstream_port_id
+               JOIN noc.port d ON d.id=e.downstream_port_id
+               JOIN noc.asset a ON a.id=u.asset_id
+               WHERE (e.upstream_port_id = ANY(%s) OR e.downstream_port_id = ANY(%s))
+               AND NOT (e.kind='patch' AND u.asset_id=d.asset_id AND a.kind IN ('dio','odf')
+                        AND u.direction='in' AND d.direction='out') LIMIT 1""",
             ([up["id"], down["id"]], [up["id"], down["id"]]),
         ).fetchone():
             raise HTTPException(409, "Uma das portas já tem uma ligação registrada.")

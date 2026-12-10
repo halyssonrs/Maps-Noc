@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 from .cable_details import DETAILS, edit_cable_details, validate_cable_details, validate_fiber_endpoints, validate_uniform_tubes
 from .correlation import router as correlation_router
 from .deletion import router as deletion_router
+from .dio_panel import router as dio_router
 from .db import database, line_json, point_json
 from .gis import check_project
 from .gis import router as gis_router
@@ -1084,6 +1085,7 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
 
 app.include_router(optical_port_router)
 app.include_router(inventory)
+app.include_router(dio_router)
 app.include_router(deletion_router)
 app.include_router(monitoring_router)
 app.include_router(netbox_router)

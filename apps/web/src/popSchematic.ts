@@ -1,3 +1,4 @@
+import { externalLinks } from './dioTopology';
 import { cableFiberLayout } from './cableLayout';
 import { inventoryTitles, type Inventory } from './inventory';
 import { handleId, type BoxNode, type End, type Side, type spliceDiagram, type Terminal } from './spliceDiagram';
@@ -25,7 +26,7 @@ export function popSchematic(data: Inventory, siteId: number): SheetDiagram {
   const byFiberCable = groupBy(data.fibers, f => f.cable_id);
   const catalog = new Map(data.cable_templates.map(template => [template.id, template]));
   const ports = new Map(data.ports.map(p => [p.id, p]));
-  const links = data.links.filter(l => l.kind !== 'split' && (localIds.has(l.upstream_port_id) || localIds.has(l.downstream_port_id)));
+  const links = externalLinks(data).filter(l => l.kind !== 'split' && (localIds.has(l.upstream_port_id) || localIds.has(l.downstream_port_id)));
   const linked = new Set(links.flatMap(l => [l.upstream_port_id, l.downstream_port_id]));
   const fibers = new Map(data.fibers.map(f => [f.id, f]));
   const byCable = new Map<number, typeof links>();
@@ -51,7 +52,7 @@ export function popSchematic(data: Inventory, siteId: number): SheetDiagram {
     const terminals = (byAsset.get(asset.id) ?? []).filter(p => p.kind !== 'ethernet' || linked.has(p.id))
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true }))
       .map<Terminal>(p => ({
-        end: portEnd(p.id), label: p.label, direction: p.direction,
+        end: portEnd(p.id), label: ['dio','odf'].includes(asset.kind) ? `${p.direction === 'in' ? 'Frente' : 'Traseira'} · ${p.label}` : p.label, direction: p.direction,
         sides: p.direction === 'in' ? ['target'] : p.direction === 'out' ? ['source'] : ['source', 'target'],
         note: p.notes,
         status: linked.has(p.id) ? 'occupied' : undefined,

@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
+import { externalLinks } from './dioTopology';
 import { opticalOltOutput } from './PopOltPanel';
 
 type Device = { asset: Asset; unit: number | null; height: number };
@@ -41,10 +42,11 @@ export function RackWiring({ data, devices, front, photoFor, onReload }: {
     return byDevice;
   }, [data.ports, visible]);
   const shownPorts = new Set([...portsByDevice.values()].flatMap(ports => ports.map(p => p.id)));
-  const rackLinks = data.links.filter(link => link.kind !== 'split' &&
+  const physicalLinks = useMemo(() => externalLinks(data), [data]);
+  const rackLinks = physicalLinks.filter(link => link.kind !== 'split' &&
     (shownPorts.has(link.upstream_port_id) || shownPorts.has(link.downstream_port_id)));
   const drawable = rackLinks.filter(link => shownPorts.has(link.upstream_port_id) && shownPorts.has(link.downstream_port_id));
-  const occupied = useMemo(() => new Set(data.links.flatMap(link => [link.upstream_port_id, link.downstream_port_id])), [data.links]);
+  const occupied = useMemo(() => new Set(physicalLinks.flatMap(link => [link.upstream_port_id, link.downstream_port_id])), [physicalLinks]);
   const models = data.equipment_templates.filter(t => t.kind === 'patch_cord'
     && (t.ports?.length ?? 0) >= 2 && t.ports.every(p => p.kind === 'optical'));
   const model = models.find(t => String(t.id) === modelId);

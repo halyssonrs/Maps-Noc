@@ -306,3 +306,7 @@ O diagrama do cabo abre diretamente o editor da ponta A/Z. Os tubos se expandem 
 ### Recuperação de cabos sem fibras
 
 O editor não deixa mais o botão Abrir cabo sem ação quando o traçado não tem fibras. A capacidade real é confirmada pelo usuário (ou pelo modelo já vinculado); os registros individuais são criados no mesmo cabo e o editor recarrega a revisão antes de conectar. Não há redimensionamento de cabos existentes nem inferência de fusões.
+
+### Continuidade do DIO e terminação de cabos externos
+
+Painel frontal/traseiro com pares numerados preserva os cordões existentes, habilita a terminação de múltiplas fibras de um cabo já documentado até uma caixa e permite rastreio pela continuidade interna. A confirmação do operador é exigida para associar as fibras e, quando aplicável, orientar o percurso.
