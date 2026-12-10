@@ -69,9 +69,6 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [drawer, setDrawer] = useState(false);
   const [imports, setImports] = useState<ImportLayer[]>([]);
   const [geogridPreview, setGeogridPreview] = useState<FeatureCollection | null>(null);
-  const mapImports = useMemo(() => geogridPreview ? [...imports, {
-    id: 'geogrid-preview', name: 'Prévia GeoGrid', data: geogridPreview, visible: true,
-  }] : imports, [geogridPreview, imports]);
   const [paths, setPaths] = useState<Path[]>([]);
   const [draft, setDraft] = useState<Path | null>(null);
   const [selection, setSelection] = useState<Selection | null>(emptySelection);
@@ -103,6 +100,16 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [monitoring, setMonitoring] = useState<Status | null>(null);
   const [monitoringAvailable, setMonitoringAvailable] = useState(true);
   const [inventory, setInventory] = useState<Inventory | null>(null);
+  const pendingCtos = inventory?.pending_ctos;
+  const mapImports = useMemo<ImportLayer[]>(() => {
+    if (geogridPreview) return [...imports, { id: 'geogrid-preview', name: 'Prévia GeoGrid', data: geogridPreview, visible: true }];
+    if (!pendingCtos?.length || !visible.cto) return imports;
+    return [...imports, { id: 'geogrid-pending', name: 'CTO pendente de poste', visible: true,
+      data: { type: 'FeatureCollection', features: pendingCtos.map(row => ({
+        type: 'Feature', geometry: row.geometry, properties: { name: row.code, preview_status: 'pending' },
+      })) },
+    }];
+  }, [geogridPreview, imports, pendingCtos, visible.cto]);
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [inventoryError, setInventoryError] = useState('');
   const [portDetailId, setPortDetailId] = useState<number | null>(null);
@@ -671,7 +678,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </div>}
             {geogridPreview && <div className="pick-message geogrid-map-tools" aria-label="Prévia GeoGrid no mapa">
               <button type="button" className="inv-secondary" onClick={() => { setGeogridPreview(null); setSelection(null); }}>Voltar ao assistente</button>
-              <span data-preview="ready">Apto</span><span data-preview="duplicate">Duplicado</span><span data-preview="rejected">Rejeitado</span>
+              <span data-preview="ready">Apto</span><span data-preview="duplicate">Duplicado</span><span data-preview="rejected">Rejeitado</span><span data-preview="pending">Pendente de poste</span>
             </div>}
             {editLocation && !picker && <p className="pick-message" role="status">Selecione um elemento no mapa para editar sua localização.</p>}
             {picker?.kind === 'point' && <div className="pick-message" role="status">
@@ -740,6 +747,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
             <div className="map-key" aria-label="Legenda de enlaces">
               <span><i />Cabo óptico</span><span><i className="key-backbone" />Backbone</span>
+              {visible.cto && Boolean(pendingCtos?.length) && <span><i className="key-pending-cto" />CTO pendente</span>}
             </div>
           </footer>
         </main>

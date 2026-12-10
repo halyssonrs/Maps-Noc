@@ -234,3 +234,9 @@ Na migração GeoGrid, a referência `Poste da CTO` é resolvida pelo código in
 ## Identificador automático de poste
 
 A migração 024 cria a sequência `noc.pole_code_seq`. O primeiro valor segue os códigos existentes com prefixo `POSTE-` e sufixo numérico reconhecido. A API só usa a sequência se o novo ativo for um poste sem código informado. A restrição de unicidade do inventário protege as gravações: a API tenta o próximo valor se o código de um candidato já estiver ocupado. A sequência pode ter lacunas e não depende do POP. Não há regravação de registros existentes, nem alteração dos fluxos de importação ou da resolução de códigos de catálogo.
+
+## CTOs pendentes de poste
+
+A migração 025 acrescenta `noc.geogrid_pending_cto`, separada de `noc.asset`, com geometria, dados de origem e referência ao lote. O plano só aceita CTO válida sem referência quando `allow_pending_ctos=true`. Os pontos pendentes participam da deduplicação, mas não são referências de topologia nem podem terminar cabos. As restrições de montagem dos ativos operacionais não mudam.
+
+A API insere a pendência e o relatório na mesma transação do lote. Confirmar o poste usa o bloqueio de importação, exige poste ativo, preserva o registro de origem e insere somente a CTO operacional, sem gerar conexões. Desfazer um lote remove suas pendências ainda não resolvidas e é bloqueado se alguma já foi promovida. O mapa recebe as pendências como camada separada do inventário óptico.

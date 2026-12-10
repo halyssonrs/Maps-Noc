@@ -32,7 +32,7 @@ export interface MapLayers {
 const nodes = 'noc-nodes';
 const markerLayer = 'noc-marker';
 const groupLayer = 'noc-group';
-const importColor: ExpressionSpecification = ['match', ['get', 'preview_status'], 'ready', '#62daa8', 'duplicate', '#f2c460', 'rejected', '#ff8197', '#70adff'];
+const importColor: ExpressionSpecification = ['match', ['get', 'preview_status'], 'ready', '#62daa8', 'duplicate', '#f2c460', 'pending', '#ff9d52', 'rejected', '#ff8197', '#70adff'];
 export const selectableLayers = [markerLayer, 'noc-connection', 'noc-import-point', 'noc-import-line', 'noc-import-fill',
   'noc-geogrid-point', 'noc-geogrid-line'];
 export const clusterLayer = groupLayer;
@@ -216,7 +216,7 @@ export function syncImports(map: Map, imports: ImportLayer[]): void {
     data.features.map(({ geometry, properties }): Feature => ({
       type: 'Feature', geometry,
       properties: { name: typeof properties?.name === 'string' ? properties.name : name, detail: name,
-        ...(id === 'geogrid-preview' ? { preview_status: properties?.preview_status } : {}) },
+        ...(id === 'geogrid-preview' || id === 'geogrid-pending' ? { preview_status: properties?.preview_status } : {}) },
     })));
   updateSource(map, 'noc-imports', { type: 'FeatureCollection', features });
 }

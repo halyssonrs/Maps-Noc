@@ -26,6 +26,7 @@ class ImportOptions(InventoryModel):
     origin_field: FieldName | None = None
     destination_field: FieldName | None = None
     pole_field: FieldName | None = None
+    allow_pending_ctos: bool = False
     pop_field: FieldName | None = None
     strands_field: FieldName | None = None
     token: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
@@ -56,7 +57,9 @@ def load_plan(upload, options, db, locking=False):
     existing = db.execute(
         """SELECT id, code, name, 'pop' AS kind, ST_AsGeoJSON(geom, 15)::jsonb AS geometry, deleted_at IS NULL AS active FROM noc.site
            UNION ALL SELECT id, code, coalesce(name, code), kind, ST_AsGeoJSON(geom, 15)::jsonb, deleted_at IS NULL FROM noc.asset
-           UNION ALL SELECT id, code, coalesce(name, code), 'cable', ST_AsGeoJSON(geom, 15)::jsonb, deleted_at IS NULL FROM noc.cable"""
+           UNION ALL SELECT id, code, coalesce(name, code), 'cable', ST_AsGeoJSON(geom, 15)::jsonb, deleted_at IS NULL FROM noc.cable
+           UNION ALL SELECT id, code, name, 'cto', ST_AsGeoJSON(geom, 15)::jsonb, false
+             FROM noc.geogrid_pending_cto WHERE resolved_at IS NULL"""
     ).fetchall()
     settings = options.model_dump(exclude={"token"})
     accepted, reports = plan_rows(rows, existing, settings)
@@ -67,7 +70,7 @@ def load_plan(upload, options, db, locking=False):
 
 
 def counts(reports):
-    return {status: sum(row["status"] == status for row in reports) for status in ("ready", "imported", "duplicate", "rejected")}
+    return {status: sum(row["status"] == status for row in reports) for status in ("ready", "imported", "duplicate", "rejected", "pending")}
 
 
 @router.post("/preview")
@@ -77,12 +80,22 @@ def preview(upload: Upload, options: Options, db: Database):
     return {"token": token, "rows": reports, "fields": fields, "counts": counts(reports)}
 
 
+def resolve_ref(data, imported, field, kind=None):
+    target = data["references"].get(field)
+    if not target or (kind is not None and (target[0] == "pop") != (kind == "site")):
+        return None
+    return target[2] if target[1] == "existing" else imported[target[2]]
+
+
+def source_metadata(row):
+    return {"placemark_id": row.source_id, "folders": row.folders,
+            "attributes": row.attributes, "extended_xml": row.extended_xml,
+            "coordinates": row.coordinates_text, "style": row.style}
+
+
 def store_element(db, data, imported):
     def ref(field, kind=None):
-        target = data["references"].get(field)
-        if not target or (kind is not None and (target[0] == "pop") != (kind == "site")):
-            return None
-        return target[2] if target[1] == "existing" else imported[target[2]]
+        return resolve_ref(data, imported, field, kind)
 
     geometry = json.dumps(data["geometry"])
     common = (data["code"], data["name"], geometry, data["notes"])
@@ -116,9 +129,24 @@ def create_import(upload: Upload, options: Options, db: Database):
         raise HTTPException(409, "A prévia mudou. Revise novamente antes de confirmar.")
     if not accepted:
         raise HTTPException(422, "O lote não possui registros aptos para importar.")
-    imported = {}
+
+    batch = db.execute(
+        """INSERT INTO noc.geogrid_import (filename, revision_end, report)
+           VALUES (%s, 0, '{}'::jsonb) RETURNING id, filename, created_at, undone_at""",
+        (options.filename,),
+    ).fetchone()
+    imported, pending = {}, {}
     sources = {row.number: row for row in rows}
     for number, data in accepted.items():
+        if data.get("pending_support"):
+            details = {key: data.get(key) for key in ("notes", "capacity", "vendor", "model")}
+            pending[number] = db.execute(
+                """INSERT INTO noc.geogrid_pending_cto (batch_id, code, name, geom, details, source, site_id)
+                   VALUES (%s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s) RETURNING id""",
+                (batch["id"], data["code"], data["name"], json.dumps(data["geometry"]),
+                 Jsonb(details), Jsonb(source_metadata(sources[number])), resolve_ref(data, imported, "pop")),
+            ).fetchone()["id"]
+            continue
         imported[number] = store_element(db, data, imported)
         strand_count = data.get("strands")
         if strand_count:
@@ -130,18 +158,16 @@ def create_import(upload: Upload, options: Options, db: Database):
         row = {key: value for key, value in report.items() if key != "geometry"}
         if number in imported:
             row.update(status="imported", record_id=imported[number])
+        if number in pending:
+            row.update(pending_id=pending[number])
         result.append(row)
     summary = {"rows": result, "counts": counts(result)}
-    batch = db.execute(
-        """INSERT INTO noc.geogrid_import (filename, revision_end, report)
-           VALUES (%s, (SELECT COALESCE(max(id), 0) FROM noc.inventory_revision), %s) RETURNING id, filename, created_at, undone_at""",
-        (options.filename, Jsonb(summary)),
-    ).fetchone()
-    members = [{"entity": table_for(data["kind"]), "record_id": imported[number], "source": {
-        "placemark_id": sources[number].source_id, "folders": sources[number].folders,
-        "attributes": sources[number].attributes, "extended_xml": sources[number].extended_xml,
-        "coordinates": sources[number].coordinates_text, "style": sources[number].style,
-    }} for number, data in accepted.items()]
+    db.execute(
+        """UPDATE noc.geogrid_import SET revision_end = (SELECT COALESCE(max(id), 0) FROM noc.inventory_revision),
+                 report = %s WHERE id = %s""", (Jsonb(summary), batch["id"]),
+    )
+    members = [{"entity": table_for(accepted[number]["kind"]), "record_id": record_id,
+                "source": source_metadata(sources[number])} for number, record_id in imported.items()]
     db.execute(
         """INSERT INTO noc.geogrid_import_record (batch_id, entity, record_id, source)
            SELECT %s, entity, record_id, source
@@ -154,6 +180,46 @@ def create_import(upload: Upload, options: Options, db: Database):
            WHERE i.batch_id = %s AND i.entity = 'cable'""", (batch["id"], batch["id"]),
     )
     return {**batch, **summary}
+
+
+class PendingCtoResolution(InventoryModel):
+    pole_id: Key
+
+
+@router.post("/pending-ctos/{pending_id}/resolve", status_code=201)
+def resolve_pending_cto(pending_id: Key, resolution: PendingCtoResolution, db: Database):
+    db.execute("SELECT noc.lock_geogrid_inventory()")
+    pending = db.execute(
+        """SELECT *, ST_AsGeoJSON(geom, 15)::jsonb AS geometry FROM noc.geogrid_pending_cto
+           WHERE id = %s AND resolved_at IS NULL FOR UPDATE""", (pending_id,),
+    ).fetchone()
+    if not pending:
+        raise HTTPException(404, "CTO pendente não encontrada.")
+    pole = db.execute(
+        "SELECT id, site_id FROM noc.asset WHERE id = %s AND kind = 'pole' AND deleted_at IS NULL",
+        (resolution.pole_id,),
+    ).fetchone()
+    if not pole:
+        raise HTTPException(422, "Selecione um poste ativo do inventário.")
+    if db.execute("SELECT 1 FROM noc.asset WHERE lower(code) = lower(%s)", (pending["code"],)).fetchone():
+        raise HTTPException(409, "O código desta CTO já existe no inventário.")
+    site_id = pending["site_id"] or pole["site_id"]
+    references = {"pole": ("pole", "existing", pole["id"])}
+    if site_id:
+        if not db.execute("SELECT 1 FROM noc.site WHERE id = %s AND deleted_at IS NULL", (site_id,)).fetchone():
+            raise HTTPException(409, "O POP desta CTO não está ativo.")
+        references["pop"] = ("pop", "existing", site_id)
+    asset_id = store_element(db, {
+        **pending["details"], "kind": "cto", "code": pending["code"], "name": pending["name"],
+        "geometry": pending["geometry"], "references": references,
+    }, {})
+    db.execute(
+        "INSERT INTO noc.geogrid_import_record (batch_id, entity, record_id, source) VALUES (%s, 'asset', %s, %s)",
+        (pending["batch_id"], asset_id, Jsonb(pending["source"])),
+    )
+    db.execute("UPDATE noc.geogrid_pending_cto SET resolved_asset_id = %s, resolved_at = now() WHERE id = %s",
+               (asset_id, pending_id))
+    return {"id": asset_id, "code": pending["code"], "mount_id": pole["id"]}
 
 
 @router.get("/imports")
@@ -177,6 +243,11 @@ def import_report(batch_id: Key, db: Database):
 def undo_import(batch_id: Key, request: Request, db: Database):
     if request.state.account.get("role") != "admin":
         raise HTTPException(403, "Apenas administradores podem desfazer um lote.")
+    db.execute("SELECT noc.lock_geogrid_inventory()")
+    if db.execute(
+        "SELECT 1 FROM noc.geogrid_pending_cto WHERE batch_id = %s AND resolved_at IS NOT NULL", (batch_id,),
+    ).fetchone():
+        raise HTTPException(409, "Desfazer bloqueado: há CTOs do lote já vinculadas a postes.")
     try:
         status = db.execute("SELECT noc.undo_geogrid_import(%s) AS status", (batch_id,)).fetchone()["status"]
     except (ForeignKeyViolation, RaiseException) as error:
@@ -185,4 +256,5 @@ def undo_import(batch_id: Key, request: Request, db: Database):
         raise HTTPException(404, "Importação não encontrada.")
     if status == "changed":
         raise HTTPException(409, "Desfazer bloqueado: há elementos do lote alterados após a importação.")
+    db.execute("DELETE FROM noc.geogrid_pending_cto WHERE batch_id = %s AND resolved_at IS NULL", (batch_id,))
     return import_report(batch_id, db)

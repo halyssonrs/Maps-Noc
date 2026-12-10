@@ -229,7 +229,16 @@ export interface GisProject {
   id: number; code: string; name: string; city: string; region: string; site_id: number; archived: boolean;
 }
 
+export interface PendingCto {
+  id: number;
+  batch_id: number;
+  code: string;
+  name: string;
+  geometry: PointGeometry;
+}
+
 export interface Inventory {
+  pending_ctos?: PendingCto[];
   catalog_type_codes?: CatalogTypeCode[];
   projects?: GisProject[];
   sites: LocationRecord[];

@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { FeatureCollection, LineString, Point } from 'geojson';
+import { PendingCtos } from './PendingCtos';
 import { InventoryPages } from './InventoryPages';
-import { requestInventory } from './inventory';
+import { requestInventory, type Asset, type PendingCto } from './inventory';
 
 const mappingFields = {
   type_field: 'Tipo do elemento', code_field: 'Código', origin_field: 'Origem do cabo', destination_field: 'Destino do cabo',
   pole_field: 'Poste da CTO', pop_field: 'POP do equipamento', strands_field: 'Quantidade de fibras',
 };
 type Mapping = Partial<Record<keyof typeof mappingFields, string>>;
-type Status = 'ready' | 'duplicate' | 'rejected' | 'imported';
-const statuses: Record<Status, string> = { ready: 'Apto', duplicate: 'Duplicado', rejected: 'Rejeitado', imported: 'Importado' };
+type Status = 'ready' | 'duplicate' | 'rejected' | 'imported' | 'pending';
+const statuses: Record<Status, string> = { ready: 'Apto', duplicate: 'Duplicado', rejected: 'Rejeitado', imported: 'Importado', pending: 'Pendente de poste' };
 const kinds = { pole: 'Poste', cto: 'CTO', pop: 'POP', cable: 'Cabo' };
 
 interface ImportRow {
@@ -21,10 +22,12 @@ interface Preview { token: string; rows: ImportRow[]; fields: string[]; counts: 
 interface Batch { id: number; filename: string; created_at: string; undone_at: string | null; counts: Record<Status, number> }
 interface Report extends Batch { rows: ImportRow[] }
 
-export function GeogridImport({ onMap, onSaved, canUndo }: {
+export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
+  pendingCtos: PendingCto[]; poles: Asset[];
   onMap: (collection: FeatureCollection) => void; onSaved: () => Promise<void>; canUndo: boolean;
 }) {
   const [file, setFile] = useState<File | null>(null);
+  const [allowPending, setAllowPending] = useState(false);
   const [mapping, setMapping] = useState<Mapping>({});
   const [fields, setFields] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -55,6 +58,7 @@ export function GeogridImport({ onMap, onSaved, canUndo }: {
     if (!file || (commit && !preview)) return;
     if (file.size > 2_500_000) { setError('Envie um arquivo com até 2,5 MB.'); return; }
     const query = new URLSearchParams({ filename: file.name });
+    if (allowPending) query.set('allow_pending_ctos', 'true');
     for (const [key, value] of Object.entries(mapping)) if (value) query.set(key, value);
     const request = { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file };
     setPage(0);
@@ -93,6 +97,11 @@ export function GeogridImport({ onMap, onSaved, canUndo }: {
   }
 
   const result = report ?? preview;
+  const pendingCount = result?.counts.pending ?? 0;
+  const ready = preview?.counts.ready ?? 0;
+  const pendingLabel = `${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`;
+  const confirmation = ready && pendingCount ? `${ready} aptos e ${pendingLabel}`
+    : pendingCount ? pendingLabel : `${ready} aptos`;
   const rows = result?.rows.filter(row => !filter || filter === row.status) ?? [];
   const totalPages = Math.max(1, Math.ceil(rows.length / 25));
   const currentPage = Math.min(page, totalPages - 1);
@@ -118,17 +127,22 @@ export function GeogridImport({ onMap, onSaved, canUndo }: {
           </select></label>;
         })}</div>
       </details>}
+      <label className="geogrid-pending-option"><input type="checkbox" checked={allowPending} disabled={pending} onChange={event => {
+        setAllowPending(event.target.checked); setPreview(null);
+      }} /><span>Importar CTOs sem poste como pendentes</span></label>
       <button type="button" className="inv-secondary" disabled={!file || pending} onClick={() => void run(() => analyze(false))}>Gerar prévia</button>
     </div>
+    <PendingCtos entries={pendingCtos} poles={poles} onMap={onMap} onSaved={onSaved} />
     {error && <p role="alert" className="inv-error">{error}</p>}
     {pending && <p role="status">Processando lote…</p>}
     {result && <section className="inv-stack" aria-label={report ? 'Relatório da importação' : 'Resultado da prévia'}>
       <h3 className="inv-section-title">{report ? `Lote ${report.id}` : 'Prévia da importação'}</h3>
-      <p>{report ? `${report.counts.imported} importados` : `${preview?.counts.ready} aptos`} · {result.counts.duplicate} duplicados · {result.counts.rejected} rejeitados</p>
+      <p>{report ? `${report.counts.imported} importados` : `${preview?.counts.ready} aptos`} · {result.counts.duplicate} duplicados · {result.counts.rejected} rejeitados{pendingCount > 0 && ` · ${pendingLabel} de poste`}</p>
+      {report && pendingCount > 0 && <p className="inv-muted">O relatório mostra o que estava pendente quando o lote foi importado. Veja acima a lista atual.</p>}
       {report?.undone_at && <p role="status" className="inv-success">Importação desfeita.</p>}
       {preview && <div className="inv-actions">
         <button type="button" className="inv-secondary" disabled={!preview.rows.some(row => row.geometry) || pending} onClick={showMap}>Ver prévia no mapa</button>
-        <button type="button" className="inv-primary" disabled={!preview.counts.ready || pending} onClick={() => void run(() => analyze(true))}>Importar {preview.counts.ready} aptos</button>
+        <button type="button" className="inv-primary" disabled={!(ready || pendingCount) || pending} onClick={() => void run(() => analyze(true))}>Importar {confirmation}</button>
       </div>}
       {report && <div className="inv-actions">
         <button type="button" className="inv-secondary" onClick={download}>Baixar relatório</button>

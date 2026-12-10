@@ -176,9 +176,12 @@ def plan_rows(rows, existing, options):
             if kind == "cto":
                 pole = read_field(row, options, "pole")
                 if not pole:
-                    raise ValueError("A CTO precisa de referência explícita a um poste.")
-                dependencies["pole"] = resolve(pole, {"pole"}, "Poste")
-                report["dependencies"]["pole"] = pole
+                    if not options.get("allow_pending_ctos"):
+                        raise ValueError("A CTO precisa de referência explícita a um poste.")
+                    data["pending_support"] = True
+                else:
+                    dependencies["pole"] = resolve(pole, {"pole"}, "Poste")
+                    report["dependencies"]["pole"] = pole
             if kind == "cable":
                 for end, label in (("origin", "Origem"), ("destination", "Destino")):
                     raw = read_field(row, options, end)
@@ -190,12 +193,16 @@ def plan_rows(rows, existing, options):
         except ValueError as error:
             report["reason"] = str(error)
             continue
+        data["references"] = dependencies
+        accepted[row.number] = data
+        if data.get("pending_support"):
+            report.update(status="pending", reason="Aguardando confirmação do poste físico.")
+            # Pending points cannot terminate cables or be referenced by other items.
+            continue
         result = (kind, "row", row.number)
         references[data["code"].casefold()].add(result)
         if row.source_id:
             references[row.source_id.casefold()].add(result)
             references[f"#{row.source_id.casefold()}"].add(result)
-        data["references"] = dependencies
-        accepted[row.number] = data
         report["status"] = "ready"
     return accepted, list(reports.values())

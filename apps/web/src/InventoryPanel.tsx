@@ -253,7 +253,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
       )}
       {data && tab === 'projects' && <ProjectManager data={data} selected={projectId} onSelect={onProject} onSaved={refresh} />}
       {data && tab === 'history' && <InventoryHistory />}
-      {data && tab === 'migration' && <GeogridImport onMap={onGeogridMap} onSaved={refresh} canUndo={canUndoImport} />}
+      {data && tab === 'migration' && <GeogridImport pendingCtos={data.pending_ctos ?? []} poles={data.assets.filter(asset => asset.kind === 'pole')} onMap={onGeogridMap} onSaved={refresh} canUndo={canUndoImport} />}
       {data && tab === 'catalog' && <InventoryCatalog data={data} onSaved={onReload} />}
       {data && tab === 'links' && <InventoryConnections data={data} onSaved={refresh} />}
       {data && tab === 'trace' && <div className="inv-stack">

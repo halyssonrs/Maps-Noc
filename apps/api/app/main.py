@@ -78,6 +78,8 @@ Database = Annotated[Connection, Depends(database, scope="function")]
 
 SNAPSHOT_QUERIES = {
     "projects": "SELECT * FROM noc.gis_project ORDER BY archived, city, region, code",
+    "pending_ctos": """SELECT id, batch_id, code, name, ST_AsGeoJSON(geom, 15)::jsonb AS geometry
+                       FROM noc.geogrid_pending_cto WHERE resolved_at IS NULL ORDER BY code, id""",
     "catalog_type_codes": "SELECT kind, code FROM noc.catalog_type_code ORDER BY kind",
     "sites": """SELECT s.id, s.code, s.name, s.notes, s.city, ST_AsGeoJSON(s.geom, 9)::jsonb AS geometry,
                        t.code AS catalog_code

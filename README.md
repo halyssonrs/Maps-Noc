@@ -398,6 +398,14 @@ Abra **Ficha de cabo** para examinar o interior e administrar os estados das fib
 
 O assistente reconhece postes, CTOs, POPs e cabos com evidência nos campos de tipo, pasta, nome ou estilo. A CTO exige referência explícita a um poste. Em **Poste da CTO**, use o identificador individual do poste existente ou indicado no lote. Por exemplo, um poste cadastrado com **Código** `01` pode também ter **Código de catálogo** `01`; informe `01` no campo de suporte porque é o código daquele poste físico. Outros postes podem compartilhar o código de catálogo, mas têm identificadores individuais diferentes. O importador não escolhe um poste pelo catálogo nem pela posição no mapa. Origem e destino podem apontar para códigos do inventário ou IDs de feições locais. Cabos sem quantidade de fibras declarada entram com o traçado e sem fibras geradas. A importação mantém registros existentes e não cria portas, fusões nem ligações ópticas. [Formato de dados personalizados do KML](https://developers.google.com/kml/documentation/extendeddata)
 
+### CTOs pendentes de poste
+
+Quando o arquivo contém a localização das CTOs, mas não informa seus postes, marque **Importar CTOs sem poste como pendentes** antes de **Gerar prévia**. Após conferir as quantidades, importe os registros aptos e/ou pendentes. Em uma reimportação, os cabos e demais itens já cadastrados aparecem como duplicados e não são recriados. Uma referência explícita incorreta continua sendo rejeitada.
+
+Os pontos pendentes aparecem em laranja no mapa, sem portas, conexões ou participação no rastreamento. Em **Inventário → Migração → CTOs pendentes de poste**, localize a CTO, escolha **Vincular poste**, informe o código de um poste real e confirme. Só então ela entra no inventário operacional. Lotes não resolvidos podem ser desfeitos por administradores; vincular uma CTO bloqueia a reversão do lote inteiro. O relatório original mantém o retrato da importação.
+
+A migração 025 adiciona a fila de pendências. Não cria postes automaticamente e não altera conexões ou cabos existentes.
+
 ## Editor visual de fusões ópticas
 
 Clique em uma CTO ou caixa de emenda no mapa para abrir o diagrama. Use **Splitter** para instalar componentes balanceados de 1:2 a 1:64, desbalanceados ou personalizados. Na divisão personalizada, informe de 2 a 64 saídas e a porcentagem de cada uma. Use **Editar splitter** para alterar a identificação e as perdas. O perfil de um splitter instalado conserva o número de portas.

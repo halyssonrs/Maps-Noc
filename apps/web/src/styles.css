@@ -969,3 +969,9 @@ h3.inv-section-title { justify-content: flex-start; }
 .netbox-applied, .netbox-pending { padding: 3px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .netbox-applied { color: #a9f0d4; background: #173a32; }
 .netbox-pending { color: #ffd08a; background: #3b3120; }
+
+.geogrid-map-tools [data-preview="pending"] { color: #ff9d52; }
+.map-key i.key-pending-cto { width: 9px; height: 9px; border: 0; border-radius: 50%; background: #ff9d52; }
+
+.inv-form .geogrid-pending-option { display: flex; align-items: center; gap: 8px; }
+.inv-form .geogrid-pending-option input { width: auto; margin: 0; }

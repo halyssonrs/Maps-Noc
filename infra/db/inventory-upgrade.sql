@@ -161,6 +161,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 24) AS pole_auto
     \ir /opt/soul/migrations/024_pole_auto_code.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 25) AS pending_cto_upgraded \gset
+\if :pending_cto_upgraded
+\else
+    \ir /opt/soul/migrations/025_geogrid_pending_cto.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -195,6 +201,8 @@ GRANT SELECT, INSERT ON noc.audit_event TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.gis_project TO soul_api;
 GRANT SELECT ON noc.inventory_revision TO soul_api;
 GRANT SELECT, INSERT ON noc.geogrid_import, noc.geogrid_import_record TO soul_api;
+GRANT UPDATE (revision_end, report) ON noc.geogrid_import TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.geogrid_pending_cto TO soul_api;
 GRANT EXECUTE ON FUNCTION noc.lock_geogrid_inventory(), noc.undo_geogrid_import(bigint) TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.splice_layout TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.catalog_type_code TO soul_api;

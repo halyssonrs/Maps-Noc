@@ -204,3 +204,9 @@ O assistente de migração distingue o identificador físico do código de catá
 A migração 024 acrescenta uma sequência para gerar códigos individuais ao salvar postes sem código manual. O catálogo, os postes existentes e os identificadores recebidos em importações permanecem inalterados. [Como cadastrar](README.md#identificador-automático-de-poste)
 
 Passaram 99 testes da API em PostgreSQL 17/PostGIS 3.5 descartável, seis testes no Chromium, o build e a validação do Compose. A atualização 023 → 024 foi reexecutada sem mudar ativos existentes. A VM operacional ainda não foi atualizada.
+
+### Importação de CTOs pendentes de poste
+
+A migração 025 permite salvar pontos de CTO sem referência de poste, quando solicitado na prévia. Pontos pendentes ficam separados da topologia, aparecem no mapa e podem ser vinculados posteriormente a um poste ativo. Reimportações ignoram itens já cadastrados ou pendentes. [Fluxo de migração](README.md#ctos-pendentes-de-poste)
+
+Passaram 100 testes da API, a verificação do fluxo com o papel da API no PostgreSQL/PostGIS descartável, cinco testes no Chromium, a compilação de produção e a validação do Compose. A migração 024 → 025 foi reexecutada sem alterar ativos existentes. A implantação na VM operacional ainda não foi feita.
