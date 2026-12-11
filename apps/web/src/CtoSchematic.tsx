@@ -99,6 +99,7 @@ function portShare(node: BoxNode['data'], terminal: Terminal) {
 
 function wireType(label: string | undefined) {
   if (label === 'Fusão') return 'fusion';
+  if (label === 'Passagem sem corte') return 'continuity';
   if (label === 'Terminação de fibra') return 'termination';
   if (label === 'Jumper PON') return 'pon';
   return 'jumper';
@@ -182,7 +183,7 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
       <div className="cto-sheet-controls">
         <div className="cto-sheet-legend">
           <span><i data-wire="fusion" /> Fusão</span><span><i data-wire="termination" /> Fibra terminada</span>
-          <span><i data-wire="jumper" /> Jumper</span>{station && <span><i data-wire="pon" /> Jumper PON</span>}
+          <span><i data-wire="jumper" /> Jumper</span><span><i data-wire="continuity" /> Passagem sem corte</span>{station && <span><i data-wire="pon" /> Jumper PON</span>}
           <span><b /> Sem ligação desenhada</span><span>← → Sentido</span></div>
         {options.length > 0 && <label>Realçar ligação<select aria-label="Realçar ligação" value={active?.id ?? ''} onChange={event => setHighlight(event.target.value)}>
           <option value="">Todas as ligações</option>

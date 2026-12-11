@@ -17,6 +17,7 @@ from .gis import check_project
 from .gis import router as gis_router
 from .geogrid_import import router as geogrid_router
 from .splice_editor import catalog_profile, router as splice_editor_router
+from .cable_sangria import router as cable_sangria_router
 from .monitoring import router as monitoring_router
 from .netbox_routes import router as netbox_router
 from .noc_dashboard import router as noc_router
@@ -102,7 +103,7 @@ SNAPSHOT_QUERIES = {
                        p.zabbix_item_key, p.zabbix_metric_role, p.zabbix_max_age_seconds, p.revision, p.updated_at,
                        t.code AS catalog_code
                 FROM noc.port p LEFT JOIN noc.catalog_type_code t ON t.kind = p.kind ORDER BY p.asset_id, p.label""",
-    "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id, c.map_color,
+    "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id, c.map_color, c.physical_cable_code,
                         c.reserve_m::float8 AS reserve_m, ST_Length(c.geom::geography, false) AS route_m,
                         c.measured_m::float8 AS measured_m, c.origin_asset_id, c.destination_asset_id,
                         c.origin_site_id, c.destination_site_id,
@@ -138,7 +139,7 @@ SNAPSHOT_QUERIES = {
                     FROM noc.access_service s LEFT JOIN noc.catalog_type_code t ON t.kind = 'service'
                     WHERE s.customer_id IS NOT NULL ORDER BY s.code""",
     "links": """SELECT e.id, e.upstream_port_id, e.downstream_port_id, e.kind, e.fiber_id, e.notes,
-                        e.splice_in_edge_id, e.splice_out_edge_id, e.cord_template_id, cord.name AS cord_model_name
+                        e.splice_in_edge_id, e.splice_out_edge_id, e.continuous, e.cord_template_id, cord.name AS cord_model_name
                  FROM noc.optical_edge e
                  LEFT JOIN noc.equipment_template cord ON cord.id = e.cord_template_id
                  JOIN noc.port up ON up.id = e.upstream_port_id
@@ -1101,3 +1102,4 @@ app.include_router(optical_sandbox_router)
 app.include_router(gis_router)
 app.include_router(geogrid_router)
 app.include_router(splice_editor_router)
+app.include_router(cable_sangria_router)

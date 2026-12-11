@@ -1236,3 +1236,10 @@ h3.inv-section-title { justify-content: flex-start; }
 
 .incident-geo-mixed { color: #f9cc74; }
 .incident-geo-potential { color: #9faac2; }
+
+.sangria-panel fieldset { min-width:0; border:1px solid #36526b; border-radius:8px; padding:8px; }
+.sangria-fibers { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:6px; }
+.sangria-fibers label { display:flex; align-items:center; gap:6px; font-size:12px; }
+.sangria-fibers input { width:auto; }
+.cto-sheet-legend i[data-wire="continuity"] { background:#75d5b3; }
+.cto-sheet [data-wire="continuity"] { --sheet-wire: #117e76; }

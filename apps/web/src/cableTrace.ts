@@ -27,6 +27,7 @@ export function indexCableTrace(data: Inventory) {
     const cable = fiber && cables.get(fiber.cable_id);
     if (fiber && cable) return `${cable.code} · FO ${fiber.strand}`;
     if (link.kind === 'split') return 'Divisão no splitter';
+    if (link.continuous) return 'Passagem sem corte';
     if (link.kind === 'fiber') return 'Fibra cadastrada não disponível';
     if (link.splice_in_edge_id != null && link.splice_out_edge_id != null) {
       const related = direction && linkedFiber(links.get(direction === 'upstream' ? link.splice_in_edge_id : link.splice_out_edge_id));

@@ -292,7 +292,7 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
               return <li key={step.port_id}>
                 <span>{inventoryTitles[step.asset_kind]}</span><strong>{step.asset_code}</strong><small>{ports}</small>
                 {last?.next_kind && <small className="trace-splice">
-                  {last.cable_code ? `${last.cable_code} · fibra ${last.strand}` : linkTitles[last.next_kind]}
+                  {last.cable_code ? `${last.cable_code} · fibra ${last.strand}` : last.continuous ? 'Passagem sem corte' : linkTitles[last.next_kind]}
                 </small>}
               </li>;
             })}<li><span>Cliente · vínculo PPPoE</span><strong>{trace.customer.name}</strong><small>{trace.customer.code}</small></li></ol>

@@ -157,7 +157,7 @@ def trace_steps(db, ont_port_id: int, *, include_locator_ids: bool = False):
            SELECT p.id AS port_id, p.label AS port_label, p.kind AS port_kind,
                   a.id AS asset_id, a.kind AS asset_kind, a.code AS asset_code,
                   COALESCE(a.name, a.code) AS asset_name, ST_AsGeoJSON(a.geom, 9)::jsonb AS geometry,
-                  e.kind AS next_kind, c.code AS cable_code, f.strand,
+                  e.kind AS next_kind, COALESCE(e.continuous,false) AS continuous, c.code AS cable_code, f.strand,
                   ST_AsGeoJSON(c.geom, 9)::jsonb AS cable_geometry,
                   c.id AS cable_id, f.id AS fiber_id,
                   mounted.id AS mounted_cto_id,

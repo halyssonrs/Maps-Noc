@@ -108,6 +108,8 @@ def import_scenario(customer_id: Key, service_id: Key, db: Database):
                                                   splitter["splitter_profile"] if splitter else None,
                                                   splitter["outputs"] if splitter else 2)
                 components.append(component)
+            elif step.get("continuous"):
+                continue  # intact strand through a midspan access adds no splice loss
             elif kind == "splice":
                 components.append(Component(label=step["asset_code"], kind="splice", loss=0.1))
             elif kind in ("cto", "odf"):

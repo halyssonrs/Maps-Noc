@@ -239,6 +239,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 37) AS geogrid_s
     \ir /opt/soul/migrations/037_geogrid_splice_support.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 38) AS sangria_upgraded \gset
+\if :sangria_upgraded
+\else
+    \ir /opt/soul/migrations/038_cable_sangria.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

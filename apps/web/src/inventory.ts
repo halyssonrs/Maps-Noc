@@ -156,6 +156,7 @@ export interface PortOpticalUpdate {
 
 export interface CableRecord extends Omit<LocationRecord, 'geometry'> {
   map_color?: string | null;
+  physical_cable_code?: string | null;
   geometry: LineGeometry;
   pole_ids: number[];
   template_id: number | null;
@@ -235,6 +236,7 @@ export interface InventoryLink {
   fiber_id: number | null;
   cord_template_id?: number | null;
   cord_model_name?: string | null;
+  continuous?: boolean;
   splice_in_edge_id?: number | null;
   splice_out_edge_id?: number | null;
   notes: string;
@@ -326,6 +328,7 @@ export interface TraceStep {
   asset_name: string;
   geometry: PointGeometry;
   next_kind: LinkKind | null;
+  continuous?: boolean;
   cable_code: string | null;
   strand: number | null;
   cable_geometry: LineGeometry | null;

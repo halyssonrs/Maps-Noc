@@ -952,6 +952,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {diagramCable && inventory && <Suspense fallback={null}>
           <CableDiagram key={`${diagramCable.id}:${cableView?.fiberId ?? ''}:${Boolean(cableView?.autoTrace)}`} data={inventory} cable={diagramCable}
             initialFiberId={cableView?.fiberId} autoTrace={cableView?.autoTrace}
+            onSangria={role !== 'viewer' ? async id => {
+              await reloadInventory(); setCableView(null); setSelection(null); setInventoryOpen(false);
+              setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceReloadKey(key=>key+1); setSpliceEditorId(id);
+            } : undefined}
             onInitialized={role !== 'viewer' ? async () => { await reloadInventory(); setSpliceReloadKey(key => key + 1); } : undefined}
             onEdit={role !== 'viewer' ? mode => openCableEdit(diagramCable, mode) : undefined} onClose={() => setCableView(null)}
             onBox={(id, fiberId) => {

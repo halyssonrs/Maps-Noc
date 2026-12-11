@@ -375,3 +375,13 @@ compartilham um suporte. A migração 037 estende o desfazimento de lotes às CE
 A fila já existente oferece prévia e confirmação de resolução em lote de
 CTOs pendentes, preservando registros e sem inventar fibras ou fusões.
 [Guia](README.md#postes-automáticos-em-ctos-e-caixas-de-emenda).
+
+### Sangria seletiva no meio do cabo
+
+A migração 038 acrescenta a continuidade sem corte e o código do cabo
+físico. O assistente divide um traçado em dois segmentos na posição da
+caixa escolhida; protege ligações existentes, reserva e estados de fibras.
+A seleção de fibras livres permite fazer fusões com o ramal pelo editor
+existente. O rastreio percorre as duas metades e não soma perda por
+passagem intacta. A prévia validada é obrigatória; a VM não é alterada
+durante os testes. [Guia](README.md#sangria-seletiva-de-um-cabo-principal).

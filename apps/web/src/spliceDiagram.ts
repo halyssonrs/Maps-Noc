@@ -32,6 +32,11 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
   const local = [box, ...data.assets.filter(asset => asset.mount_id === box.id && !archived.has(asset.id))];
   const localIds = new Set(local.map(asset => asset.id));
   const ports = new Map(data.ports.map(port => [port.id, port]));
+  const virtualByFiber = new Map<number, {direction: 'in' | 'out' | null}[]>();
+  for (const port of data.ports) if (port.editor_fiber_id && localIds.has(port.asset_id)) {
+    const values = virtualByFiber.get(port.editor_fiber_id) ?? [];
+    values.push({direction:port.direction}); virtualByFiber.set(port.editor_fiber_id,values);
+  }
   const fiberLinks = new Map(data.links.filter(link => link.fiber_id !== null && !removed.has(link.id)).map(link => [link.fiber_id, link]));
   const fibers = new Map(data.fibers.map(fiber => [fiber.id, fiber]));
   const links = new Map(data.links.map(link => [link.id, link]));
@@ -88,8 +93,9 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
       terminals: group.fibers.map(fiber => {
         const edge = fiberLinks.get(fiber.id);
         const sides: Side[] = [];
-        if (edge ? localIds.has(ports.get(edge.downstream_port_id)?.asset_id ?? 0) : destination) sides.push('source');
-        if (edge ? localIds.has(ports.get(edge.upstream_port_id)?.asset_id ?? 0) : origin) sides.push('target');
+        const virtual = virtualByFiber.get(fiber.id) ?? [];
+        if (edge ? localIds.has(ports.get(edge.downstream_port_id)?.asset_id ?? 0) : virtual.length ? virtual.some(p=>p.direction==='in') : destination) sides.push('source');
+        if (edge ? localIds.has(ports.get(edge.upstream_port_id)?.asset_id ?? 0) : virtual.length ? virtual.some(p=>p.direction==='out') : origin) sides.push('target');
         return { end: { kind: 'fiber', fiber_id: fiber.id }, label: `FO ${fiber.strand}${fiber.mark ? ` · ${fiber.mark}` : ''}`,
           color: fiber.color, tracer: fiber.tracer, mark: fiber.mark, sides, status: fiber.inventory_state === 'maintenance' ? 'maintenance' :
             fiber.inventory_state === 'reserved' ? 'reserved' : edge ? 'occupied' : 'free',
@@ -129,7 +135,7 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
       if (up.kind === 'port') edge(`edge:${link.id}:out`, up, fiber, false, 'Terminação de fibra', undefined, link.notes);
     } else {
       edge(`edge:${link.id}`, up, down, false,
-        link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' : 'Emenda ou jumper',
+        link.continuous ? 'Passagem sem corte' : link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' : 'Emenda ou jumper',
         { source: fiberReference(link.splice_in_edge_id), target: fiberReference(link.splice_out_edge_id) }, link.notes);
     }
   }

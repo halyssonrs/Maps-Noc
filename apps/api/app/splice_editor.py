@@ -252,8 +252,12 @@ def fiber_terminal(db, box_id, end, incoming, direct_port=None):
             or remote_port["editor_fiber_id"] not in (None, end.fiber_id)):
         raise HTTPException(422, "Selecione a porta remota da fibra fora desta caixa.")
     direction = "in" if incoming else "out"
-    local = direct_port["id"] if direct_port and direct_port["direction"] == direction else None
-    added_direct = local is not None
+    existing = db.execute("""SELECT p.id FROM noc.port p WHERE p.asset_id=%s AND p.editor_fiber_id=%s AND p.direction=%s
+                             AND EXISTS (SELECT 1 FROM noc.optical_edge e WHERE e.continuous
+                                 AND p.id IN (e.upstream_port_id,e.downstream_port_id))""",
+                          (box_id,end.fiber_id,direction)).fetchone() if direct_port else None
+    local = existing["id"] if existing else (direct_port["id"] if direct_port and direct_port["direction"] == direction else None)
+    added_direct = local is not None and existing is None
     if local is None:
         port = db.execute(
             """INSERT INTO noc.port (asset_id, label, kind, direction, editor_fiber_id)
@@ -382,7 +386,7 @@ def optical_path(enclosure_id: Key, port_id: Key, db: Database):
                                                        split["splitter_profile"], split["outputs"])
             components.append(component)
             defaults |= estimated
-        elif step["next_kind"] == "patch":
+        elif step["next_kind"] == "patch" and not step.get("continuous"):
             components.append(Component(label="Passagem óptica", kind="splice", loss=0.1))
     if len(components) > 500:
         raise HTTPException(422, "O caminho ultrapassa 500 componentes.")

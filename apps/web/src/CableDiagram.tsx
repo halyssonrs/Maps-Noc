@@ -1,17 +1,19 @@
 import { ArrowLeft, Crosshair, GitFork, Pencil, Route, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { FeatureCollection } from 'geojson';
+import { SangriaPanel } from './SangriaPanel';
 import { FiberSwatch } from './CableInterior';
 import { cableFiberLayout, fiberStatus, fiberStatuses, type LaidFiber } from './cableLayout';
 import { indexCableTrace, traceDirections, traceScopes, type TraceScope } from './cableTrace';
 import { requestInventory, type CableRecord, type Inventory } from './inventory';
 
-export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap, onEdit, onInitialized }: {
+export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap, onEdit, onInitialized, onSangria }: {
   data: Inventory; cable: CableRecord; initialFiberId?: number; autoTrace?: boolean; onClose: () => void;
-  onInitialized?: () => Promise<void>; onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId?: number) => void; onMap: (features: FeatureCollection) => void;
+  onInitialized?: () => Promise<void>; onSangria?: (boxId: number) => Promise<void>; onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId?: number) => void; onMap: (features: FeatureCollection) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
+  const [showSangria,setShowSangria] = useState(false);
   const [initBusy, setInitBusy] = useState(false);
   const [initError, setInitError] = useState('');
   const [initSaved, setInitSaved] = useState(false);
@@ -93,10 +95,11 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header className="cable-diagram-header">
       <div><p>Inventário óptico</p><h1 id="cable-diagram-title">Diagrama do cabo · {cable.code}</h1>
-        <p>{cable.name} · {count} FO{groups.some(([tube]) => tube > 0) ? ` · ${groups.filter(([tube]) => tube > 0).length} tubos` : ''}</p></div>
+        <p>{cable.name}{cable.physical_cable_code && ` · Cabo físico ${cable.physical_cable_code}`} · {count} FO{groups.some(([tube]) => tube > 0) ? ` · ${groups.filter(([tube]) => tube > 0).length} tubos` : ''}</p></div>
       <div className="inv-actions">
         {onEdit && <>
           <button type="button" className="inv-secondary" onClick={() => onEdit('ends')}><GitFork size={16} /> Vincular pontas</button>
+          {onSangria && <button type="button" className="inv-secondary" onClick={()=>setShowSangria(value=>!value)} aria-expanded={showSangria}>Fazer sangria</button>}
           <button type="button" className="inv-secondary" onClick={() => onEdit('edit')}><Pencil size={16} /> Editar cabo</button>
         </>}
         <button type="button" className="inv-secondary" aria-label="Fechar diagrama do cabo" onClick={onClose}><X size={17} /> Fechar</button>
@@ -105,6 +108,8 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
 
     <div className="cable-diagram-body">
       <p className="inv-muted">As pontas do traçado e as portas ópticas são cadastros separados.</p>
+      {showSangria && onSangria && <SangriaPanel data={data} cable={cable} onDone={onSangria} onCancel={()=>setShowSangria(false)} />}
+
       <div className="cable-endpoints" aria-label="Pontas cadastradas do cabo">
         <div><small>Ponta A · origem do traçado</small><strong>{reference('origin')}</strong></div>
         <span className="cable-end-line" aria-hidden="true" />
@@ -112,7 +117,7 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
       </div>
       <section className="cable-fusion-actions" aria-label="Fusões nas pontas do cabo">
         <strong>Fusões nas pontas do cabo</strong>
-        <p className="inv-muted">Abra a CTO ou caixa de emenda da ponta A/Z para unir fibras. Se o cabo só passa pelo local, primeiro cadastre as pontas dos segmentos.</p>
+        <p className="inv-muted">Abra a CTO ou caixa de emenda da ponta A/Z para unir fibras. Se o cabo passa pela caixa intermediária, use Fazer sangria.</p>
         <div className="inv-actions">
           {(['origin', 'destination'] as const).map(end => {
             const enclosure = endpointBox(end);

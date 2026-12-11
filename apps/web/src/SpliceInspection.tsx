@@ -53,6 +53,7 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
   const splitters = components.filter(node => node.data.asset?.kind === 'splitter' || node.data.draftId);
   const incoming = cables.filter(node => node.data.cableSides?.includes('source')).length;
   const outgoing = cables.filter(node => node.data.cableSides?.includes('target')).length;
+  const continuityCount = diagram.edges.filter(edge=>edge.data?.label==='Passagem sem corte'&&!edge.data?.pending).length;
   const fusionCount = diagram.edges.filter(edge => edge.data?.label === 'Fusão' && !edge.data?.pending).length;
   function terminals(group: BoxNode['data']['groups'][number], cableId?: number) {
     return <ul className="splice-inspection-list">{group.terminals.map(terminal => {
@@ -68,7 +69,7 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
   return <section className="splice-overview" aria-label="Visão da caixa">
     <h3>Visão da caixa</h3>
     <p className="splice-overview-counts"><span>{incoming} de entrada</span><span>{outgoing} de saída</span>
-      <span>{splitters.length} {splitters.length === 1 ? 'splitter' : 'splitters'}</span><span>{fusionCount} {fusionCount === 1 ? 'fusão salva' : 'fusões salvas'}</span></p>
+      <span>{splitters.length} {splitters.length === 1 ? 'splitter' : 'splitters'}</span><span>{fusionCount} {fusionCount === 1 ? 'fusão salva' : 'fusões salvas'}</span>{continuityCount>0&&<span>{continuityCount} FO em passagem sem corte</span>}</p>
     <div className="splice-inspection-section" role="group" aria-label="Cabos da caixa">
       <h4>Cabos da caixa</h4>
       {cables.length === 1 && <p className="inv-muted">Há somente um cabo nesta caixa. Para fundir fibras de cabos diferentes, vincule também o outro cabo. Para conectar ao splitter, cadastre ou escolha o splitter desta caixa.</p>}

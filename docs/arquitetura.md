@@ -458,3 +458,29 @@ escrita e um token recalculado sob bloqueio antes de confirmar a promoção
 de CTOs. Lotes originais com pendências promovidas não são reversíveis
 por esse mecanismo, como no fluxo manual. A tela desloca somente os
 ícones co-localizados (pole/CEO), mantendo a geometria original.
+
+### Sangria seletiva
+
+A migração 038 adiciona `noc.optical_edge.continuous` (ligação interna
+sem perda de fusão) e `noc.cable.physical_cable_code`. Não modifica
+registros anteriores nem introduz um segundo grafo. O endpoint de sangria
+planeja e valida a subdivisão com PostGIS, preserva a geometria no ponto
+projetado, distribui os postes na ordem A/Z e exige alocação explícita
+de metragem medida e reserva existentes. O trecho A conserva IDs e
+o trecho Z recebe fibras com mesmos números e estados, mantendo catálogo
+e cor. A revisão do inventário e os dados da prévia entram em um token
+recalculado sob o bloqueio topológico antes de aplicar.
+
+Para cada fibra ligada, o sentido óptico é validado pelas terminações
+cadastradas. A aresta antiga permanece no trecho A; a nova aresta Z
+mantém a porta distal e referências de fusões que antes apontavam à
+aresta indivisa são redirecionadas sem apagar ligações. Terminações
+virtuais vinculadas ao trecho Z mantêm IDs e passam a referenciar a
+nova fibra. Para fibras intactas livres, os terminais lógicos locais
+documentam a passagem sem criar portas reais distantes ou sessões.
+Fibras escolhidas para derivação precisam estar livres e não recebem
+passagem interna. No grafo, a passagem continua do tipo patch para
+compatibilidade; `continuous=true` a distingue de fusão/jumper, sem
+perda adicional nos simuladores e com rótulo próprio no editor. O
+histórico de revisão registra as alterações, e nenhuma operação externa
+é executada.

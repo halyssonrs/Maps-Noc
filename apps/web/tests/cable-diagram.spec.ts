@@ -330,3 +330,42 @@ test('recupera cabo sem fibras diretamente no editor e salva ligação após ren
   await expect(editor.getByText('Diagrama salvo.', { exact: true })).toBeVisible();
   expect(registered).toBe(true);
 });
+
+test('registra sangria pelo diagrama e abre a caixa com passagens sem corte', async ({page})=>{
+  test.skip(process.env.SOUL_TEST_INVENTORY!=='1','Requer API e banco descartável.');
+  await page.routeWebSocket('**/api/v1/noc/stream',socket=>socket.close());
+  const tag=Date.now(), code=`SANGRIA-${tag}`, ceo=`CEO-SANGRIA-${tag}`;
+  async function post(path:string,body:object){
+    const r=await page.request.post(`${base}/${path}`,{data:body});
+    expect(r.status(),await r.text()).toBe(201);return (await r.json()).id as number;
+  }
+  const pole=await post('assets',{kind:'pole',name:'Poste teste',code:`POSTE-SANGRIA-${tag}`,point:middle});
+  const boxId=await post('assets',{kind:'splice',name:'CEO teste',code:ceo,mount_id:pole,point:middle});
+  const cableId=await post('cables',{code,name:'Cabo de teste',line:[start,middle,box],strand_count:6,tube_count:1});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Inventário',exact:true}).click();
+  const inv=page.getByRole('complementary',{name:'Inventário georreferenciado'});
+  await inv.getByRole('combobox',{name:'Categoria'}).selectOption('cable');
+  await inv.getByLabel('Filtrar cadastros').fill(code);
+  await inv.getByRole('button',{name:`Abrir diagrama · ${code}`}).click();
+  const dialog=page.getByRole('dialog',{name:`Diagrama do cabo · ${code}`});
+  await dialog.getByRole('button',{name:'Fazer sangria'}).click();
+  const form=dialog.getByRole('region',{name:'Sangria do cabo'});
+  await form.getByLabel('Caixa intermediária').selectOption(String(boxId));
+  await form.getByRole('checkbox',{name:'Abrir FO 2',exact:true}).check();
+  await form.getByRole('button',{name:'Gerar prévia da sangria'}).click();
+  const preview=form.getByLabel('Prévia da sangria');
+  await expect(preview).toContainText('5 FO em passagem contínua, 1 FO abertas (2)');
+  if(process.env.SOUL_SANGRIA_SCREENSHOT){
+    await preview.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SOUL_SANGRIA_SCREENSHOT});
+  }
+  await preview.getByRole('button',{name:'Confirmar sangria'}).click();
+  const editor=page.getByRole('region',{name:'Editor visual de fusões ópticas'});
+  await expect(editor).toContainText(ceo);
+  const data=await (await page.request.get(base)).json();
+  const z=data.cables.find((c:any)=>c.code===code+'-Z');
+  expect(z.origin_asset_id).toBe(boxId);
+  expect(data.cables.find((c:any)=>c.id===cableId).destination_asset_id).toBe(boxId);
+  const ports=new Set(data.ports.filter((p:any)=>p.asset_id===boxId).map((p:any)=>p.id));
+  expect(data.links.filter((e:any)=>e.continuous&&ports.has(e.upstream_port_id))).toHaveLength(5);
+});

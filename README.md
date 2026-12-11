@@ -609,7 +609,39 @@ Uma lacuna indica falta de conexão cadastrada, não rompimento nem falha óptic
 
 No diagrama de um cabo, **Abrir cabo** expande todos os tubos; **Recolher tubos** volta à lista compacta. As ações **Fusões na ponta A/Z** abrem diretamente a CTO ou caixa de emenda vinculada, mesmo sem escolher fibra antes. No editor, abra individualmente os tubos do cabo e selecione **A** (origem do vínculo) ou **Z** (destino); também é possível arrastar os conectores ou usar a lista da caixa. Fibras com vínculos visíveis mantêm seu tubo aberto. **Organizar cabos** limpa as posições manuais de cabos no rascunho para evitar sobreposição, preservando os componentes e os vínculos. A conexão é gravada somente em **Salvar diagrama**.
 
-Para uma fibra livre cuja outra extremidade já está cadastrada em uma CTO, CEO ou DIO/ODF distinto, escolha **Fibra ainda sem terminação**; a fusão local é salva sem criar uma porta física fictícia na ponta distante. O rastreio continua parcial se faltarem demais conexões. Para OLT/ONU, use a porta real. Cabos sem ponta cadastrada precisam ser vinculados antes da fusão; o caminho que passa por uma caixa não identifica uma sangria automaticamente. Para uma emenda no meio de um traçado, cadastre os segmentos e associe a caixa às suas pontas.
+Para uma fibra livre cuja outra extremidade já está cadastrada em uma CTO, CEO ou DIO/ODF distinto, escolha **Fibra ainda sem terminação**; a fusão local é salva sem criar uma porta física fictícia na ponta distante. O rastreio continua parcial se faltarem demais conexões. Para OLT/ONU, use a porta real. Cabos sem ponta cadastrada precisam ser vinculados antes da fusão; o caminho que passa por uma caixa não identifica uma sangria automaticamente. Use o fluxo explícito de sangria abaixo para documentar uma abertura intermediária.
+
+### Sangria seletiva de um cabo principal
+
+No mapa ou no inventário, abra **Diagrama do cabo → Fazer sangria**.
+Escolha a CTO/CEO existente que está no meio do traçado, informe o código
+do trecho seguinte e selecione as fibras efetivamente abertas para
+derivação. A caixa deve estar a até 5 m do traçado simples e a pelo menos
+1 m das extremidades. Essa tolerância é apenas para projetar a posição
+na linha existente; o sistema não move a caixa nem inventa uma rota.
+
+- A prévia mostra os trechos A e Z, fibras abertas, fibras contínuas e
+  ligações preservadas. Se houver medição ou reserva técnica registrada,
+  distribua os valores reais entre os trechos; a soma é mantida.
+- Ao confirmar, o código, ID e fibras do trecho A são preservados. O
+  trecho Z recebe o código indicado, com o mesmo catálogo, cores,
+  capacidade e estados das fibras. Ambos possuem a referência do cabo físico.
+- As fibras não selecionadas têm **Passagem sem corte**: registra-se
+  continuidade, não uma fusão nem perda óptica adicional. Caminhos e fusões
+  existentes são mantidos, inclusive quando o sentido óptico é Z→A.
+- Fibras ligadas, reservadas ou em manutenção não podem ser selecionadas
+  para corte. As escolhidas ficam livres nas duas pontas da caixa.
+  Selecione a fibra aberta e o cabo de ramal (já vinculado à caixa) ou
+  splitter no editor de fusões e confirme a ligação real.
+- Não são criadas conexões em um equipamento remoto desconhecido. Sem
+  terminações registradas, o rastreamento continua parcial. O recurso
+  representa documentação, não executa intervenção física.
+
+A migração 038 adiciona a referência do cabo físico e o indicador de
+passagem contínua. Atualize o banco após backup validado e a API/frontend.
+A confirmação revalida a prévia sob bloqueio e grava o lote em uma
+transação; não use o desfazimento de importação KMZ para reverter uma
+sangria, pois ela modifica registros existentes.
 
 **Cabos já cadastrados sem fibras:** inclusive os traçados importados sem quantidade de FO, o botão **Abrir cabo** no editor da caixa abre a configuração de capacidade quando não há nenhuma fibra registrada. Informe a quantidade real e, se conhecida, a quantidade de tubos; se houver modelo vinculado, a capacidade vem dele. **Cadastrar e abrir fibras** cria os registros individuais no mesmo cabo, sem alterar código, traçado, pontas ou criar fusões. Um cabo que já possui qualquer fibra não pode ser reinicializado. Feche o diagrama individual para voltar à caixa com as fibras disponíveis e registrar as ligações.
 

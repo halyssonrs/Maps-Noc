@@ -116,7 +116,7 @@ export function InventoryConnections({ data, onSaved }: { data: Inventory; onSav
         const downstream = ports.get(link.downstream_port_id);
         const fiber = link.fiber_id === null ? undefined : fibers.get(link.fiber_id);
         return <article className="inv-record" key={link.id}>
-          <div className="inv-record-title"><strong>{link.splice_in_edge_id ? 'Fusão de fibras' : linkTitles[link.kind]}</strong>
+          <div className="inv-record-title"><strong>{link.continuous ? 'Passagem sem corte' : link.splice_in_edge_id ? 'Fusão de fibras' : linkTitles[link.kind]}</strong>
             <button type="button" className="plain-button" onClick={() => setRemoving(link.id)} aria-label={`Remover ligação ${link.id}`}><Trash2 size={15} /></button>
           </div>
           <p>{upstream && portCode(upstream)} <ArrowRight size={12} /> {downstream && portCode(downstream)}</p>
