@@ -353,3 +353,14 @@ O teste sintético cobre 7 de 12 offline, 4 online, 1 desconhecido, duplicidade
 de serviço, PON indisponível com RADIUS indisponível e recuperação confirmada.
 O [guia de configuração](docs/piloto-incidentes-pon.md) documenta os mapeamentos
 e o adaptador de instalações, o piloto com fontes reais ainda é pendente.
+
+### Padronização do intercâmbio KML/KMZ
+
+O perfil **Padrão Maps NOC (automático)** reutiliza o importador, os códigos
+de tipo e a cor por capacidade existentes. Detecta aliases comuns e rótulos
+de quantidade de fibras, planeja identificadores únicos em namespace KMZ
+sem consumir as sequências de cadastro manual e preserva nomes e referências
+explícitas. A prévia mostra catálogo, capacidade, cor e pendências, com
+confirmação e revalidação antes de gravar. Não cria vínculos por proximidade,
+não importa tipos desconhecidos e mantém o modo manual anterior. Não exige
+nova migração. [Guia](README.md#perfil-padrão-maps-noc-automático).

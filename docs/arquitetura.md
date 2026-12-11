@@ -412,3 +412,29 @@ bloqueia o fechamento automático. A mesma fila Telegram e seu controle de
 entrega continuam sendo a única saída. Abertura e recuperação são deduplicadas;
 a recuperação inclui os totais atuais, preservando o contexto inicial no
 histórico. A consulta de localização não produz um ponto comprovado de corte.
+
+### Perfil de padronização KML/KMZ
+
+O parâmetro opcional `profile=maps_noc` ativa reconhecimento ampliado de
+campos e categorias, validação de quantidades explicitamente rotuladas
+e relatório de padronização. O navegador o seleciona por padrão; chamadas
+antigas da API continuam no perfil manual. A prévia usa o catálogo de tipos
+vigente e não altera seus códigos. Como a quantidade de fibras é materializada
+na criação do cabo, o mapa deriva a mesma cor usada nos cabos cadastrados
+manualmente, sem armazenar uma cor manual nem inventar o modelo/fabricante.
+
+Identificadores gerados usam um namespace por tipo terminado em
+`-KMZ-000001`, independente das sequências usadas no cadastro manual e
+com reserva dos códigos existentes (inclusive arquivados) e propostos no
+lote. O token é recalculado sob bloqueio no momento da confirmação,
+inclusive com o catálogo de tipos. Código físico explícito é preservado;
+nomes de origem e IDs locais de feições válidas podem resolver referências
+no mesmo arquivo. Reaproveitar referência de duplicidade exige uma única
+feição existente ativa equivalente em tipo, nome e geometria; conflitos
+não conferem permissão para ligar a um elemento diferente.
+
+CTOs sem poste são pendências por padrão no perfil automático, permanecendo
+fora da topologia. O relatório alerta sobre capacidade sem evidência,
+terminações ausentes e códigos de catálogo não cadastrados. Não se criam
+novos suportes, portas ou fusões. O histórico e o desfazimento de lote
+reutilizam as migrações 018/025, sem nova migração.

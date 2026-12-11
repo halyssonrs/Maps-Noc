@@ -1,6 +1,6 @@
 from hashlib import sha256
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg import Connection
@@ -26,7 +26,8 @@ class ImportOptions(InventoryModel):
     origin_field: FieldName | None = None
     destination_field: FieldName | None = None
     pole_field: FieldName | None = None
-    allow_pending_ctos: bool = False
+    allow_pending_ctos: bool | None = None
+    profile: Literal["manual", "maps_noc"] = "manual"
     pop_field: FieldName | None = None
     strands_field: FieldName | None = None
     token: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
@@ -62,7 +63,14 @@ def load_plan(upload, options, db, locking=False):
              FROM noc.geogrid_pending_cto WHERE resolved_at IS NULL"""
     ).fetchall()
     settings = options.model_dump(exclude={"token"})
-    accepted, reports = plan_rows(rows, existing, settings)
+    catalog = {}
+    if options.profile == "maps_noc":
+        if locking:
+            db.execute("SELECT pg_advisory_xact_lock(821014)")
+        catalog = {row["kind"]: row["code"] for row in db.execute(
+            "SELECT kind, code FROM noc.catalog_type_code"
+        ).fetchall()}
+    accepted, reports = plan_rows(rows, existing, settings, catalog)
     if sum(data.get("strands") or 0 for data in accepted.values()) > 30_000:
         raise HTTPException(422, "Divida a importação em lotes com até 30.000 fibras declaradas.")
     token = sha256(upload + json.dumps([settings, accepted, reports], sort_keys=True).encode()).hexdigest()

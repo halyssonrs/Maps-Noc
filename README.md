@@ -502,9 +502,44 @@ Abra **Ficha de cabo** para examinar o interior e administrar os estados das fib
 
 O assistente reconhece postes, CTOs, POPs e cabos com evidência nos campos de tipo, pasta, nome ou estilo. A CTO exige referência explícita a um poste. Em **Poste da CTO**, use o identificador individual do poste existente ou indicado no lote. Por exemplo, um poste cadastrado com **Código** `01` pode também ter **Código de catálogo** `01`; informe `01` no campo de suporte porque é o código daquele poste físico. Outros postes podem compartilhar o código de catálogo, mas têm identificadores individuais diferentes. O importador não escolhe um poste pelo catálogo nem pela posição no mapa. Origem e destino podem apontar para códigos do inventário ou IDs de feições locais. Cabos sem quantidade de fibras declarada entram com o traçado e sem fibras geradas. A importação mantém registros existentes e não cria portas, fusões nem ligações ópticas. [Formato de dados personalizados do KML](https://developers.google.com/kml/documentation/extendeddata)
 
+### Perfil Padrão Maps NOC (automático)
+
+O assistente abre no perfil **Padrão Maps NOC (automático)**. Selecione o KML/KMZ,
+clique em **Gerar prévia**, revise as pendências e confirme a importação.
+Não é necessário mapear todos os campos manualmente a cada arquivo.
+
+- Detecta os tipos suportados (postes, CTOs, POPs e cabos) pelos campos,
+  nomes, pastas e estilo local. Reconhece também variantes usuais dos campos
+  como `idPoste`, `Ponta A`, `Ponta Z` e `qtdFibras`.
+- Preserva o nome, geometria e identificador físico explícito. Postes sem
+  código físico declarado recebem identificadores únicos como
+  `POSTE-KMZ-000001`. Nomes repetidos sem código explícito podem receber
+  identificadores próprios, preservando o nome de origem.
+- Exibe os códigos do catálogo da instalação (por padrão 01 para poste e
+  02 para CTO) e reutiliza os ícones nativos. Não sobrescreve códigos
+  personalizados de catálogo nem os usa como referência a um poste físico.
+- Obtém o número de fibras de um campo declarado ou de uma indicação
+  inequívoca como `12 FO` ou `24 fibras` no nome/pasta. Não interpreta
+  `CABO-48` como 48 fibras sem uma indicação explícita de capacidade.
+  A cor cartográfica automática segue o padrão de fibras do Maps NOC.
+  Caso o número não exista, importa somente o traçado e registra o aviso.
+- CTOs sem referência de poste entram como pendentes por padrão. Origem,
+  destino, capacidade e outras informações faltantes são exibidas na prévia;
+  nunca se inventam postes, fibras, fusões ou conexões ópticas.
+- Feições equivalentes, IDs repetidos e conflitos de código são identificados
+  na mesma prévia. Uma referência explícita a uma feição equivalente já
+  ativa e inequívoca pode ser reaproveitada no mesmo lote. O importador não
+  religa por proximidade, não sobrescreve registros existentes e não baixa
+  ícones externos.
+
+O perfil **Mapeamento manual** permanece disponível para arquivos com
+estruturas diferentes. Em ambos, a confirmação revalida a prévia sob o
+bloqueio do inventário. O perfil automático usa o esquema e o catálogo
+existentes, sem nova migração.
+
 ### CTOs pendentes de poste
 
-Quando o arquivo contém a localização das CTOs, mas não informa seus postes, marque **Importar CTOs sem poste como pendentes** antes de **Gerar prévia**. Após conferir as quantidades, importe os registros aptos e/ou pendentes. Em uma reimportação, os cabos e demais itens já cadastrados aparecem como duplicados e não são recriados. Uma referência explícita incorreta continua sendo rejeitada.
+Quando o arquivo contém a localização das CTOs, mas não informa seus postes, marque **Importar CTOs sem poste como pendentes** antes de **Gerar prévia** (já selecionado no perfil automático). Após conferir as quantidades, importe os registros aptos e/ou pendentes. Em uma reimportação, os cabos e demais itens já cadastrados aparecem como duplicados e não são recriados. Uma referência explícita incorreta continua sendo rejeitada.
 
 Os pontos pendentes aparecem em laranja no mapa, sem portas, conexões ou participação no rastreamento. Em **Inventário → Migração → CTOs pendentes de poste**, localize a CTO, escolha **Vincular poste**, informe o código de um poste real e confirme. Só então ela entra no inventário operacional. Lotes não resolvidos podem ser desfeitos por administradores; vincular uma CTO bloqueia a reversão do lote inteiro. O relatório original mantém o retrato da importação.
 
