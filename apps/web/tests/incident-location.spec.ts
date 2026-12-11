@@ -62,3 +62,50 @@ test('link de aviso abre um incidente recuperado e destaca o trecho salvo', asyn
     return result.features.map((feature: any) => [feature.properties.cable_id, feature.properties.archived_incident]);
   })).toEqual([[21, true]]);
 });
+
+test('compara CTOs e clientes georreferenciados sem criar ponto de rompimento', async ({ page }) => {
+  const point = (x: number, y: number) => ({ type: 'Point', coordinates: [x, y] });
+  const cto = (id: number, x: number) => ({ id, name: 'CTO teste', code: `CTO-${id}`, kind: 'cto', geometry: point(x, -4.5), notes: '' });
+  const customer = (id: number, x: number) => ({ id, name: 'Cliente teste', code: `CLI-${id}`, geometry: point(x, -4.501), notes: '' });
+  const assets = [cto(11, -38.1), cto(12, -38.102)];
+  const customers = [customer(1, -38.1), customer(2, -38.101), customer(3, -38.102), customer(4, -38.103), customer(5, -38.104)];
+  await page.route('**/api/v1/inventory', route => route.fulfill({ json: {
+    assets, customers, sites: [], fibers: [], links: [], ctos: [], backbone: [], equipment_templates: [], cable_templates: [],
+    ports: [41,42,43,44,45].map((id, i) => ({ id, asset_id: i + 101, label: 'IN', kind: 'optical', direction: 'in' })),
+    services: [1,2,3,4,5].map((id) => ({ id, active: id !== 5, customer_id: id, ont_port_id: id + 40, code: `S-${id}` })),
+    cables: [{ id: 20, name: 'Ramal', code: 'RAMAL-GEO', geometry: { type: 'LineString', coordinates: [[-38.1,-4.5],[-38.102,-4.5]] } }],
+  } }));
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.send(JSON.stringify({
+    type: 'snapshot', generated_at: 1767268800,
+    sites: [], olts: [{ id: 1, code: 'OLT-TESTE', site_id: null, state: 'online' }],
+    ports: [{ id: 101, olt_id: 1, label: 'PON 1', state: 'online' }], onus: [], ctos: [], alarms: [], backbone: [],
+    asset_states: {}, asset_sites: {}, scope_assets: {}, scope_cables: { 20: [101] },
+    radius: 'ok', zabbix: { last_success: null, state: 'unavailable' }, sessions: [],
+    localization: { mode: 'demo', quality: 'ok', unmapped_service_count: 0, results: [
+      { olt_id: 1, pon_id: 101, outcome: 'candidate', confidence: 'low', affected_onu_ids: [101, 102],
+        affected_cto_ids: [11], comparison_onu_count: 2, comparison_onu_ids: [103, 104], comparison_cto_ids: [11, 12],
+        onu_cto_pairs: [[101,11],[102,11],[103,11],[104,12]], candidates: [{ cable_id: 20, scope: 'fiber', fiber_ids: [42] }],
+        evidence: [{ source: 'RADIUS', kind: 'confirmed_stops_in_window', count: 2 }] },
+    ] },
+  })));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Painel NOC' }).click();
+  const location = page.getByRole('region', { name: 'Localização de falhas' });
+  await expect(location).toContainText('2 cliente(s) vinculado(s) às ONUs afetadas · 2 vinculado(s) às ONUs online');
+  await location.getByText('Comparação por CTO', { exact: true }).click();
+  await expect(location.getByText(/CTO-11: 2 afetados \/ 1 comparação/)).toBeVisible();
+  await expect(location.getByText(/CTO-12: 0 afetados \/ 1 comparação/)).toBeVisible();
+  if (process.env.SOUL_GEO_PANEL_SCREENSHOT) await page.screenshot({ path: process.env.SOUL_GEO_PANEL_SCREENSHOT });
+  await location.getByRole('button', { name: 'Ver trechos no mapa' }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const data = await (window as any).__soulMap.getSource('noc-suspects').getData();
+    return data.features.map((f: any) => [f.geometry.type, f.properties.geo_kind ?? 'cable', f.properties.geo_status ?? f.properties.cable]);
+  })).toEqual([['LineString','cable','RAMAL-GEO'], ['Point','customer','affected'], ['Point','customer','affected'],
+    ['Point','customer','comparison'], ['Point','customer','comparison'], ['Point','cto','mixed'], ['Point','cto','comparison']]);
+  await expect(page.getByText('● CTO com ambos')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__soulMap;
+    return !map.isMoving() && Math.abs(map.getCenter().lng + 38.1015) < .01 && map.getZoom() > 14;
+  })).toBe(true);
+  if (process.env.SOUL_GEO_MAP_SCREENSHOT) await page.screenshot({ path: process.env.SOUL_GEO_MAP_SCREENSHOT });
+});

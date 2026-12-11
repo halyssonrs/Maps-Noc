@@ -310,3 +310,19 @@ O editor não deixa mais o botão Abrir cabo sem ação quando o traçado não t
 ### Continuidade do DIO e terminação de cabos externos
 
 Painel frontal/traseiro com pares numerados preserva os cordões existentes, habilita a terminação de múltiplas fibras de um cabo já documentado até uma caixa e permite rastreio pela continuidade interna. A confirmação do operador é exigida para associar as fibras e, quando aplicável, orientar o percurso.
+
+### Localizações dos clientes e análise geográfica dos incidentes
+
+Importação revisada em lote por login PPPoE (CSV/JSON), com revalidação e
+auditoria, atualiza as posições de clientes existentes sem alterar topologia.
+O painel compara ONUs afetadas e online, agrupa clientes por CTO, informa
+distâncias geográficas e realça os grupos e traçados candidatos no mapa.
+A posição dos clientes não determina o ponto de ruptura nem modifica as
+regras de alerta. Não há migração. A homologação com exportação/Accounting
+real, Zabbix e um POP operacional continua pendente.
+
+Validação: 177 testes da API em PostgreSQL 17/PostGIS 3.5 descartável,
+incluindo a regressão de incidentes/Telegram, dois testes do importador
+reexecutados com o papel operacional `soul_api`, oito testes Chromium dos
+fluxos de correlação, importação e painel NOC, build de produção e
+configuração Compose base/produção. Dados de teste exclusivamente fictícios.

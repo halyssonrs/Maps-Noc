@@ -1,3 +1,4 @@
+import { CustomerLocations } from './CustomerLocations';
 import { demoEnabled } from './demoMode';
 import { GitMerge, MapPin, X } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent } from 'react';
@@ -48,8 +49,8 @@ function message(error: unknown) {
 
 const empty = Object.fromEntries(fields.map(([key]) => [key, ''])) as Form;
 
-export function CorrelationPanel({ onClose, onLocate }: { onClose: () => void; onLocate: (point: Coordinate) => void }) {
-  const [view, setView] = useState<'list' | 'manual' | 'import'>('list');
+export function CorrelationPanel({ onClose, onLocate, onLocationsSaved }: { onClose: () => void; onLocate: (point: Coordinate) => void; onLocationsSaved: () => void }) {
+  const [view, setView] = useState<'list' | 'manual' | 'import' | 'locations'>('list');
   const [form, setForm] = useState<Form>(empty);
   const [filter, setFilter] = useState('');
   const [offset, setOffset] = useState(0);
@@ -166,10 +167,12 @@ export function CorrelationPanel({ onClose, onLocate }: { onClose: () => void; o
       <button aria-pressed={view === 'list'} disabled={busy} onClick={() => switchView('list')}>Vínculos</button>
       <button aria-pressed={view === 'manual'} disabled={busy} onClick={() => { setForm(empty); switchView('manual'); }}>Associação manual</button>
       <button aria-pressed={view === 'import'} disabled={busy} onClick={() => switchView('import')}>Importar</button>
+      <button aria-pressed={view === 'locations'} disabled={busy} onClick={() => switchView('locations')}>Coordenadas</button>
     </nav>
     <div className="inventory-body inv-stack">
       {error && <p className="inv-error" role="alert">{error}</p>}
       {notice && <p className="inv-success" role="status">{notice}</p>}
+      {view === 'locations' && <CustomerLocations onSaved={onLocationsSaved} />}
       {view === 'list' && <>
         <div className="inv-form"><label>Cliente, login ou serial<input maxLength={253} value={filter}
           onChange={event => { setError(''); setOffset(0); setFilter(event.target.value); }} /></label></div>

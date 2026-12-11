@@ -1,3 +1,4 @@
+import { incidentGeography } from './incidentGeography';
 import { cableMapPalette } from './cableMapColors';
 import {
   Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, House, Layers3, MapPin,
@@ -186,8 +187,11 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const suspectFeatures = useCallback((ponId: number | null): FeatureCollection => {
     const candidateIds = new Set(nocView?.localizations
       .filter(row => ponId === null || row.pon_id === ponId).flatMap(row => row.candidates.map(item => item.cable_id)));
-    return { type: 'FeatureCollection', features: (inventory?.cables ?? []).filter(cable => candidateIds.has(cable.id))
-      .map(cable => ({ type: 'Feature', geometry: cable.geometry, properties: { cable_id: cable.id, cable: cable.code } })) };
+    const cables: FeatureCollection['features'] = (inventory?.cables ?? []).filter(cable => candidateIds.has(cable.id))
+      .map(cable => ({ type: 'Feature', geometry: cable.geometry, properties: { cable_id: cable.id, cable: cable.code } }));
+    // Exact observed cohort only, displayed after operator selects a PON.
+    const row = ponId === null ? undefined : nocView?.localizations.find(item => item.pon_id === ponId);
+    return { type: 'FeatureCollection', features: [...cables, ...(row ? incidentGeography(inventory, row).features : [])] };
   }, [nocView, inventory]);
   const savedSuspects = useMemo<FeatureCollection | null>(() => {
     if (!incidentFocus) return null;
@@ -801,7 +805,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
             {Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
               <i aria-hidden="true" /><span>{incidentFocus ? `Incidente #${incidentFocus.id} · ${incidentFocus.resolved_at ? 'recuperado' : 'em aberto'}` :
-                faultPon === null ? 'Trechos suspeitos' : 'Trechos suspeitos desta PON'}</span>
+                faultPon === null ? 'Trechos suspeitos' : 'Região de atendimento desta PON'}</span>
+              {faultPon !== null && mapSuspects?.features.some(feature => feature.properties?.geo_status) && <>
+                <span className="incident-geo-affected">● Vinculados a ONUs afetadas</span>
+                <span className="incident-geo-comparison">● Comparação online</span>
+                {mapSuspects?.features.some(feature => feature.properties?.geo_status === 'mixed') && <span className="incident-geo-mixed">● CTO com ambos</span>}
+              </>}
               {(faultPon !== null || incidentFocus) && <button type="button" className="plain-button"
                 onClick={() => { setIncidentFocus(null); setFaultPon(null); }}>Mostrar todos</button>}
             </div>}
@@ -902,14 +911,14 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           onClose={() => { setInventoryOpen(false); setPicker(null); setRegistration(undefined); }} />}
         {portDetailId && <PortDetail portId={portDetailId} onClose={() => setPortDetailId(null)}
           onSaved={() => { void reloadInventory(); }} />}
-        {correlationOpen && <CorrelationPanel onClose={() => setCorrelationOpen(false)} onLocate={(point) => {
+        {correlationOpen && <CorrelationPanel onLocationsSaved={() => { void reloadInventory(); }} onClose={() => setCorrelationOpen(false)} onLocate={(point) => {
           setCorrelationOpen(false);
           map.current?.locate(point);
         }} />}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
           canConfigure={role !== 'operator'} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}
-          cables={inventory?.cables ?? []} onLocateIncident={locateFault}
+          cables={inventory?.cables ?? []} inventory={inventory} onLocateIncident={locateFault}
           onOpenIncident={incident => { setIncidentFocus(incident); setFaultPon(null);
             if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false); }}
           onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}

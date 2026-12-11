@@ -51,6 +51,9 @@ def test_points_to_shared_branch_without_healthy_feed_and_exposes_evidence():
     assert result.outcome == "candidate"
     assert result.candidates == (Candidate(20, "cable"),)
     assert result.comparison_onu_count == 1
+    assert result.comparison_onu_ids == (503,)
+    assert result.comparison_cto_ids == (303,)
+    assert result.onu_cto_pairs == ((501, 301), (502, 302), (503, 303))
     assert result.affected_onu_ids == (501, 502)
     assert result.affected_cto_ids == (301, 302)
     assert result.confidence == "medium"
@@ -107,6 +110,7 @@ def test_old_online_observation_does_not_rule_out_any_segments(healthy_age):
     assert result.outcome == "ambiguous" and result.confidence == "low"
     assert result.candidates == (Candidate(10, "cable"), Candidate(20, "cable"))
     assert result.comparison_onu_count == 0
+    assert result.comparison_onu_ids == ()
 
 
 def test_stale_future_and_missing_telemetry_cannot_look_like_a_cut():

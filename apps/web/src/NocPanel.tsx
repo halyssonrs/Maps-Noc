@@ -65,12 +65,12 @@ function Stat({ label, value }: { label: string; value: number }) {
   return <div className="inv-record noc-stat"><span>{label}</span><strong>{value.toLocaleString('pt-BR')}</strong></div>;
 }
 
-export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, cables, onLocateIncident, onOpenIncident, onClose }: {
+export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, cables, inventory, onLocateIncident, onOpenIncident, onClose }: {
   data: Snapshot | null; view: ReturnType<typeof sliceNoc> | null; filters: Filters;
   live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean;
   onFilters: (filters: Filters) => void; onClose: () => void;
   onOpenSplice?: (id: number) => void;
-  cables: CableRecord[]; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
+  cables: CableRecord[]; inventory: import('./inventory').Inventory | null; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
 }) {
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
@@ -129,7 +129,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           <p className="inv-muted">Sessões por serviço · {view.sessionCounts.online} ativas · {view.sessionCounts.offline} encerradas · {view.sessionCounts.stale} desatualizadas · {view.sessionCounts.unavailable} sem evidência</p>
         </section>
         <IncidentLocations report={live === 'live' ? data.localization : undefined} rows={live === 'live' ? view.localizations : []}
-          cables={cables} ports={view.ports} olts={view.olts} onLocate={onLocateIncident} />
+          cables={cables} inventory={inventory} ports={view.ports} olts={view.olts} onLocate={onLocateIncident} />
         <section className="inv-stack" aria-label="Histórico de incidentes">
           <h3>Histórico de incidentes</h3>
           {!view.incidents.length && <p className="inv-muted">Nenhum incidente registrado neste recorte.</p>}

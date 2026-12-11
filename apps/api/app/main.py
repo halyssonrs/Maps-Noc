@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from .cable_details import DETAILS, edit_cable_details, validate_cable_details, validate_fiber_endpoints, validate_uniform_tubes
 from .correlation import router as correlation_router
+from .customer_locations import router as customer_locations_router
 from .deletion import router as deletion_router
 from .dio_panel import router as dio_router
 from .db import database, line_json, point_json
@@ -1091,6 +1092,7 @@ app.include_router(monitoring_router)
 app.include_router(netbox_router)
 app.include_router(radius_router)
 app.include_router(correlation_router)
+app.include_router(customer_locations_router)
 app.include_router(operations_router)
 app.include_router(auth_router)
 app.include_router(user_admin_router)

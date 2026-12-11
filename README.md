@@ -559,3 +559,54 @@ Em **POP → Esquema óptico → Painel do DIO**, confirme a quantidade de posi�
 Para terminar o cabo até a rua, desenhe ou selecione no inventário um cabo com a capacidade real e as duas pontas já documentadas (DIO/POP e CTO/CEO). No painel, escolha esse cabo, a primeira posição (por exemplo 1) e confirme a correspondência das fibras. O Maps NOC registra FO 1 na primeira posição, FO 2 na seguinte, e assim por diante. Se o traçado estava no sentido inverso, o painel avisa e a confirmação pode invertê-lo sem modificar o percurso nem perder a ordem dos postes; cabos com fibras conectadas não podem ser invertidos. Nenhum cabo, coordenada, continuidade ativa ou fusão no campo é presumido. O registro distante é uma extremidade virtual da fibra na caixa, pronta para o editor de fusões.
 
 Referências de construção: [DIO FIT F2X – Fibracem](https://www.fibracem.com/produtos/dio-fit-f2x) e [DIO A270 – ficha técnica Lightera](https://www.furukawalatam.com/pt_BR/versao-et-pdf/dio-a270). Um DIO pode atender diferentes cabos ou ter posições vagas; capacidade não implica que um cabo específico exista.
+
+### Localizações dos clientes e contexto geográfico das falhas
+
+Em **Correlação → Coordenadas**, selecione a origem (exportação RADIUS, ERP/CRM,
+levantamento de campo ou outra fonte autorizada) e importe um arquivo CSV ou JSON,
+ou cole o conteúdo. Cada lote aceita até 250 linhas e 2,5 MB. CSV usa vírgula
+ou ponto e vírgula como delimitador, com ponto decimal. Exemplo fictício:
+
+```csv
+username,customer_code,longitude,latitude
+assinante@example.test,CLI-EXEMPLO,-38.10,-4.50
+```
+
+JSON: `[{"username":"assinante@example.test","longitude":-38.10,"latitude":-4.50}]`.
+O campo `customer_code` é opcional e, quando informado, também precisa coincidir.
+O login PPPoE deve corresponder exatamente a um serviço ativo de cliente cadastrado.
+As coordenadas usam WGS84/EPSG:4326, em graus decimais. Coordenadas inválidas
+(inclusive 0,0 como marcador de ausência), clientes inexistentes/inativos e
+duplicidades bloqueiam o lote. A prévia exibe as posições anterior e nova;
+confirme antes de aplicar. Se o lote ou a posição registrada mudar, a prévia
+deve ser refeita. A atualização grava apenas as coordenadas do cliente,
+preservando os IDs, vínculos, serviços e o histórico. Não cria ONUs ou CTOs
+automaticamente, nem altera o RADIUS/ERP. A revisão de uma correlação existente
+continua necessária se a posição revisada divergir mais de 25 m.
+
+O Accounting RADIUS padrão descreve sessões, não define um esquema universal de
+coordenadas. Exporte os campos da fonte autorizada ou adapte o formato antes da
+importação; a conexão direta ao banco/API de localização requer homologação do
+contrato real. Não inclua nomes, endereços, credenciais ou outros campos no CSV.
+
+Em **Painel NOC → Localização de falhas**, a comparação por CTO usa os grupos
+de ONUs com encerramentos confirmados e ONUs com observações online recentes
+usadas na comparação topológica. A análise geográfica cruza os IDs desses grupos
+com a posição dos clientes já cadastrados no inventário. A distância cliente–CTO
+é medida em linha reta (não é comprimento de drop, nem estimativa de OTDR).
+Clientes com serviços ativos associados a ONUs distintas são excluídos dessa
+comparação visual. A extensão cartográfica soma os traçados dos cabos candidatos.
+
+Clique em **Ver trechos no mapa** (ou **Ver região de atendimento** quando não
+houver um candidato): traços laranja indicam cabos suspeitos; círculos laranja
+identificam os clientes vinculados às ONUs afetadas e as CTOs que os atendem;
+verde-água identifica a comparação online e amarelo uma CTO com ONUs dos dois
+grupos. As posições de atendimento não indicam necessariamente a localização do
+corte. Só a topologia validada e as evidências ópticas/RADIUS determinam as
+hipóteses de cabo/fibra. A camada não aumenta confiança nem envia avisos por
+proximidade geográfica. A lista e o mapa mostram o contexto de atendimento;
+o Telegram continua sem coordenadas ou logins de assinantes.
+
+A etapa não exige nova migração. Atualize API e frontend. O piloto real depende
+da disponibilidade e autorização das fontes, da revisão das coordenadas e dos
+vínculos ópticos e da configuração dos alarmes reais.

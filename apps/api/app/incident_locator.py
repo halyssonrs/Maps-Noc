@@ -72,6 +72,10 @@ class Localization:
     affected_cto_ids: tuple[int, ...] = ()
     comparison_onu_count: int = 0
     evidence: tuple[Evidence, ...] = ()
+    comparison_onu_ids: tuple[int, ...] = ()
+    comparison_cto_ids: tuple[int, ...] = ()
+    # Only verified paths from the actual event/healthy comparison cohort.
+    onu_cto_pairs: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,7 +251,10 @@ def locate_incidents(
         ctos = {sample.path.cto_id for sample in drops if sample.path and sample.path.cto_id is not None}
         first, last = drops[0].at, drops[-1].at
         evidence = [Evidence("RADIUS", "confirmed_stops_in_window", last, len(affected))]
-        common = dict(olt_id=olt_id, pon_id=pon_id, affected_onu_ids=tuple(sorted(affected)), affected_cto_ids=tuple(sorted(ctos)))
+        affected_pairs = {(sample.onu_id, sample.path.cto_id) for sample in drops
+                          if sample.path and sample.path.cto_id is not None}
+        common = dict(olt_id=olt_id, pon_id=pon_id, affected_onu_ids=tuple(sorted(affected)),
+                      affected_cto_ids=tuple(sorted(ctos)), onu_cto_pairs=tuple(sorted(affected_pairs)))
         if len(drops) < minimum_onus:
             results.append(Localization(**common, outcome="isolated", evidence=tuple(evidence)))
             continue
@@ -313,8 +320,16 @@ def locate_incidents(
             evidence.append(Evidence("RADIUS", "online_after_last_stop_with_complete_path",
                                      max(sample.at for sample in comparison.values()), len(comparison)))
         evidence.append(Evidence("Topologia", "candidate_segments_after_online_comparison", now, len(candidates)))
+        common["onu_cto_pairs"] = tuple(sorted(affected_pairs | {
+            (sample.onu_id, sample.path.cto_id) for sample in comparison.values()
+            if sample.path and sample.path.cto_id is not None
+        }))
+        geographic_comparison = dict(comparison_onu_count=len(comparison),
+                                     comparison_onu_ids=tuple(sorted(comparison)),
+                                     comparison_cto_ids=tuple(sorted({sample.path.cto_id for sample in comparison.values()
+                                                                     if sample.path and sample.path.cto_id is not None})))
         if not candidates:
-            results.append(Localization(**common, outcome="no_common_segment", comparison_onu_count=len(comparison),
+            results.append(Localization(**common, outcome="no_common_segment", **geographic_comparison,
                                         evidence=tuple(evidence)))
             continue
 
@@ -324,5 +339,5 @@ def locate_incidents(
         medium = not ambiguous and bool(comparison) and has_los and not power_onus
         results.append(Localization(**common, outcome="ambiguous" if ambiguous else "candidate",
                                     confidence="medium" if medium else "low", candidates=tuple(candidates),
-                                    comparison_onu_count=len(comparison), evidence=tuple(evidence)))
+                                    **geographic_comparison, evidence=tuple(evidence)))
     return LocatorReport(tuple(results), len(unmapped))

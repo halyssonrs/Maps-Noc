@@ -22,7 +22,7 @@ export type Localization = {
   outcome: 'no_event' | 'insufficient_data' | 'isolated' | 'upstream_or_power' | 'no_common_segment' | 'ambiguous' | 'candidate';
   confidence: 'none' | 'low' | 'medium';
   candidates: { cable_id: number; scope: 'cable' | 'fiber'; fiber_ids: number[] }[];
-  affected_onu_ids: number[]; affected_cto_ids: number[]; comparison_onu_count: number;
+  affected_onu_ids: number[]; affected_cto_ids: number[]; comparison_onu_count: number; comparison_onu_ids?: number[]; comparison_cto_ids?: number[]; onu_cto_pairs?: [number, number][];
   evidence: { source: string; kind: string; observed_at: number; count: number }[];
 };
 

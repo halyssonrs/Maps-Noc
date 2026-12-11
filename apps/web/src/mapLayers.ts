@@ -216,9 +216,14 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-search-point', type: 'circle', source: 'noc-search',
     paint: { 'circle-color': '#68b3ff', 'circle-radius': 6, 'circle-stroke-width': 3, 'circle-stroke-color': '#eef7ff',
       'circle-translate': [0, -26] } });
-  map.addLayer({ id: 'noc-suspect-line', type: 'line', source: 'noc-suspects',
+  map.addLayer({ id: 'noc-suspect-line', type: 'line', source: 'noc-suspects', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['==', ['get', 'archived_incident'], true], '#78bdaf', '#ff9350'], 'line-width': 7, 'line-dasharray': [1.6, .85] } });
+  map.addLayer({ id: 'noc-suspect-cohort', type: 'circle', source: 'noc-suspects',
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'geo_status']],
+    paint: { 'circle-radius': ['case', ['==', ['get', 'geo_kind'], 'cto'], 13, 7],
+      'circle-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#4cdec0'],
+      'circle-opacity': .38, 'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#4cdec0'] } });
   map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],

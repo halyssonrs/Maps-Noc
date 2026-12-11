@@ -1230,3 +1230,9 @@ h3.inv-section-title { justify-content: flex-start; }
 .cable-fusion-actions { padding: .7rem; border: 1px solid #355169; border-radius: 8px; display: grid; gap: .4rem; }
 
 .splice-empty-cable { font-size: 11px; padding: 8px 10px; color: #f2d081; }
+
+.suspect-map-key { flex-wrap: wrap; max-width: calc(100% - 32px); }
+.incident-geo-affected { color: #ffb47d; }
+.incident-geo-comparison { color: #4cdec0; }
+
+.incident-geo-mixed { color: #f9cc74; }

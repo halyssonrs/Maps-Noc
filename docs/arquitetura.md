@@ -348,3 +348,29 @@ A migração 035 amplia a validação do tipo de porta para interfaces ópticas 
 ### Pares passivos do DIO
 
 A API `/api/v1/inventory/dio/{id}/prepare` usa portas ópticas existentes numeradas e cria somente terminais ausentes, com continuidade interna `optical_edge.kind=patch`. Não usa divisão óptica nem aloca potência. O lock de topologia e as restrições existentes rejeitam conflitos e permitem repetir a preparação. A ocupação externa do painel e do editor de rack exclui as passagens internas. A API `/dio/{id}/terminate` cria ligações por fibra de um cabo registrado até uma caixa passiva, verificando capacidade, orientação, ocupação, estado das fibras e pontas reais. A inversão de um cabo sem vínculos usa ST_Reverse e inverte a ordenação dos postes mantendo a geometria; conflitos causam rollback integral. A extensão distante usa a representação de terminal virtual de fibra já existente e mantém as conexões de campo pendentes. Não há migração nova ou alteração no NetBox.
+
+### Importação de coordenadas e comparação geográfica de incidentes
+
+As rotas `/api/v1/inventory/customer-locations/preview` e `/apply` validam
+CSV/JSON com um conjunto limitado de campos e associam o login exato ao serviço
+ativo e cliente não arquivado. O plano resolve registros em uma consulta em
+lote; o token de prévia é um resumo de origem, IDs, login e posições anterior
+e proposta (não é uma credencial/autorização). Aplicar exige confirmação,
+lock de topologia, lock das linhas e revalidação integral, com atualização
+somente de `noc.customer.geom` em WGS84. A auditoria guarda origem e contagens;
+o histórico de inventário registra o campo alterado, sem copiar coordenadas
+ou logins para eventos de incidente. Não há migração nem escrita externa.
+O ponto revisado de uma correlação anterior permanece intacto, indicando
+necessidade de revisão em caso de mudança relevante.
+
+A saída do localizador acrescenta IDs das ONUs da comparação recente, CTOs
+correspondentes e pares ONU/CTO obtidos dos caminhos completos e consistentes.
+Não muda os critérios de candidatos, confiança, fila ou recuperação. O mapa
+cruza esses IDs com o inventário protegido do navegador, sem publicar
+coordenadas de clientes em WebSocket/Telegram. A projeção exclui assinantes com
+múltiplas ONUs ativas divergentes, separa os grupos, indica CTO com observações
+mistas e calcula distância geodésica cliente–CTO em linha reta e extensão dos
+traçados existentes. Os círculos são contexto de atendimento, não um polígono
+de rompimento ou trilateração. Caso existam vários cabos possíveis, todos
+permanecem candidatos. A visualização por PON é temporária; o histórico de
+incidentes continua independente dos dados privados de clientes.

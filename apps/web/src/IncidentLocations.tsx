@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Crosshair } from 'lucide-react';
-import type { CableRecord } from './inventory';
+import { incidentGeography } from './incidentGeography';
+import { formatDistance } from './geography';
+import type { CableRecord, Inventory } from './inventory';
 import type { Localization, Snapshot } from './noc';
 
 const outcomeLabels: Record<Localization['outcome'], string> = {
@@ -25,8 +27,8 @@ const evidenceLabels: Record<string, string> = {
   power_loss: 'Sinal configurado de falta de energia',
 };
 
-export function IncidentLocations({ report, rows, cables, ports, olts, onLocate }: {
-  report: Snapshot['localization']; rows: Localization[]; cables: CableRecord[];
+export function IncidentLocations({ report, rows, cables, inventory, ports, olts, onLocate }: {
+  report: Snapshot['localization']; rows: Localization[]; cables: CableRecord[]; inventory: Inventory | null;
   ports: Snapshot['ports']; olts: Snapshot['olts']; onLocate: (ponId: number) => void;
 }) {
   const byCable = new Map(cables.map(cable => [cable.id, cable]));
@@ -46,6 +48,7 @@ export function IncidentLocations({ report, rows, cables, ports, olts, onLocate 
       const pon = ports.find(port => port.id === row.pon_id);
       const olt = olts.find(asset => asset.id === row.olt_id);
       const hasGeometry = row.candidates.some(candidate => byCable.has(candidate.cable_id));
+      const geo = incidentGeography(inventory, row);
       return <article className="inv-record incident-location" key={row.pon_id} data-outcome={row.outcome}>
         <strong>{outcomeLabels[row.outcome]} · {olt?.code ?? 'OLT'} / {pon?.label ?? 'PON'}</strong>
         <small>{row.affected_onu_ids.length} ONU(s) · {row.affected_cto_ids.length} CTO(s)
@@ -54,8 +57,19 @@ export function IncidentLocations({ report, rows, cables, ports, olts, onLocate 
           {byCable.get(candidate.cable_id)?.code ?? `Cabo #${candidate.cable_id}`}
           {candidate.scope === 'fiber' ? ` · falha parcial, ${candidate.fiber_ids.length} fibra(s) candidata(s)` : ''}
         </li>)}</ul>}
-        {hasGeometry && <button type="button" className="inv-secondary" onClick={() => onLocate(row.pon_id)}>
-          <Crosshair size={15} /> Ver trechos no mapa
+        {(geo.features.length > 0 || geo.candidateMeters > 0) && <div className="inv-stack">
+          <small>Contexto geográfico · {geo.affectedCustomers} cliente(s) vinculado(s) às ONUs afetadas · {geo.comparisonCustomers} vinculado(s) às ONUs online da comparação</small>
+          <small>{geo.affectedCtos} CTO(s) com ONUs afetadas · {geo.comparisonCtos} CTO(s) apenas de comparação</small>
+          {geo.candidateMeters > 0 && <small>Extensão cartográfica dos trechos candidatos: {formatDistance(geo.candidateMeters)}</small>}
+          {geo.ctos.length > 0 && <details><summary>Comparação por CTO</summary><ul>
+            {geo.ctos.slice(0, 50).map(cto => <li key={cto.code}>{cto.code}: {cto.affected} afetados / {cto.comparison} comparação ·
+              maior distância cliente–CTO em linha reta: {formatDistance(cto.maximumDistance)}</li>)}
+            {geo.ctos.length > 50 && <li>Mais {geo.ctos.length - 50} CTOs no mapa.</li>}
+          </ul></details>}
+          <small className="inv-muted">As posições ajudam a orientar a equipe, não definem o ponto de corte. A distância em linha reta não é a metragem da fibra.</small>
+        </div>}
+        {(hasGeometry || geo.features.length > 0) && <button type="button" className="inv-secondary" onClick={() => onLocate(row.pon_id)}>
+          <Crosshair size={15} /> {hasGeometry ? 'Ver trechos no mapa' : 'Ver região de atendimento'}
         </button>}
         {row.evidence.length > 0 && <details><summary>Ver evidências</summary><ul>{row.evidence.map(item =>
           <li key={item.kind}>{item.source} · {evidenceLabels[item.kind] ?? 'Amostra'} ({item.count})</li>)}</ul></details>}
