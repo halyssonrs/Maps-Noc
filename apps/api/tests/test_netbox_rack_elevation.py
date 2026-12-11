@@ -59,7 +59,7 @@ def test_preview_adopts_existing_rack_respects_manual_slots_and_pop_coordinates(
     state = LocalState(
         sites=[{"id": 1, "name": dump.sites[0]["name"], "code": "LOCAL", "latitude": -23.5, "longitude": -46.6}],
         assets=[{"id": 2, "kind": "rack", "name": dump.racks[0]["name"], "code": "RACK-LOCAL", "site_id": 1,
-                 "slot_count": 12}, {"id": 3, "kind": "switch", "code": "MANUAL", "site_id": 1, "mount_id": 2, "slot": 2}],
+                 "slot_count": 12}, {"id": 3, "kind": "switch", "code": "MANUAL", "site_id": 1, "mount_id": 2, "slot": 1, "rack_height_u": 3}],
     )
     plan = build_plan(dump, state, SyncOptions())
     rack = next(i for i in plan.items if i.object_type == "rack")

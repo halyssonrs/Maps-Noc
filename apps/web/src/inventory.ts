@@ -47,6 +47,7 @@ export interface Asset extends LocationRecord {
   capacity: number | null;
   slot_count: number | null;
   slot: number | null;
+  rack_height_u?: number | null;
   splitter_profile?: SplitterProfile | null;
 }
 
@@ -185,6 +186,7 @@ export function matchesModel(item: CatalogMetadata & { name: string; model: stri
 }
 
 export interface EquipmentTemplate extends CatalogMetadata {
+  rack_height_u?: number | null;
   id: number;
   name: string;
   kind: AssetKind;

@@ -245,6 +245,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 38) AS sangria_u
     \ir /opt/soul/migrations/038_cable_sangria.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 39) AS olt_catalog_upgraded \gset
+\if :olt_catalog_upgraded
+\else
+    \ir /opt/soul/migrations/039_olt_catalog_rack_height.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

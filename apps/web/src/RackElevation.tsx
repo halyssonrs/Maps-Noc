@@ -33,7 +33,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
     const importedIds = new Set(imported.map(p => p.asset_id));
     const manual = data.assets.filter(a => a.mount_id === rack.id && a.slot != null && !importedIds.has(a.id))
       .map((asset): Mounted => ({ asset, asset_id: asset.id, rack_id: rack.id, unit: asset.slot,
-        height: 1, face: 'front', full_depth: true, local: true }));
+        height: asset.rack_height_u ?? 1, face: 'front', full_depth: true, local: true }));
     return [...imported, ...manual];
   }, [data, rack.id, rack.site_id]);
 

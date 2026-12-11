@@ -69,7 +69,7 @@ def load_local(db: Connection) -> LocalState:
     source = source_id(db)
     sites = db.execute("SELECT id, code, name, ST_X(geom) AS longitude, ST_Y(geom) AS latitude FROM noc.site WHERE deleted_at IS NULL").fetchall()
     assets = db.execute(
-        """SELECT id, code, name, kind, site_id, vendor, model, serial_number, ip_address, template_id, mount_id, slot, slot_count
+        """SELECT id, code, name, kind, site_id, vendor, model, serial_number, ip_address, template_id, mount_id, slot, slot_count, rack_height_u
            FROM noc.asset WHERE deleted_at IS NULL"""
     ).fetchall()
     ports = db.execute("SELECT id, asset_id, label FROM noc.port").fetchall()
@@ -262,7 +262,7 @@ def _sync_rack_placement(db, source, item):
     payload = item["payload"]
     aid = _local_id(db, source, "device", item["netbox_id"])
     asset = db.execute(
-        "SELECT id, kind, site_id, mount_id, slot FROM noc.asset WHERE id = %s AND deleted_at IS NULL", (aid,),
+        "SELECT id, kind, site_id, mount_id, slot, rack_height_u FROM noc.asset WHERE id = %s AND deleted_at IS NULL", (aid,),
     ).fetchone()
     if not asset:
         raise RuntimeError("Equipamento do rack indisponível. Gere uma nova prévia.")
@@ -285,10 +285,10 @@ def _sync_rack_placement(db, source, item):
     height = payload["height"]
     if unit is not None and (unit < rack["start_unit"] or unit + height > rack["start_unit"] + rack["slot_count"]):
         raise RuntimeError("A posição deixou de caber no rack. Gere uma nova prévia.")
-    if asset["mount_id"] is not None and (asset["mount_id"] != rid or asset["slot"] != unit or height != 1):
+    if asset["mount_id"] is not None and (asset["mount_id"] != rid or asset["slot"] != unit or height != (asset["rack_height_u"] or 1)):
         raise RuntimeError("A montagem manual mudou ou não corresponde ao NetBox.")
     manual = db.execute(
-        """SELECT id AS asset_id, slot AS unit, 1 AS height, 'front' AS face, true AS full_depth
+        """SELECT id AS asset_id, slot AS unit, COALESCE(rack_height_u,1) AS height, 'front' AS face, true AS full_depth
            FROM noc.asset WHERE mount_id = %s AND slot IS NOT NULL AND deleted_at IS NULL""", (rid,),
     ).fetchall()
     if any(p["asset_id"] != aid and overlaps(p, payload) for p in (*rack_placements(db, rack_id=rid), *manual)):

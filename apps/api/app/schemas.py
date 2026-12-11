@@ -89,6 +89,7 @@ class AssetCreate(InventoryModel):
     capacity: Capacity | None = None
     slot_count: Annotated[int, Field(ge=1, le=60)] | None = None
     slot: Annotated[int, Field(ge=1, le=60)] | None = None
+    rack_height_u: Annotated[int, Field(ge=1, le=60)] | None = None
     template_id: Key | None = None
     ip_address: IPvAnyAddress | None = None
     serial_number: Code | None = None
@@ -114,6 +115,8 @@ class AssetCreate(InventoryModel):
 
     @model_validator(mode="after")
     def check_layout(self):
+        if self.kind == "rack" and self.rack_height_u is not None:
+            raise ValueError("Informe o número de posições do rack, não a altura de um chassi.")
         if self.kind == "rack" and self.template_id is None and self.slot_count is None:
             raise ValueError("Um rack deve informar o número de posições (U).")
         if (
@@ -201,10 +204,13 @@ class EquipmentTemplateCreate(CatalogMetadata):
     cto_capacity: Capacity | None = None
     capacity: Capacity | None = None
     slot_count: Annotated[int, Field(ge=1, le=60)] | None = None
+    rack_height_u: Annotated[int, Field(ge=1, le=60)] | None = None
     ports: Annotated[list[PortTemplate], Field(max_length=256)]
 
     @model_validator(mode="after")
     def validate_capacity_and_names(self):
+        if self.kind == "rack" and self.rack_height_u is not None:
+            raise ValueError("Informe o número de posições do rack, não a altura de um chassi.")
         if self.kind == "pole":
             raise ValueError(
                 "Selecione uma categoria de equipamento óptico ou de rede."
@@ -382,6 +388,7 @@ class RecordEdit(CableDetails):
     capacity: Capacity | None = None
     slot_count: Annotated[int, Field(ge=1, le=60)] | None = None
     slot: Annotated[int, Field(ge=1, le=60)] | None = None
+    rack_height_u: Annotated[int, Field(ge=1, le=60)] | None = None
     mount_id: Key | None = None
     site_id: Key | None = None
     ip_address: IPvAnyAddress | None = None

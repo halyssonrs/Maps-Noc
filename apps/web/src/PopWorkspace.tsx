@@ -1,3 +1,4 @@
+import { OltCatalogPicker } from './OltCatalogPicker';
 import { opticalOltOutput, PopOltPanel } from './PopOltPanel';
 import { OpticalSchematic } from './CtoSchematic';
 import { popSchematic } from './popSchematic';
@@ -51,12 +52,13 @@ interface EquipmentForm {
   mountId: string;
   slot: string;
   templateId: string;
+  rackHeight: string;
   notes: string;
 }
 
 const emptyEquipment: EquipmentForm = {
   code: '', name: '', kind: 'olt', vendor: '', model: '', serial: '', ipAddress: '',
-  capacity: '', slotCount: '', ctoCapacity: '', mountId: '', slot: '', templateId: '', notes: '',
+  capacity: '', slotCount: '', ctoCapacity: '', mountId: '', slot: '', templateId: '', rackHeight: '', notes: '',
 };
 
 interface LinkForm {
@@ -239,10 +241,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
   const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
   const opticalSheet = useMemo(() => tab === 'esquema' ? popSchematic(data, siteId) : null, [tab, data, siteId]);
   const netboxLayout = data.rack_layouts?.find(layout => layout.rack_id === activeRack?.id);
-  const assetsBySlot = new Map(
-    data.assets.filter((asset) => asset.mount_id === activeRack?.id && asset.slot != null)
-      .map((asset) => [asset.slot, asset]),
-  );
+  const occupiedUnits = data.assets.filter(asset => asset.mount_id === activeRack?.id && asset.slot != null)
+    .reduce((total, asset) => total + (asset.rack_height_u ?? 1), 0);
 
   if (!pop) {
     return <section className="pop-workspace"><div className="pop-panel"><p>POP não encontrado.</p><button type="button" onClick={onClose}>Fechar</button></div></section>;
@@ -259,7 +259,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
     return '';
   }
 
-  function openEquipment(kind: AssetKind = 'olt') {
+  function openEquipment(kind: AssetKind = 'olt', rackId?: number) {
+    setModelQuery('');
     setFailure('');
     setNotice('');
     setEquipment({
@@ -267,16 +268,18 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
       kind,
       capacity: defaultCapacity(kind),
       slotCount: kind === 'rack' ? '24' : '',
-      mountId: kind === 'rack' ? '' : '',
+      mountId: rackId ? String(rackId) : '',
       templateId: '',
     });
     setEquipmentOpen(true);
   }
 
   function chooseKind(kind: AssetKind) {
+    setModelQuery('');
     setEquipment((current) => ({
       ...current,
       kind,
+      vendor: '', model: '', rackHeight: '',
       capacity: defaultCapacity(kind),
       ctoCapacity: '',
       slotCount: kind === 'rack' ? '24' : '',
@@ -286,13 +289,14 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
     }));
   }
 
-  function chooseTemplate(templateId: string) {
+  function chooseTemplate(templateId: string, vendor?: string) {
     const template = data.equipment_templates.find(({ id }) => id === Number(templateId));
     setEquipment((current) => ({
       ...current,
       templateId,
-      vendor: template?.vendor ?? current.vendor,
-      model: template?.model ?? current.model,
+      vendor: template?.vendor ?? (vendor !== undefined ? vendor : current.vendor),
+      model: template?.model ?? (current.kind === 'olt' ? '' : current.model),
+      rackHeight: template?.rack_height_u?.toString() ?? '',
       capacity: template?.capacity?.toString() ?? current.capacity,
       slotCount: template?.slot_count?.toString() ?? current.slotCount,
       ctoCapacity: template?.cto_capacity?.toString() ?? current.ctoCapacity,
@@ -327,6 +331,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         mount_id: mountId, slot,
       };
       if (equipment.templateId) payload.template_id = Number(equipment.templateId);
+      if (equipment.kind !== 'rack' && equipment.rackHeight) payload.rack_height_u = Number(equipment.rackHeight);
       if (equipment.kind === 'rack') {
         const slots = Number(values('slotCount'));
         payload.capacity = slots;
@@ -490,9 +495,9 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
           {tab === 'visao' && <div className="pop-overview">
             <section className="pop-rack-panel">
               <div className="pop-section-head">
-                <div><h2>{activeRack ? activeRack.code : 'Rack'}</h2><p>{activeRack ? `${activeRack.slot_count ?? activeRack.capacity ?? 0} posições${netboxLayout ? ' · elevação NetBox' : ` · ${assetsBySlot.size} ocupadas`}` : 'Cadastre um rack para visualizar as posições.'}</p></div>
+                <div><h2>{activeRack ? activeRack.code : 'Rack'}</h2><p>{activeRack ? `${activeRack.slot_count ?? activeRack.capacity ?? 0} posições${netboxLayout ? ' · elevação NetBox' : ` · ${occupiedUnits} U ocupadas`}` : 'Cadastre um rack para visualizar as posições.'}</p></div>
                 {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
-                  <button type="button" className="inv-secondary" onClick={() => openEquipment('olt')}><Plus size={15} /> Equipamento no rack</button>)}
+                  <button type="button" className="inv-secondary" onClick={() => openEquipment('olt', activeRack.id)}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
               {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout}
                 key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
@@ -705,18 +710,20 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
               <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
                 {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
               </select></label>
+              {equipment.kind === 'olt' ? <OltCatalogPicker templates={data.equipment_templates} templateId={equipment.templateId}
+                onChoose={chooseTemplate} /> : <>
               <label>Buscar modelo<input value={modelQuery} onChange={event => setModelQuery(event.target.value)}
                 placeholder="Código, fabricante ou modelo" /></label>
               <label>Modelo do catálogo<select value={equipment.templateId} onChange={(event) => chooseTemplate(event.target.value)}>
                 <option value="">Cadastro manual</option>
                 {data.equipment_templates.filter((template) => template.kind === equipment.kind && (String(template.id) === equipment.templateId || matchesModel(template, modelQuery))).map((template) => <option key={template.id} value={template.id}>{template.code ? `${template.code} · ` : ''}{template.name}</option>)}
-              </select></label>
+              </select></label></>}
               <label>Código de catálogo<input readOnly placeholder="Não definido"
                 value={resolveCatalogCode(data, equipment.kind, data.equipment_templates.find(
                   (template) => template.id === Number(equipment.templateId),
                 )?.code) ?? ''} /></label>
-              <label>Fabricante<input name="vendor" maxLength={180} value={equipment.vendor} onChange={(event) => setEquipment({ ...equipment, vendor: event.target.value })} /></label>
-              <label>Modelo<input name="model" maxLength={180} value={equipment.model} onChange={(event) => setEquipment({ ...equipment, model: event.target.value })} /></label>
+              <label>Fabricante<input name="vendor" maxLength={180} readOnly={equipment.kind === 'olt' && Boolean(equipment.templateId)} value={equipment.vendor} onChange={(event) => setEquipment({ ...equipment, vendor: event.target.value })} /></label>
+              <label>Modelo<input name="model" maxLength={180} readOnly={equipment.kind === 'olt' && Boolean(equipment.templateId)} value={equipment.model} onChange={(event) => setEquipment({ ...equipment, model: event.target.value })} /></label>
               <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={equipment.ipAddress} /></label>
               <label>Número de série<input name="serial" maxLength={80} defaultValue={equipment.serial} /></label>
               {equipment.kind === 'rack' ? <>
@@ -732,8 +739,12 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
                   <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
                 </select></label>
+                {equipment.kind === 'olt' && <label>Altura no rack (U)<input name="rackHeight" type="number" min={1} max={60}
+                  value={equipment.rackHeight} required={mountAsset?.kind === 'rack'}
+                  readOnly={Boolean(data.equipment_templates.find(t => t.id === Number(equipment.templateId))?.rack_height_u)}
+                  onChange={event => setEquipment({ ...equipment, rackHeight: event.target.value })} /></label>}
                 {equipment.mountId && data.assets.find(({ id }) => id === Number(equipment.mountId))?.kind === 'rack'
-                  ? <label>Slot no rack<input name="slot" type="number" min={1} max={mountAsset?.slot_count ?? mountAsset?.capacity ?? 24} required value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} /></label>
+                  ? <label>Slot no rack (U inicial)<input name="slot" type="number" min={1} max={Math.max(1, (mountAsset?.slot_count ?? mountAsset?.capacity ?? 24) - (Number(equipment.rackHeight) || 1) + 1)} required value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} /></label>
                   : <label>Slot<input name="slot" type="number" min={1} max={60} value={equipment.slot} onChange={(event) => setEquipment({ ...equipment, slot: event.target.value })} disabled /></label>}
               </>}
             </div>

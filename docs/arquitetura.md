@@ -484,3 +484,16 @@ compatibilidade; `continuous=true` a distingue de fusão/jumper, sem
 perda adicional nos simuladores e com rótulo próprio no editor. O
 histórico de revisão registra as alterações, e nenhuma operação externa
 é executada.
+
+## Catálogo de OLT e altura de rack
+
+A migração 039 usa `equipment_template.rack_height_u` (unidades nominais de rack, distintas de slots de placa, capacidade de portas e milímetros), copiadas para `asset.rack_height_u` no cadastro. Alterar o catálogo não altera as montagens já registradas. Para registros antigos sem altura, a visualização mantém o legado de 1U até revisão na ficha da OLT. A posição real do NetBox tem precedência. A validação de faixas locais usa bloqueio de topologia 821002, tanto no cadastro e edição quanto na aplicação de montagens NetBox; intervalos adjacentes são permitidos. A verificação de largura/profundidade física continua manual, e o rack é uma representação esquemática. Os perfis iniciais não geram placas ou interfaces da unidade.
+
+Fontes primárias para os perfis iniciais:
+- Huawei [MA5800](https://e.huawei.com/cn/products/optical-access/ma5800), [EA5800](https://e.huawei.com/en/products/optical-access/ea5800), [MA5801](https://e.huawei.com/jp/products/optical-access/ma5801), [MA5603T](https://enterprise.huawei.com/nla/products/network/access-network/olt/hw-144215.htm), [MA5608T](https://enterprise.huawei.com/ucmf/groups/entpublic/documents/enterprise_country_webasset/hw_199434.pdf#page=34).
+- ZTE [C320](https://www.zte.com.cn/china/about/magazine/zte-technologies/2020/4-cn/7/2.html), [C610](https://www.zte.com.cn/global/about/news/20190624e2.html), [C620](https://www.zte.com.cn/global/home_and_enterprise/campus_network/zxa10_c620.html), [C650](https://www.zte.com.cn/global/home_and_enterprise/campus_network/zxa10_c650.html), [C600](https://www.zte.com.cn/global/home_and_enterprise/campus_network/zxa10_c600.html).
+- Parks [30024](https://www.parks.com.br/en/_files/ugd/77cdd2_41f6207436b0483283af4f92fa30c722.pdf), [30028](https://www.parks.com.br/_files/ugd/77cdd2_398b1a9728f546aaa026800080818594.pdf), [40016](https://www.parks.com.br/en/_files/ugd/77cdd2_228b439d01754452b653c36922b46505.pdf).
+- Intelbras [8820 I](https://backend.intelbras.com/sites/default/files/2020-11/Datasheet_A4_OLT_8820_I.pdf), [8820 G](https://backend.intelbras.com/sites/default/files/2020-05/Manual-do-usuario-OLT-8820-G-01.20.pdf), [G08](https://olts-guias-e-manuais.intelbras.com.br/G08/GuiaDeInstalacao.html), [catálogo AN6000](https://backend.intelbras.com/sites/default/files/2025-05/Catalogo_de_Provedores%202025.pdf).
+- FiberHome [AN6000/AN6001](https://en.fiberhome.com/AN6000Series.html), [AN6000-7](https://en.fiberhome.com/u/cms/fhgj/202602/27165359zrsu.pdf), [AN6001-GF16](https://en.fiberhome.com/u/cms/fhgj/202602/27165400rcdf.pdf); a família AN6000 também consta no catálogo Intelbras em parceria FiberHome.
+- TP-Link [DS-P7001-08](https://www.tp-link.com/br/service-provider/pon-olt/ds-p7001-08/), [DS-P7001-16](https://www.tp-link.com/br/service-provider/pon-olt/ds-p7001-16/).
+- Ubiquiti [UF-OLT](https://dl.ubnt.com/qsg/UF-OLT/UF-OLT_EN.html), [UF-OLT-4](https://store.ui.com/us/pt/products/uf-olt-4).

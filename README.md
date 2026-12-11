@@ -723,3 +723,11 @@ opcional de coordenadas RADIUS é consultada somente para os logins dos serviço
 vinculados às PONs alarmadas; o padrão usa coordenadas revisadas no inventário.
 A homologação dos estados do Zabbix, do contrato de coordenadas, da cobertura da
 topologia e da entrega em um grupo privado real permanece necessária.
+
+### OLT por fabricante, modelo e altura em rack
+
+Em **POP → Visão do rack → Equipamento no rack**, selecione **OLT**, a marca e o modelo do catálogo. A altura nominal em U é preenchida automaticamente e a posição inicial é informada pelo operador. A elevação 2D/3D representa toda a altura, e o banco rejeita faixas sobrepostas (inclusive com equipamentos importados do NetBox) ou que ultrapassem o rack. A migração 039 inclui 38 perfis de Huawei, ZTE, Parks, Intelbras, FiberHome, TP-Link e Ubiquiti. O mesmo filtro está em **Inventário → Cadastro → OLT**. Para outras marcas/modelos, escolha cadastro manual ou crie um modelo em **Catálogo → Equipamentos**, com a altura nominal em U. A série Huawei MA5800 documentada é X2, X7, X15 e X17; não há um X5 confirmado na ficha oficial.
+
+O catálogo contém dados de chassi, não unidades instaladas. Os perfis iniciais não inventam portas PON nem placas instaladas; cadastre as interfaces reais ou importe-as do NetBox. Altura, largura, profundidade e fixação devem ser conferidas para a revisão física da unidade (modelos 21″ não necessariamente cabem em racks 19″). A altura das montagens locais antigas não é alterada automaticamente: revise-a na edição da OLT. As posições importadas continuam respeitando o NetBox. A migração preserva os códigos e modelos existentes e completa somente a altura ausente de uma correspondência exata de fabricante e modelo.
+
+Referências e critérios de dimensionamento: [arquitetura — catálogo de OLT](docs/arquitetura.md#catálogo-de-olt-e-altura-de-rack).

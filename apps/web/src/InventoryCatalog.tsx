@@ -110,12 +110,13 @@ interface PortDraft { label: string; kind: 'pon' | 'optical' | 'ethernet'; direc
 
 interface EquipmentDraft {
   code: string; name: string; vendor: string; model: string;
-  capacity: string; slotCount: string; ctoCapacity: string; ports: PortDraft[];
+  capacity: string; slotCount: string; rackHeight: string; ctoCapacity: string; ports: PortDraft[];
 }
 
 function equipmentDraft(item: EquipmentTemplate): EquipmentDraft {
   return {
     code: item.code ?? '', name: item.name, vendor: item.vendor ?? '', model: item.model ?? '',
+    rackHeight: item.rack_height_u?.toString() ?? '',
     capacity: item.kind === 'rack' ? '' : item.capacity?.toString() ?? '',
     slotCount: item.kind === 'rack' ? (item.slot_count?.toString() ?? item.capacity?.toString() ?? '') : '',
     ctoCapacity: item.kind === 'cto' ? (item.cto_capacity?.toString() ?? '') : '',
@@ -156,6 +157,7 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
         body: JSON.stringify({
           code: draft.code || null, name, kind: item.kind, vendor: vendor || null, model: model || null,
           cto_capacity: ctoCapacity, capacity, slot_count: slotCount, ports,
+          rack_height_u: draft.rackHeight ? Number(draft.rackHeight) : null,
         }),
       });
       await onSaved();
@@ -180,6 +182,8 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
       </div>
       <div className="inv-grid">
         {item.kind === 'rack' && <label>Nº de posições (U)<input value={draft.slotCount} type="number" min={1} max={60} onChange={event => setDraft({ ...draft, slotCount: event.target.value })} required /></label>}
+        {item.kind === 'olt' && <label>Altura no rack (U)<input value={draft.rackHeight} type="number" min={1} max={60}
+          onChange={event => setDraft({ ...draft, rackHeight: event.target.value })} /></label>}
         {item.kind === 'cto' && <label>Capacidade de saídas<input value={draft.ctoCapacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, ctoCapacity: event.target.value })} required /></label>}
         {item.kind !== 'rack' && item.kind !== 'cto' && <label>Capacidade nominal<input value={draft.capacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, capacity: event.target.value })} /></label>}
       </div>
@@ -319,7 +323,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         ];
         const slotCount = text('slots') ? Number(text('slots')) : null;
         await requestInventory('/equipment-templates', { method: 'POST', body: JSON.stringify({
-          ...model, kind, cto_capacity: kind === 'cto' ? Number(fields.get('capacity')) : null, slot_count: slotCount,
+          ...model, kind, rack_height_u: kind === 'olt' && text('rackHeight') ? Number(text('rackHeight')) : null, cto_capacity: kind === 'cto' ? Number(fields.get('capacity')) : null, slot_count: slotCount,
           capacity: kind === 'rack' ? slotCount : text('deviceCapacity') ? Number(text('deviceCapacity')) : null, ports,
         }) });
       } else {
@@ -367,6 +371,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         <label>Categoria do equipamento<select value={kind} onChange={(event) => setKind(event.target.value as AssetKind)}>
           {equipmentKinds.map((value) => <option key={value} value={value}>{inventoryTitles[value]}</option>)}
         </select></label>
+        {kind === 'olt' && <label>Altura no rack (U)<input name="rackHeight" type="number" min={1} max={60} /></label>}
         {kind === 'olt' && <label>Prefixo PON<input name="prefix" defaultValue="0/1/" maxLength={70} /></label>}
         <div className="inv-grid" key={kind}>
           {opticalKinds.includes(kind) && <label>Entradas ópticas<input name="inputs" type="number" min={0} max={128} defaultValue={1} required /></label>}
@@ -402,7 +407,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
     <h3 className="inv-section-title"><BookOpen size={16} /> Modelos disponíveis</h3>
     {category === 'equipment' ? data.equipment_templates.filter(item => matchesModel(item, query)).map((item) => <article className="inv-record" key={item.id}>
       <div className="inv-record-title"><strong>{item.code ? `${item.code} · ` : ''}{item.name}</strong></div>
-      <p>{inventoryTitles[item.kind]} · {item.ports.length} {item.ports.length === 1 ? 'porta' : 'portas'}</p>
+      <p>{inventoryTitles[item.kind]}{item.rack_height_u ? ` · ${item.rack_height_u}U` : ''} · {item.ports.length} {item.ports.length === 1 ? 'porta' : 'portas'}</p>
       {item.splitter_catalog && <small>Perfil genérico · {item.splitter_catalog.shares.length ? 'Desbalanceado' : 'Balanceado'}
         {item.splitter_catalog.inputs > 1 && ' · Sem divisão automática no diagrama'}</small>}
       {item.has_image && <img className="catalog-photo" alt={item.name} loading="lazy" src={`/api/v1/inventory/catalog/${category}/${item.id}/image`} />}

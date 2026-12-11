@@ -1,3 +1,4 @@
+import { OltCatalogPicker } from './OltCatalogPicker';
 import { hardwareColor, hardwareStyleLabel, hardwareStyles, isHardwareKind, type MarkerStyle } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerColors, markerHousingColor, type MarkerColor } from './assetMapSymbols';
 import { Crosshair, Route, Save, X } from 'lucide-react';
@@ -73,6 +74,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const [ontPort, setOntPort] = useState('');
   const [modelQuery, setModelQuery] = useState('');
   const [templateId, setTemplateId] = useState('');
+  const [oltVendor, setOltVendor] = useState('');
+  const [manualRackHeight, setManualRackHeight] = useState(record && 'rack_height_u' in record ? String(record.rack_height_u ?? '') : '');
   const [strandCount, setStrandCount] = useState('12');
   const [mapColor, setMapColor] = useState<string | null>(() => cable?.map_color ?? null);
   const [measured, setMeasured] = useState(cable?.measured_m?.toString() ?? '');
@@ -82,6 +85,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const table = inventoryTable(kind);
   const equipmentTemplates = isAsset ? data.equipment_templates.filter((template) => template.kind === kind) : [];
   const equipmentTemplate = equipmentTemplates.find((template) => template.id === Number(templateId));
+  const isImportedMount = Boolean(record && data.rack_placements?.some(p => p.asset_id === record.id));
+  const actualRackHeight = equipmentTemplate?.rack_height_u?.toString() ?? manualRackHeight;
   const cableTemplate = isCable ? data.cable_templates.find(template => template.id === (cable?.template_id ?? Number(templateId))) : undefined;
   const defaultColor = cableMapColor(cable
     ? data.fibers.filter(fiber => fiber.cable_id === cable.id).length
@@ -162,6 +167,10 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         vendor: get('vendor') || equipmentTemplate?.vendor || null,
         model: get('model') || equipmentTemplate?.model || null, serial_number: get('serial') || null, ip_address: get('ipAddress') || null,
       });
+      if (kind === 'olt' && !isImportedMount && actualRackHeight &&
+          (!record || !('rack_height_u' in record) || Number(actualRackHeight) !== record.rack_height_u)) {
+        payload.rack_height_u = Number(actualRackHeight);
+      }
       if (!record) {
         if (isAsset || isCable || kind === 'customer') payload.project_id = id('project');
         if (isAsset && requiresSupport && !id('mount')) {
@@ -244,10 +253,12 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           {kind === 'optical' && <label>Direção<select name="direction"><option value="in">Entrada</option><option value="out">Saída</option></select></label>}
         </div>
       )}
-      {!record && (equipmentTemplates.length > 0 || isCable) && <label>Buscar modelo
+      {!record && kind === 'olt' && <OltCatalogPicker templates={equipmentTemplates} templateId={templateId}
+        onChoose={(id, vendor) => { setTemplateId(id); setOltVendor(vendor ?? ''); setManualRackHeight(''); }} />}
+      {!record && kind !== 'olt' && (equipmentTemplates.length > 0 || isCable) && <label>Buscar modelo
         <input value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder="Código, fabricante ou modelo" />
       </label>}
-      {!record && (equipmentTemplates.length > 0 || isCable) && <label>Modelo do catálogo
+      {!record && kind !== 'olt' && (equipmentTemplates.length > 0 || isCable) && <label>Modelo do catálogo
         <select value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
           <option value="">Cadastro manual</option>
           {equipmentTemplates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
@@ -257,7 +268,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       <label>Código de catálogo<input readOnly value={catalogCode ?? ''} placeholder="Não definido" />
         <small>Herdado do modelo ou tipo. Não substitui o identificador da unidade.</small>
       </label>
-      {equipmentTemplate && <p className="inv-muted">{equipmentTemplate.ports.length} {equipmentTemplate.ports.length === 1 ? 'porta será criada' : 'portas serão criadas'} junto com o equipamento.</p>}
+      {equipmentTemplate && equipmentTemplate.ports.length > 0 && <p className="inv-muted">{equipmentTemplate.ports.length} {equipmentTemplate.ports.length === 1 ? 'porta será criada' : 'portas serão criadas'} junto com o equipamento.</p>}
       {cableTemplate && <p className="inv-muted">{[`${cableTemplate.strand_count} FO`, cableTemplate.tube_count ? `${cableTemplate.tube_count} tubos` : null,
         cableTemplate.fibers_per_tube ? `até ${cableTemplate.fibers_per_tube} FO por tubo` : null, cableTemplate.fiber_type].filter(Boolean).join(' · ')}</p>}
       {!isPort && (isCable ? (
@@ -316,10 +327,14 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         </div>
       </>}
       {showSpecs && <>
-        <div className="inv-grid" key={templateId}>
-          <label>Fabricante<input name="vendor" maxLength={180} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : '')} /></label>
-          <label>Modelo<input name="model" maxLength={180} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : '')} /></label>
+        <div className="inv-grid" key={templateId + oltVendor}>
+          <label>Fabricante<input name="vendor" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : oltVendor)} /></label>
+          <label>Modelo<input name="model" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : '')} /></label>
         </div>
+        {kind === 'olt' && !isImportedMount && <label>Altura no rack (U)<input type="number" min={1} max={60}
+          value={actualRackHeight} readOnly={Boolean(equipmentTemplate?.rack_height_u)}
+          onChange={event => setManualRackHeight(event.target.value)} /></label>}
+        {kind === 'olt' && isImportedMount && <p className="inv-muted">Altura da montagem importada do NetBox.</p>}
         <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={record && 'ip_address' in record ? record.ip_address ?? '' : ''} /></label>
         <label>Número de série<input name="serial" maxLength={80} defaultValue={record && 'serial_number' in record ? record.serial_number ?? '' : ''} /></label>
       </>}

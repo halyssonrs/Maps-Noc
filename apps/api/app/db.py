@@ -28,7 +28,12 @@ def database(request: Request):
     except psycopg.errors.ForeignKeyViolation as error:
         raise HTTPException(409, "Um dos registros vinculados não existe mais.") from error
     except psycopg.errors.CheckViolation as error:
-        raise HTTPException(422, "Os dados não atendem às regras do inventário.") from error
+        rack_errors = {
+            "manual_rack_range": "O equipamento não cabe no rack na posição e altura informadas.",
+            "manual_rack_overlap": "A posição ou parte da altura em U já está ocupada no rack.",
+            "manual_rack_resize": "A nova altura do rack colide com equipamentos montados.",
+        }
+        raise HTTPException(422, rack_errors.get(error.diag.constraint_name, "Os dados não atendem às regras do inventário.")) from error
     except (psycopg.errors.InvalidSchemaName, psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn) as error:
         raise HTTPException(503, "O esquema do inventário ainda não foi atualizado.") from error
     except (psycopg.errors.OperationalError, FileNotFoundError) as error:

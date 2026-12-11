@@ -93,7 +93,7 @@ SNAPSHOT_QUERIES = {
                 WHERE s.deleted_at IS NULL ORDER BY s.code""",
     "assets": """SELECT a.id, a.code, COALESCE(a.name, a.code) AS name, a.kind, a.site_id, a.mount_id, a.vendor,
                         a.model, a.template_id, a.serial_number, host(a.ip_address) AS ip_address, a.splitter_profile,
-                        a.cto_capacity, a.capacity, a.slot_count, a.slot, a.notes, a.project_id, a.marker_color, a.marker_style,
+                        a.cto_capacity, a.capacity, a.slot_count, a.slot, a.rack_height_u, a.notes, a.project_id, a.marker_color, a.marker_style,
                         ST_AsGeoJSON(a.geom, 9)::jsonb AS geometry, noc.resolve_catalog_code(m.code, t.code) AS catalog_code
                  FROM noc.asset a LEFT JOIN noc.equipment_template m ON m.id = a.template_id
                  LEFT JOIN noc.catalog_type_code t ON t.kind = a.kind
@@ -153,7 +153,7 @@ SNAPSHOT_QUERIES = {
                           FROM noc.netbox_rack_placement p JOIN noc.asset a ON a.id = p.asset_id AND a.deleted_at IS NULL
                           JOIN noc.asset r ON r.id = p.rack_id AND r.deleted_at IS NULL AND r.site_id = a.site_id""",
     "ctos": CTO_OCCUPANCY,
-    "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, splitter_catalog, dimensions_mm, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template WHERE deleted_at IS NULL ORDER BY name",
+    "equipment_templates": "SELECT id, code, name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, splitter_catalog, dimensions_mm, rack_height_u, (image_data IS NOT NULL) AS has_image FROM noc.equipment_template WHERE deleted_at IS NULL ORDER BY name",
     "cable_templates": """SELECT id, code, name, construction, vendor, model, strand_count, fibers_per_tube,
                                 (strand_count + fibers_per_tube - 1) / fibers_per_tube AS tube_count,
                                 dimensions_mm, fiber_colors, tube_colors, color_standard, fiber_marks, tube_marks,
@@ -235,8 +235,8 @@ def create_equipment_template(data: EquipmentTemplateCreate, db: Database):
     for port in data.ports:
         validate_port_type(data.kind, port)
     return db.execute(
-        """INSERT INTO noc.equipment_template (name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, code, dimensions_mm, image_data)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, code""",
+        """INSERT INTO noc.equipment_template (name, kind, vendor, model, cto_capacity, capacity, slot_count, ports, code, dimensions_mm, image_data, rack_height_u)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, code""",
         (
             data.name,
             data.kind,
@@ -249,6 +249,7 @@ def create_equipment_template(data: EquipmentTemplateCreate, db: Database):
             data.code,
             Jsonb(data.dimensions_mm.model_dump(exclude_none=True)) if data.dimensions_mm else None,
             data.image_data,
+            data.rack_height_u,
         ),
     ).fetchone()
 
@@ -314,7 +315,8 @@ def update_equipment_template(template_id: Key, data: EquipmentTemplateUpdate, d
                   capacity = %s, slot_count = %s, ports = %s,
                   code = COALESCE(%s, code),
                   dimensions_mm = COALESCE(%s, dimensions_mm),
-                  image_data = COALESCE(%s, image_data)
+                  image_data = COALESCE(%s, image_data),
+                  rack_height_u = CASE WHEN %s THEN %s ELSE rack_height_u END
             WHERE id = %s RETURNING id, code""",
         (
             data.name,
@@ -328,6 +330,7 @@ def update_equipment_template(template_id: Key, data: EquipmentTemplateUpdate, d
             data.code,
             Jsonb(data.dimensions_mm.model_dump(exclude_none=True)) if data.dimensions_mm else None,
             data.image_data,
+            "rack_height_u" in data.model_fields_set, data.rack_height_u,
             template_id,
         ),
     ).fetchone()
@@ -414,13 +417,13 @@ def create_asset(data: AssetCreate, db: Database):
     site_id = (
         data.site_id if data.site_id is not None or not project else project["site_id"]
     )
-    if data.serial_number is not None:
+    if data.serial_number is not None or data.slot is not None:
         lock_topology(db)
 
     template = None
     if data.template_id is not None:
         template = db.execute(
-            "SELECT kind, vendor, model, cto_capacity, capacity, slot_count, ports, splitter_catalog FROM noc.equipment_template WHERE id = %s AND deleted_at IS NULL",
+            "SELECT kind, vendor, model, cto_capacity, capacity, slot_count, ports, splitter_catalog, rack_height_u FROM noc.equipment_template WHERE id = %s AND deleted_at IS NULL",
             (data.template_id,),
         ).fetchone()
         if not template:
@@ -537,9 +540,18 @@ def create_asset(data: AssetCreate, db: Database):
     if data.slot is not None and data.mount_id is None:
         raise HTTPException(422, "Informe o rack ao definir o slot.")
 
+    if data.kind == "olt" and template:
+        for field in ("vendor", "model"):
+            supplied, expected = getattr(data, field), template[field]
+            if supplied and expected and supplied.casefold() != expected.casefold():
+                raise HTTPException(422, "Fabricante e modelo devem corresponder ao catálogo selecionado.")
+    rack_height = template.get("rack_height_u") if template else None
+    if rack_height is not None and data.rack_height_u is not None and rack_height != data.rack_height_u:
+        raise HTTPException(422, "A altura em U deve corresponder ao modelo selecionado.")
+    rack_height = rack_height or data.rack_height_u
     profile = catalog_profile(template["splitter_catalog"]) if template and template["splitter_catalog"] else None
-    insert_asset = """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address, splitter_profile, marker_color, marker_style)
-                      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s, %s, %s)"""
+    insert_asset = """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, vendor, model, cto_capacity, capacity, slot_count, slot, geom, notes, template_id, serial_number, project_id, ip_address, splitter_profile, marker_color, marker_style, rack_height_u)
+                      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s)"""
     values = (
         data.name,
         data.kind,
@@ -560,6 +572,7 @@ def create_asset(data: AssetCreate, db: Database):
         Jsonb(profile.model_dump()) if profile else None,
         data.marker_color,
         data.marker_style,
+        rack_height,
     )
     asset = insert_with_inventory_code(
         db, insert_asset, values, data.code, QUICK_ASSET_PREFIXES.get(data.kind),
@@ -905,7 +918,7 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
             raise HTTPException(422, "O endereço IP é aplicável a equipamentos.")
         changes.append(sql.SQL("ip_address = %s"))
         params.append(data.ip_address)
-    layout_fields = {"capacity", "slot_count", "slot", "mount_id", "site_id"}
+    layout_fields = {"capacity", "slot_count", "slot", "mount_id", "site_id", "rack_height_u"}
     if layout_fields & data.model_fields_set:
         if kind != "assets":
             raise HTTPException(
@@ -1071,6 +1084,15 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
         if "slot_count" in data.model_fields_set:
             changes.append(sql.SQL("slot_count = %s"))
             params.append(data.slot_count)
+        if "rack_height_u" in data.model_fields_set:
+            if asset["kind"] == "rack" or db.execute(
+                "SELECT 1 FROM noc.netbox_rack_placement WHERE asset_id=%s", (record_id,)
+            ).fetchone():
+                raise HTTPException(422, "A altura desta montagem é definida pelo rack ou pelo NetBox.")
+            if data.rack_height_u is None:
+                raise HTTPException(422, "Informe a altura real em U.")
+            changes.append(sql.SQL("rack_height_u = %s"))
+            params.append(data.rack_height_u)
         if "capacity" in data.model_fields_set:
             changes.append(sql.SQL("capacity = %s"))
             params.append(data.capacity)

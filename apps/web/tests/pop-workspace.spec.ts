@@ -2,12 +2,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { center } from '../src/data';
 import type { Inventory } from '../src/inventory';
 
-async function openEquipmentDialog(page: Page) {
+async function openEquipmentDialog(page: Page, withModels = false) {
   const inventory: Inventory = {
     sites: [{ id: 1, code: 'POP-TESTE', name: 'Vila Fictícia', city: 'Cidade Fictícia', notes: '',
       geometry: { type: 'Point', coordinates: center } }],
     assets: [], ports: [], cables: [], fibers: [], customers: [], services: [], links: [], ctos: [],
-    equipment_templates: [], cable_templates: [], backbone: [],
+    equipment_templates: withModels ? [
+      { id: 1, name: 'Huawei MA5800-X7', code: 'OLT-HW-X7', kind: 'olt', vendor: 'Huawei', model: 'MA5800-X7',
+        rack_height_u: 6, cto_capacity: null, capacity: null, slot_count: null, ports: [] },
+      { id: 2, name: 'Parks Fiberlink 30028', code: 'OLT-PARKS', kind: 'olt', vendor: 'Parks', model: 'Fiberlink 30028',
+        rack_height_u: 1, cto_capacity: null, capacity: null, slot_count: null, ports: [] },
+    ] : [], cable_templates: [], backbone: [],
   };
   await page.route('**/api/v1/inventory', route => route.fulfill({ json: inventory }));
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
@@ -62,4 +67,24 @@ test('mantém as ações visíveis e permite rolar os campos em tela curta', asy
   await expect(dialog.getByRole('button', { name: 'Cadastrar equipamento' })).toBeInViewport();
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test('filtra o catálogo por marca e preenche a altura real da OLT', async ({ page }) => {
+  const dialog = await openEquipmentDialog(page, true);
+  await dialog.getByLabel('Marca da OLT').selectOption('Huawei');
+  const models = dialog.getByLabel('Modelo do catálogo');
+  await expect(models.locator('option')).toHaveCount(2);
+  await models.selectOption('1');
+  await expect(dialog.getByLabel('Fabricante', { exact: true })).toHaveValue('Huawei');
+  await expect(dialog.getByLabel('Modelo', { exact: true })).toHaveValue('MA5800-X7');
+  await expect(dialog.getByLabel('Altura no rack (U)')).toHaveValue('6');
+  await expect(dialog.getByLabel('Altura no rack (U)')).not.toBeEditable();
+  await dialog.getByLabel('Marca da OLT').selectOption('Parks');
+  await expect(models).toHaveValue('');
+  await expect(dialog.getByLabel('Altura no rack (U)')).toHaveValue('');
+  await models.selectOption('2');
+  await expect(dialog.getByLabel('Altura no rack (U)')).toHaveValue('1');
+  await models.selectOption('');
+  await expect(dialog.getByLabel('Altura no rack (U)')).toBeEditable();
+  await dialog.getByLabel('Altura no rack (U)').fill('3');
 });

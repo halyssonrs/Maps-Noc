@@ -28,7 +28,7 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { ...asset, id: 4, kind: 'olt', code: 'OLT-TRAS', marker_color: 'yellow', vendor, model },
       { ...asset, id: 5, kind: 'server', code: 'SERVIDOR', marker_color: 'purple' },
       { ...asset, id: 6, kind: 'router', code: 'ROTEADOR-0U' },
-      { ...asset, id: 7, kind: 'rack', code: 'RK-LOCAL', capacity: 4, slot_count: 4 },
+      { ...asset, id: 7, kind: 'rack', code: 'RK-LOCAL', capacity: 9, slot_count: 9 },
       { ...asset, id: 8, kind: 'switch', code: 'SW-LOCAL', mount_id: 7, slot: 3 },
       { ...asset, id: 9, kind: 'olt', code: 'OLT-LOCAL', mount_id: 7, slot: 2,
         vendor: ' PARKS de teste ', model: 'olt fictícia   8p' },
@@ -36,6 +36,8 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { ...asset, id: 11, kind: 'dio', code: 'DIO-01', vendor: 'Catálogo de teste', model: 'DIO 24F fictício' },
       { ...asset, id: 12, kind: 'switch', code: 'SW-01', model: 'Switch fictício' },
       { ...asset, id: 13, kind: 'optical_module', code: 'MOD-01' },
+      { ...asset, id: 14, kind: 'olt', code: 'OLT-MULTIU-LOCAL', mount_id: 7, slot: 4,
+        rack_height_u: 6, vendor: 'Huawei', model: 'MA5800-X7' },
     ],
     rack_layouts: [{ rack_id: 2, start_unit: 1, descending: false }],
     rack_placements: [
@@ -141,6 +143,13 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   await expect(local.getByRole('button', { name: 'Rack 3D' })).toHaveAttribute('aria-pressed', 'true');
   const localSwitch = local.getByRole('button', { name: 'SW-LOCAL · Local · U3 · 1U' });
   await expect(localSwitch).toBeVisible();
+  await local.getByRole('button', { name: 'Elevação 2D' }).click();
+  const localOlt = local.getByRole('button', { name: 'OLT-MULTIU-LOCAL · Local · U4 · 6U' });
+  await expect(localOlt).toBeVisible();
+  expect((await localOlt.boundingBox())?.height).toBe(204);
+  await expect(local).toContainText('9 U · 0 U livres');
+  await local.locator('.rack-cabinet-stage').screenshot({ path: testInfo.outputPath('olt-multi-u.png') });
+  await local.getByRole('button', { name: 'Rack 3D' }).click();
   await expect(local.getByRole('button', { name: /^OLT-LOCAL ·/ }).locator('img'))
     .toHaveAttribute('src', '/api/v1/inventory/catalog/equipment/20/image');
   await expect(local.getByRole('button', { name: /^OLT-VARIANTE ·/ }).locator('img')).toHaveCount(0);

@@ -48,7 +48,7 @@ def add_placements(items, dump, local):
     for a in local.assets:
         if a.get("mount_id") is not None and a.get("slot") is not None and a["mount_id"] in assets:
             staged.setdefault(("local", a["mount_id"]), []).append({
-                "asset_id": a["id"], "unit": a["slot"], "height": 1, "face": "front",
+                "asset_id": a["id"], "unit": a["slot"], "height": a.get("rack_height_u") or 1, "face": "front",
                 "full_depth": True, "title": a.get("code"), "manual": True,
             })
 
@@ -111,7 +111,7 @@ def add_placements(items, dump, local):
             conflict("O equipamento local não está no mesmo POP do rack.", "pop_local_divergente")
             continue
         if asset.get("mount_id") is not None and (
-            asset["mount_id"] != rack.local_id or asset.get("slot") != unit or height != 1
+            asset["mount_id"] != rack.local_id or asset.get("slot") != unit or height != (asset.get("rack_height_u") or 1)
         ):
             conflict("A montagem local é diferente; ela não será sobrescrita.", "montagem_local")
             continue
