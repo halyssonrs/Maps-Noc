@@ -6,7 +6,7 @@ from math import isfinite
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 
 from .schemas import Code, InventoryModel
 from .zabbix_metrics import quality
@@ -42,10 +42,35 @@ class LocatorAlarm(InventoryModel):
     max_age: Age = 180
 
 
+class PonAlarm(InventoryModel):
+    # Explicit exact item on the bound OLT; never infer an alarm from text.
+    olt: Code
+    pon: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    key: ItemKey
+    kind: Literal["pon_down", "pon_partial"]
+    active_value: Annotated[float, Field(allow_inf_nan=False)]
+    clear_value: Annotated[float, Field(allow_inf_nan=False)]
+    max_age: Age = 180
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if self.active_value == self.clear_value:
+            raise ValueError("Estados de alarme e recuperação precisam ser distintos.")
+        return self
+
+
 class Rules(InventoryModel):
+    pon_alarms: Annotated[list[PonAlarm], Field(max_length=20000)] = []
     uplinks: Annotated[list[Uplink], Field(max_length=2000)] = []
     optical: Annotated[list[Optical], Field(max_length=20000)] = []
     locator_alarms: Annotated[list[LocatorAlarm], Field(max_length=20000)] = []
+
+    @model_validator(mode="after")
+    def unique_pon_alarms(self):
+        scopes = [(row.olt, row.pon, row.kind) for row in self.pon_alarms]
+        if len(set(scopes)) != len(scopes):
+            raise ValueError("Use uma regra por OLT, PON e tipo de alarme.")
+        return self
 
 
 def load_rules(mode):

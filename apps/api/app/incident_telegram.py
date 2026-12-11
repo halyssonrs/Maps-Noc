@@ -38,6 +38,25 @@ class Telegram:
 def message(job, origin):
     payload = job["payload"]
     opening = job["event_kind"] == "opening"
+    impact = payload.get("impact") if opening else payload.get("recovery_impact")
+    if impact:
+        kind = payload["impact"]["kind"]
+        header = ("🚨 PON indisponível" if kind == "pon_down" else "⚠️ PON parcialmente afetada") if opening else "✅ Conectividade recuperada"
+        counts = (f"{impact['offline']} de {impact['total']} clientes vinculados offline observados · "
+                  f"{impact['online']} online · {impact['unknown']} sem evidência recente"
+                  if impact["radius_available"] else
+                  f"RADIUS indisponível · {impact['total']} clientes vinculados; quantidade offline não confirmada")
+        candidates = ", ".join(item["code"] for item in payload["candidates"][:12])
+        cause = ("Trecho suspeito: " + candidates if candidates else "Causa não confirmada")
+        boxes = ", ".join(payload["ctos"][:12]) or "Sem CTO identificada"
+        if len(payload["ctos"]) > 12:
+            boxes += f" +{len(payload['ctos']) - 12}"
+        area = payload.get("area") or "Consulte as CTOs no mapa"
+        return (f"{header} · Incidente #{payload['id']}\n"
+                f"{payload['olt']} / {payload['pon']}\n{counts}\n"
+                f"Região: {area}\nCTOs: {boxes}\n"
+                f"{cause if opening else 'Alarme normalizado e sessões confirmadas'}\n"
+                f"{origin}/?incidente={payload['id']}")
     header = "⚠️ Trecho óptico suspeito" if opening else "✅ Conectividade recuperada"
     candidates = []
     for item in payload["candidates"][:12]:

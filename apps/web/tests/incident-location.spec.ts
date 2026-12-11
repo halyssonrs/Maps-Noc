@@ -130,3 +130,43 @@ test('usa coordenadas nos bastidores e destaca somente a CTO afetada e o cabo', 
   })).toBe(true);
   if (process.env.SOUL_GEO_MAP_SCREENSHOT) await page.screenshot({ path: process.env.SOUL_GEO_MAP_SCREENSHOT });
 });
+
+test('alarme integral da PON mostra CTOs potenciais sem cabo suspeito ou clientes no mapa', async ({ page }) => {
+  const box = (id: number, x: number) => ({ id, name: 'CTO teste', code: `CTO-${id}`, kind: 'cto',
+    geometry: { type: 'Point', coordinates: [x, -4.5] } });
+  const impact = { active: true, kind: 'pon_down', at: 1767268800, radius_available: false,
+    total: 12, offline: 0, online: 0, unknown: 12,
+    ctos: [11,12].map(id => ({ id, status: 'potential', offline: 0, online: 0, unknown: 6, located: 0, max_distance_m: null })) };
+  await page.route('**/api/v1/inventory', route => route.fulfill({ json: {
+    sites: [], assets: [box(11,-38.1),box(12,-38.102)], ports: [], fibers: [], links: [], services: [],
+    customers: [], ctos: [], cables: [], backbone: [], equipment_templates: [], cable_templates: [],
+  } }));
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.send(JSON.stringify({
+    type: 'snapshot', generated_at: 1767268800, sites: [],
+    olts: [{ id: 1, code: 'OLT-TESTE', site_id: null, state: 'online' }],
+    ports: [{ id: 101, olt_id: 1, label: 'PON 1', state: 'offline' }],
+    onus: [], ctos: [], alarms: [], backbone: [], asset_states: {}, asset_sites: {}, scope_assets: {},
+    scope_cables: {}, sessions: [], radius: 'unavailable', zabbix: { last_success: 1767268800, state: 'fresh' },
+    localization: { mode: 'live', quality: 'unavailable', unmapped_service_count: 0, results: [
+      { olt_id: 1, pon_id: 101, outcome: 'upstream_or_power', confidence: 'none', candidates: [],
+        affected_onu_ids: [], affected_cto_ids: [11,12], evidence: [], impact },
+    ] },
+  })));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Painel NOC' }).click();
+  const location = page.getByRole('region', { name: 'Localização de falhas' });
+  await expect(location).toContainText('PON indisponível · OLT-TESTE / PON 1');
+  await expect(location).toContainText('RADIUS indisponível · 12 clientes vinculados · offline não confirmado');
+  await expect(location).toContainText('Causa não confirmada.');
+  await location.getByRole('button', { name: 'Ver CTOs afetadas' }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const data = await (window as any).__soulMap.getSource('noc-suspects').getData();
+    return data.features.map((f: any) => [f.properties.cto_id, f.properties.geo_status]);
+  })).toEqual([[11,'potential'],[12,'potential']]);
+  await expect(page.getByText('● CTO possivelmente afetada')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__soulMap;
+    return !map.isMoving() && Math.abs(map.getCenter().lng + 38.101) < .01 && map.getZoom() > 14;
+  })).toBe(true);
+  if (process.env.SOUL_IMPACT_SCREENSHOT) await page.screenshot({path: process.env.SOUL_IMPACT_SCREENSHOT});
+});

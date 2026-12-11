@@ -81,3 +81,16 @@ def test_locator_reads_graph_and_recent_accounting_without_publishing_logins(mon
     assert result["candidates"] == ({"cable_id": candidate, "scope": "cable", "fiber_ids": ()},)
     assert result["comparison_onu_count"] == 1
     assert all(login not in str(data) for login in readings)
+
+    # Simulate the mapped fresh Zabbix PON state on the real disposable graph.
+    sample = {"quality": "fresh", "value": "offline", "sample_at": now,
+              "item_key": "pon.test[1]"}
+    monkeypatch.setattr(noc_snapshot, "telemetry", lambda db, at: (
+        {olt: ("online", now, "synthetic-host")}, {olt: {"1": sample}}, {}, {}))
+    monkeypatch.setattr(noc_snapshot, "checkpoint", lambda db: {
+        "mode": "demo", "last_success": now, "failure": None})
+    data = noc_snapshot.collect(connect_database)
+    row = next(r for r in data["localization"]["results"] if r["pon_id"] == pon)
+    assert row["outcome"] == "upstream_or_power" and not row["candidates"]
+    assert row["impact"]["total"] == 3 and row["impact"]["offline"] == 2
+    assert row["impact"]["kind"] == "pon_down"

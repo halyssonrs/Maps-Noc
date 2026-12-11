@@ -1235,3 +1235,4 @@ h3.inv-section-title { justify-content: flex-start; }
 .incident-geo-affected { color: #ffb47d; }
 
 .incident-geo-mixed { color: #f9cc74; }
+.incident-geo-potential { color: #9faac2; }

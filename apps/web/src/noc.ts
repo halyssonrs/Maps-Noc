@@ -17,6 +17,12 @@ export type Hypothesis = {
   evidence: { source: string; at: number; detail: string }[];
 };
 
+export type PonImpact = {
+  active: boolean; kind: 'pon_down' | 'pon_partial' | null; at: number;
+  radius_available: boolean; location_source?: 'radius' | 'inventory'; location_quality?: 'ok' | 'unavailable'; total: number; offline: number; online: number; unknown: number;
+  ctos: { id: number; status: 'affected' | 'mixed' | 'potential'; offline: number; online: number;
+    unknown: number; located: number; max_distance_m: number | null }[];
+};
 export type Localization = {
   olt_id: number; pon_id: number;
   outcome: 'no_event' | 'insufficient_data' | 'isolated' | 'upstream_or_power' | 'no_common_segment' | 'ambiguous' | 'candidate';
@@ -24,12 +30,14 @@ export type Localization = {
   candidates: { cable_id: number; scope: 'cable' | 'fiber'; fiber_ids: number[] }[];
   affected_onu_ids: number[]; affected_cto_ids: number[]; comparison_onu_count: number; comparison_onu_ids?: number[]; comparison_cto_ids?: number[]; onu_cto_pairs?: [number, number][];
   evidence: { source: string; kind: string; observed_at: number; count: number }[];
+  impact?: PonImpact;
 };
 
 export type RecordedIncident = {
   id: number; olt_id: number; pon_id: number; opened_at: number; resolved_at: number | null;
   mode: 'demo' | 'live'; affected_onus: number; olt: string; pon: string; ctos: string[];
-  confidence: 'low' | 'medium';
+  confidence: 'none' | 'low' | 'medium';
+  impact?: PonImpact; recovery_impact?: PonImpact; area?: string;
   candidates: (Localization['candidates'][number] & { code: string })[];
   telegram: { opening: string | null; recovery: string | null };
 };

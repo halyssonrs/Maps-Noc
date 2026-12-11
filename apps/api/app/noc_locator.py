@@ -53,10 +53,27 @@ def locator_alarms(db, rules, equipment, samples, olts, ports, items, paths, now
         state, at, host = equipment.get(olt["id"], (None, None, None))
         if state == "offline" and at and host:
             result.append(OpticalAlarm("olt_down", olt["id"], at))
+    olt_codes = {row["id"]: row["code"] for row in olts}
+    configured = {(rule.olt, rule.pon, rule.kind): rule for rule in rules.pon_alarms}
     for port in ports:
-        value = samples.get(port["olt_id"], {}).get(port["label"])
-        if value and value["quality"] == "fresh" and value["value"] == "offline":
-            result.append(OpticalAlarm("pon_down", port["olt_id"], value["sample_at"], pon_id=port["id"]))
+        oid, pid, label = port["olt_id"], port["id"], port["label"]
+        code = olt_codes.get(oid)
+        host = equipment.get(oid, (None, None, None))[2]
+        if not host:
+            continue
+        for kind in ("pon_down", "pon_partial"):
+            rule = configured.get((code, label, kind))
+            if rule:
+                item = items.get((host, rule.key))
+                value = numeric_sample(item, now, min(rule.max_age, 900))
+                if value in (rule.active_value, rule.clear_value) and item["sample_at"] <= now:
+                    result.append(OpticalAlarm(kind, oid, item["sample_at"], pon_id=pid,
+                                               active=value == rule.active_value))
+            elif kind == "pon_down":
+                value = samples.get(oid, {}).get(label)
+                if value and value["quality"] == "fresh" and value["value"] in ("offline", "online"):
+                    result.append(OpticalAlarm(kind, oid, value["sample_at"], pon_id=pid,
+                                               active=value["value"] == "offline"))
     if not rules.locator_alarms:
         return tuple(result)
     scopes = defaultdict(set)

@@ -8,7 +8,7 @@ from .incident_locator import AlarmKind
 
 LOCK = 821028
 ALERTABLE = {"candidate", "ambiguous"}
-BLOCKING: set[AlarmKind] = {"los", "olt_down", "pon_down", "power_loss"}
+BLOCKING: set[AlarmKind] = {"los", "olt_down", "pon_down", "pon_partial", "power_loss"}
 
 
 def enqueue(db, row, event, destination, now):
@@ -51,7 +51,7 @@ def _recoverable_by_scope(paths, readings, now):
 def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
     report = frame["localization"]
     captured = frame.get("localization_at", frame["generated_at"])
-    if report["mode"] != mode or report["quality"] != "ok" or not now - 90 <= captured <= now:
+    if report["mode"] != mode or report["quality"] not in ("ok", "unavailable") or not now - 90 <= captured <= now:
         return
     # A single transition transaction across workers; no network calls while holding this lock.
     db.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
@@ -72,6 +72,8 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
     ports = {port["id"]: port["label"] for port in frame["ports"]}
     ctos = {cto["id"]: cto["code"] for cto in frame["ctos"]}
     recovered = _recoverable_by_scope(paths, readings, now)
+    site_by_id = {site["id"]: site for site in frame.get("sites", ())}
+    olt_sites = {olt["id"]: olt.get("site_id") for olt in frame["olts"]}
     zabbix_fresh = frame["zabbix"]["state"] == "fresh"
     destination = destination if mode == "live" else None
 
@@ -80,6 +82,80 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
         if old and captured <= old["evaluated_at"]:
             continue
         opened = old if old and old["resolved_at"] is None else None
+        impact = result.get("impact")
+        if impact and impact["active"] and zabbix_fresh:
+            if old and old["resolved_at"] is not None and impact["at"] <= old["resolved_at"]:
+                continue
+            affected = set(result["affected_onu_ids"])
+            if opened:
+                affected.update(opened["affected_onu_ids"])
+            candidates = [{**item, "code": codes[item["cable_id"]]} for item in result["candidates"]
+                          if item["cable_id"] in codes]
+            site = site_by_id.get(olt_sites.get(scope[0]), {})
+            details = {
+                "olt": olts.get(scope[0], f"OLT {scope[0]}"), "pon": ports.get(scope[1], f"PON {scope[1]}"),
+                "ctos": sorted({ctos[i] for i in result["affected_cto_ids"] if i in ctos}),
+                "candidates": candidates, "confidence": result["confidence"],
+                "area": " / ".join(str(site[k]) for k in ("city", "name") if site.get(k)),
+                "impact": impact,
+            }
+            # If the kind changes, all previously active alarm kinds still require
+            # positive clearing before recording recovery.
+            kinds = set(opened["details"].get("alarm_kinds", ())) if opened else set()
+            kinds.add(impact["kind"])
+            kinds.update(alarm.kind for alarm in alarms if alarm.active and alarm.kind in ("pon_down", "pon_partial")
+                         and (alarm.olt_id, alarm.pon_id) == scope)
+            details["alarm_kinds"] = sorted(kinds)
+            details["max_total"] = max(impact["total"], opened["details"].get("max_total", 0) if opened else 0)
+            last_stop = max(impact["at"], opened["last_stop_at"] if opened else 0)
+            if opened:
+                current = db.execute(
+                    """UPDATE noc.optical_incident SET evaluated_at=%s,last_stop_at=%s,affected_onu_ids=%s,details=%s
+                       WHERE id=%s RETURNING *""",
+                    (captured, last_stop, sorted(affected), Jsonb(details), opened["id"]),
+                ).fetchone()
+            else:
+                current = db.execute(
+                    """INSERT INTO noc.optical_incident
+                       (source_mode,olt_id,pon_id,opened_at,evaluated_at,last_stop_at,affected_onu_ids,details)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+                    (mode, *scope, captured, captured, last_stop, sorted(affected), Jsonb(details)),
+                ).fetchone()
+            enqueue(db, current, "opening", destination, captured)
+            continue
+        if opened and opened["details"].get("impact"):
+            # A stale or disappearing sensor is not a clear signal. Require an
+            # explicitly normal sample for every previously active alarm kind.
+            if not (impact and zabbix_fresh and report["quality"] == "ok"
+                    and impact["radius_available"] and impact["total"] > 0
+                    and impact["online"] == impact["total"]
+                    and impact["total"] >= opened["details"].get("max_total", 0)
+                    and (impact.get("oldest_online_at") or 0) > opened["last_stop_at"]):
+                continue
+            old_kinds = opened["details"].get("alarm_kinds", [opened["details"]["impact"]["kind"]])
+            clear_kinds = {alarm.kind for alarm in alarms
+                           if not alarm.active and (alarm.olt_id, alarm.pon_id) == scope
+                           and opened["last_stop_at"] < alarm.observed_at <= captured}
+            if not set(old_kinds).issubset(clear_kinds):
+                continue
+            affected = set(opened["affected_onu_ids"])
+            online = recovered.get(scope, {})
+            if not all(online.get(onu, 0) > opened["last_stop_at"] for onu in affected):
+                continue
+            if any(a.active and a.kind in BLOCKING and a.olt_id == scope[0] and a.pon_id in (None, scope[1])
+                   for a in alarms):
+                continue
+            # Keep original incident geography in history; use verified current
+            # counts for recovery notification instead of the opening totals.
+            closed_details = {**opened["details"], "recovery_impact": impact}
+            closed = db.execute(
+                """UPDATE noc.optical_incident SET resolved_at=%s,evaluated_at=%s,details=%s WHERE id=%s RETURNING *""",
+                (captured, captured, Jsonb(closed_details), opened["id"]),
+            ).fetchone()
+            enqueue(db, closed, "recovery", destination, captured)
+            continue
+        if report["quality"] != "ok":
+            continue
         if result["outcome"] in ALERTABLE and result["candidates"]:
             stop_times = [row["observed_at"] for row in result["evidence"] if row["kind"] == "confirmed_stops_in_window"]
             if not stop_times:

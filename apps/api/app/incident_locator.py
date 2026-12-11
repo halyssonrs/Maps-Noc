@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 State = Literal["online", "offline", "unknown"]
-AlarmKind = Literal["los", "olt_down", "pon_down", "power_loss"]
+AlarmKind = Literal["los", "olt_down", "pon_down", "pon_partial", "power_loss"]
 Outcome = Literal["no_event", "insufficient_data", "isolated", "upstream_or_power",
                   "no_common_segment", "ambiguous", "candidate"]
 

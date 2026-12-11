@@ -378,3 +378,37 @@ de rompimento ou trilateração. CTOs somente de comparação não são realçad
 Caso existam vários cabos possíveis, todos permanecem candidatos. A
 visualização por PON é temporária; o histórico de incidentes continua
 independente dos dados privados de clientes.
+
+### Impacto por PON separado da causa óptica
+
+A migração 036 preserva incidentes de hipótese e permite incidentes de impacto
+sem duas ONUs observadas. A captura continua compartilhada entre painel e
+worker; o estado persistente mantém uma única abertura por PON. A regra
+explícita associa OLT, porta, item numérico e valores de alarme/normalização;
+o mapeamento existente de disponibilidade da PON também é aceito. Sem estado
+explícito não se deduz indisponibilidade por nome de trigger ou tráfego.
+
+O módulo `pon_impact.py` agrega serviços ativos de clientes distintos por PON,
+com evidência até 900 s (ausência, conflito ou vencimento são desconhecidos).
+Se houver mais de um serviço, qualquer sessão online implica cliente online;
+offline exige todas as sessões conhecidas offline. A topologia completa
+e não ambígua é necessária para atribuir uma CTO a um cliente. Um alarme
+integral também permite destacar CTOs cadastradas no caminho como potenciais.
+Não é atribuída causa a um cabo apenas por proximidade geográfica.
+
+A consulta geográfica padrão calcula distâncias em PostgreSQL/PostGIS somente
+nos escopos alarmados. Opcionalmente, `radius_locations.py` usa uma visão SQL de
+leitura ou um endpoint HTTPS da mesma origem autorizada; limita a consulta aos
+logins dos serviços dos escopos alarmados e calcula distância até a CTO
+validada no servidor, fora da transação de inventário. As posições não são
+persistidas no incidente e somente resultados agregados saem desse módulo.
+Não se substitui a fonte configurada silenciosamente quando ela falha.
+
+A recuperação de impacto exige amostras explícitas de normalização posteriores
+ao último alarme para cada tipo registrado, fonte Zabbix recente, RADIUS
+disponível e todas as sessões dos clientes mapeados confirmadas online
+posteriormente ao alarme; ausência de amostra ou redução da cobertura
+bloqueia o fechamento automático. A mesma fila Telegram e seu controle de
+entrega continuam sendo a única saída. Abertura e recuperação são deduplicadas;
+a recuperação inclui os totais atuais, preservando o contexto inicial no
+histórico. A consulta de localização não produz um ponto comprovado de corte.

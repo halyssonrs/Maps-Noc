@@ -222,8 +222,8 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-suspect-cohort', type: 'circle', source: 'noc-suspects',
     filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'geo_kind'], 'cto'], ['has', 'geo_status']],
     paint: { 'circle-radius': 13,
-      'circle-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#ff9350'],
-      'circle-opacity': .38, 'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#ff9350'] } });
+      'circle-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', 'potential', '#9faac2', '#ff9350'],
+      'circle-opacity': .38, 'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', 'potential', '#9faac2', '#ff9350'] } });
   map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],

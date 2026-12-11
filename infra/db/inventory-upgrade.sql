@@ -227,6 +227,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 35) AS rack_upli
     \ir /opt/soul/migrations/035_rack_uplink_ports.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 36) AS pon_alarm_impact_upgraded \gset
+\if :pon_alarm_impact_upgraded
+\else
+    \ir /opt/soul/migrations/036_pon_alarm_impact.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

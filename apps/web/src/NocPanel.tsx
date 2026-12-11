@@ -135,8 +135,9 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           {!view.incidents.length && <p className="inv-muted">Nenhum incidente registrado neste recorte.</p>}
           {view.incidents.slice(0, 15).map(incident => <article className="inv-record" key={incident.id}>
             <strong>#{incident.id} · {incident.resolved_at ? 'Recuperado' : 'Em aberto'} · {incident.olt} / {incident.pon}</strong>
-            <small>{incident.affected_onus} ONUs no incidente · {sampleTime(incident.resolved_at ?? incident.opened_at)}</small>
-            <p>{incident.candidates.map(candidate => candidate.code).join(' · ')}</p>
+            <small>{incident.impact ? (incident.impact.radius_available ? `${incident.impact.offline} de ${incident.impact.total} clientes vinculados offline observados` :
+              'Quantidade offline não confirmada') : `${incident.affected_onus} ONUs no incidente`} · {sampleTime(incident.resolved_at ?? incident.opened_at)}</small>
+            <p>{incident.candidates.map(candidate => candidate.code).join(' · ') || (incident.impact ? 'Causa não confirmada' : '')}</p>
             {incident.mode === 'demo' && <small>Incidente de demonstração</small>}
             {Object.values(incident.telegram).some(state => state === 'failed' || state === 'uncertain' || state === 'skipped') &&
               <small className="inv-error">Aviso Telegram não confirmado ou não enviado.</small>}

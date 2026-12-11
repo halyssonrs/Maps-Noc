@@ -340,3 +340,16 @@ Validação: 15 testes Chromium em modo local/simulado (seis cenários externos
 ou dependentes de API ignorados); três testes de localização reexecutados com
 sucesso após o ajuste final. Build e Compose base/produção passaram. A suíte
 API sem banco executou 114 testes, com 63 dependentes de banco ignorados.
+
+### Fluxo de impacto por PON e notificação automática
+
+A etapa 4 separa impacto de causa óptica com a migração 036. O worker reutiliza
+os estados explicitamente mapeados de PON integral e parcial, conta clientes
+distintos com sessões recentes, calcula contexto geográfico apenas em PONs
+alarmadas e projeta CTOs confirmadas, mistas ou potencialmente afetadas.
+A fila persistente envia abertura/recuperação sem exigir um cabo suspeito.
+Sessão ausente ou coleta vencida não é convertida em offline ou recuperação.
+O teste sintético cobre 7 de 12 offline, 4 online, 1 desconhecido, duplicidade
+de serviço, PON indisponível com RADIUS indisponível e recuperação confirmada.
+O [guia de configuração](docs/piloto-incidentes-pon.md) documenta os mapeamentos
+e o adaptador de instalações, o piloto com fontes reais ainda é pendente.

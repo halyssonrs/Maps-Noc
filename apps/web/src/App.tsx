@@ -196,10 +196,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const savedSuspects = useMemo<FeatureCollection | null>(() => {
     if (!incidentFocus) return null;
     const ids = new Set(incidentFocus.candidates.map(item => item.cable_id));
-    return { type: 'FeatureCollection', features: (inventory?.cables ?? []).filter(cable => ids.has(cable.id))
+    const cables: FeatureCollection['features'] = (inventory?.cables ?? []).filter(cable => ids.has(cable.id))
       .map(cable => ({ type: 'Feature', properties: { cable_id: cable.id, archived_incident: Boolean(incidentFocus.resolved_at) },
-        geometry: cable.geometry })) };
-  }, [incidentFocus, inventory?.cables]);
+        geometry: cable.geometry }));
+    const ctos = new Set(incidentFocus.ctos);
+    const impactCtoIds = new Set(incidentFocus.impact?.ctos.map(box => box.id));
+    const boxes: FeatureCollection['features'] = (inventory?.assets ?? []).filter(asset =>
+      asset.kind === 'cto' && (incidentFocus.impact ? impactCtoIds.has(asset.id) : ctos.has(asset.code)) && asset.geometry?.coordinates &&
+      !(asset.geometry.coordinates[0] === 0 && asset.geometry.coordinates[1] === 0))
+      .map(asset => ({ type: 'Feature', geometry: asset.geometry, properties: {
+        cto_id: asset.id, geo_kind: 'cto',
+        geo_status: incidentFocus.impact?.ctos.find(box => box.id === asset.id)?.status ?? 'affected',
+        archived_incident: Boolean(incidentFocus.resolved_at),
+      } }));
+    return { type: 'FeatureCollection', features: [...cables, ...boxes] };
+  }, [incidentFocus, inventory?.cables, inventory?.assets]);
   useEffect(() => {
     if (savedSuspects?.features.length) map.current?.fit(savedSuspects);
   }, [savedSuspects]);
@@ -807,7 +818,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               <i aria-hidden="true" /><span>{incidentFocus ? `Incidente #${incidentFocus.id} · ${incidentFocus.resolved_at ? 'recuperado' : 'em aberto'}` :
                 faultPon === null ? 'CTOs e trechos suspeitos' : 'CTOs e trechos desta PON'}</span>
               {mapSuspects?.features.some(feature => feature.properties?.geo_status) && <>
-                <span className="incident-geo-affected">● CTO com ONUs afetadas</span>
+                {mapSuspects?.features.some(feature => feature.properties?.geo_status === 'affected') && <span className="incident-geo-affected">● CTO com ONUs afetadas</span>}
+                {mapSuspects?.features.some(feature => feature.properties?.geo_status === 'potential') && <span className="incident-geo-potential">● CTO possivelmente afetada</span>}
                 {mapSuspects?.features.some(feature => feature.properties?.geo_status === 'mixed') && <span className="incident-geo-mixed">● CTO com ambos</span>}
               </>}
               {(faultPon !== null || incidentFocus) && <button type="button" className="plain-button"

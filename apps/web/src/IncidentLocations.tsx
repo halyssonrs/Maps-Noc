@@ -24,6 +24,7 @@ const evidenceLabels: Record<string, string> = {
   los: 'Perda de sinal (LOS) configurada no Zabbix',
   olt_down: 'OLT indisponível no Zabbix',
   pon_down: 'Porta PON indisponível no Zabbix',
+  pon_partial: 'PON parcialmente afetada no Zabbix',
   power_loss: 'Sinal configurado de falta de energia',
 };
 
@@ -48,20 +49,32 @@ export function IncidentLocations({ report, rows, cables, inventory, ports, olts
       const pon = ports.find(port => port.id === row.pon_id);
       const olt = olts.find(asset => asset.id === row.olt_id);
       const hasGeometry = row.candidates.some(candidate => byCable.has(candidate.cable_id));
+      const impact = row.impact?.active ? row.impact : undefined;
       const geo = incidentGeography(inventory, row);
       const ctoCodes = new Set(row.affected_cto_ids);
       const affectedBoxes = (inventory?.assets ?? []).filter(asset => asset.kind === 'cto' && ctoCodes.has(asset.id));
       return <article className="inv-record incident-location" key={row.pon_id} data-outcome={row.outcome}>
-        <strong>{outcomeLabels[row.outcome]} · {olt?.code ?? 'OLT'} / {pon?.label ?? 'PON'}</strong>
-        <small>{row.affected_onu_ids.length} ONU(s) · {row.affected_cto_ids.length} CTO(s)
-          {row.confidence !== 'none' ? ` · Confiança ${row.confidence === 'medium' ? 'média' : 'baixa'}` : ''}</small>
-        {affectedBoxes.length > 0 && <p><strong>CTOs com ONUs afetadas:</strong> {affectedBoxes.slice(0, 12).map(box => box.code).join(' · ')}
+        <strong>{impact ? (impact.kind === 'pon_down' ? 'PON indisponível' : 'PON parcialmente afetada') : outcomeLabels[row.outcome]} · {olt?.code ?? 'OLT'} / {pon?.label ?? 'PON'}</strong>
+        {impact && <div className="inv-stack">
+          <strong>{impact.radius_available ? `${impact.offline} de ${impact.total} clientes vinculados offline observados` :
+            `RADIUS indisponível · ${impact.total} clientes vinculados · offline não confirmado`}</strong>
+          {impact.radius_available && <small>{impact.online} online · {impact.unknown} sem evidência recente</small>}
+          <small>{row.candidates.length ? 'Causa óptica possível, não confirmada.' : 'Causa não confirmada.'}</small>
+          {impact.location_quality === 'unavailable' && <small>Consulta de coordenadas indisponível; CTOs baseadas na topologia cadastrada.</small>}
+          {impact.ctos.length > 0 && <details><summary>Impacto por CTO</summary><ul>{impact.ctos.slice(0, 50).map(box =>
+            <li key={box.id}>{inventory?.assets.find(asset => asset.id === box.id)?.code ?? `CTO #${box.id}`}: {box.status === 'potential' ? 'impacto possível · ' : ''}
+              {impact.radius_available ? `${box.offline} offline / ${box.online} online / ${box.unknown} sem evidência` : 'RADIUS indisponível'}
+              {box.located > 0 && box.max_distance_m !== null && ` · ${box.located} coordenada(s) disponíveis na origem · até ${formatDistance(box.max_distance_m)} em linha reta`}</li>)}</ul></details>}
+        </div>}
+        {!impact && <small>{row.affected_onu_ids.length} ONU(s) · {row.affected_cto_ids.length} CTO(s)
+          {row.confidence !== 'none' ? ` · Confiança ${row.confidence === 'medium' ? 'média' : 'baixa'}` : ''}</small>}
+        {affectedBoxes.length > 0 && <p><strong>{impact ? 'CTOs impactadas ou possivelmente afetadas:' : 'CTOs com ONUs afetadas:'}</strong> {affectedBoxes.slice(0, 12).map(box => box.code).join(' · ')}
           {affectedBoxes.length > 12 && ` · +${affectedBoxes.length - 12}`}</p>}
         {row.candidates.length > 0 && <ul>{row.candidates.map(candidate => <li key={candidate.cable_id}>
           {byCable.get(candidate.cable_id)?.code ?? `Cabo #${candidate.cable_id}`}
           {candidate.scope === 'fiber' ? ` · falha parcial, ${candidate.fiber_ids.length} fibra(s) candidata(s)` : ''}
         </li>)}</ul>}
-        {(geo.affectedCtos > 0 || geo.comparisonCtos > 0 || geo.candidateMeters > 0) && <div className="inv-stack">
+        {!impact && (geo.affectedCtos > 0 || geo.comparisonCtos > 0 || geo.candidateMeters > 0) && <div className="inv-stack">
           <small>Contexto geográfico · {geo.affectedCustomers} cliente(s) vinculado(s) às ONUs afetadas · {geo.comparisonCustomers} vinculado(s) às ONUs online da comparação</small>
           <small>{geo.affectedCtos} CTO(s) com ONUs afetadas · {geo.comparisonCtos} CTO(s) apenas de comparação</small>
           {geo.candidateMeters > 0 && <small>Extensão cartográfica dos trechos candidatos: {formatDistance(geo.candidateMeters)}</small>}

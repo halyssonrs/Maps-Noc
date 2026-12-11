@@ -348,13 +348,13 @@ Use apenas uma chave e um valor que de fato representem aquele estado no fabrica
 
 ### Incidentes e avisos no Telegram
 
-A migração 028 cria o histórico e a fila de avisos. Aplique-a com `inventory-migrate`. No **Painel NOC → Histórico de incidentes**, os avisos indicam o trecho registrado e permitem reenquadrar o mapa. O coletor de incidentes roda mesmo com o painel fechado; é opcional e não sobe com o perfil `inventory` sozinho.
+A migração 028 cria o histórico e a fila de avisos; a 036 permite registrar alarmes explícitos de PON inclusive antes de haver evidência PPPoE. Aplique as migrações com `inventory-migrate` após backup verificado. No **Painel NOC → Histórico de incidentes**, os avisos indicam o trecho registrado e permitem reenquadrar o mapa. O coletor de incidentes roda mesmo com o painel fechado; é opcional e não sobe com o perfil `inventory` sozinho.
 
-1. Configure os adaptadores RADIUS e Zabbix somente leitura e, para avisos automáticos, mapeie o item real de **LOS** como descrito acima. A indisponibilidade do Accounting ou do Zabbix não vira uma recuperação. Sem LOS corroborado e comparação saudável, o incidente pode aparecer no histórico, mas não envia aviso de abertura.
+1. Configure os adaptadores RADIUS e Zabbix somente leitura. Para **impacto por PON**, mapeie os estados explícitos de alarme/normalização conforme o [guia do fluxo](docs/piloto-incidentes-pon.md). Para hipóteses de trecho sem alarme de PON, a regra antiga ainda exige LOS corroborado e comparação saudável para avisar. A indisponibilidade do Accounting ou do Zabbix não vira uma recuperação.
 2. Para gravar histórico sem enviar mensagens, mantenha `SOUL_INCIDENTS_TELEGRAM=false` (padrão) e suba o serviço: `docker compose --profile inventory --profile incidents up -d --build incident-worker`. Use os mesmos arquivos Compose, projeto, variáveis e segredos da instalação existente. `SOUL_INCIDENTS_MODE=demo` só registra dados fictícios quando as duas fontes são demo; nunca envia mensagens.
 3. Para habilitar a saída, use **um grupo privado autorizado** com o bot e grave o token e o ID numérico do grupo, respectivamente, em `.secrets/telegram/token` e `.secrets/telegram/chat-id`. Os arquivos devem ser legíveis pelo GID 10001 do contêiner e não pelo público (por exemplo, `root:10001` e modo `0640`). Não cole tokens no chat, na linha de comando ou no repositório. Configure `SOUL_INCIDENTS_TELEGRAM=true` e `SOUL_INCIDENTS_PUBLIC_URL=https://seu-maps-noc` como a origem HTTPS da instalação (o overlay de produção usa `SOUL_DOMAIN`). Só então recrie o `incident-worker` no mesmo projeto.
 
-A abertura e a recuperação têm uma entrada cada na fila. A recuperação exige evidência de sessões online posteriores à queda para todas as ONUs do incidente, coleta óptica recente e ausência de alarme impeditivo. Se não houver confirmação de entrega, o sistema registra a incerteza sem reenviar automaticamente; repete apenas quando a API recusa por limite de taxa e informa o tempo de espera. O aviso inclui cabos/CTOs candidatos, contagem de ONUs e o link protegido do incidente, sem logins, nomes ou coordenadas de clientes. [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage)
+A abertura e a recuperação têm uma entrada cada na fila. A recuperação exige evidência de sessões online posteriores à queda para todas as ONUs do incidente, coleta óptica recente e ausência de alarme impeditivo. Se não houver confirmação de entrega, o sistema registra a incerteza sem reenviar automaticamente; repete apenas quando a API recusa por limite de taxa e informa o tempo de espera. O aviso de impacto por PON inclui OLT, PON, CTOs, referência de região/POP, clientes distintos vinculados, offline observados, online e sem evidência, além do link protegido do incidente. Se o RADIUS falhar, informa indisponibilidade e não confirma quantidade offline. Nenhum aviso inclui logins, nomes ou coordenadas de clientes. [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage)
 
 ## Editor GIS FTTH
 
@@ -618,3 +618,15 @@ coordenadas ou logins de assinantes.
 A etapa não exige nova migração. Atualize API e frontend. O piloto real depende
 da disponibilidade e autorização das fontes, da revisão das coordenadas e dos
 vínculos ópticos e da configuração dos alarmes reais.
+
+### Fluxo automático de impacto por PON
+
+O [guia do piloto de incidentes](docs/piloto-incidentes-pon.md) reúne a configuração
+e a validação da migração 036: Zabbix (PON integral/parcial) → consulta de sessões
+e coordenadas → impacto por CTO no servidor e no mapa → histórico e fila Telegram.
+O coletor trabalha independentemente do navegador. A causa e o impacto são
+independentes: um alarme integral não prova rompimento de fibra. A fonte
+opcional de coordenadas RADIUS é consultada somente para os logins dos serviços
+vinculados às PONs alarmadas; o padrão usa coordenadas revisadas no inventário.
+A homologação dos estados do Zabbix, do contrato de coordenadas, da cobertura da
+topologia e da entrega em um grupo privado real permanece necessária.
