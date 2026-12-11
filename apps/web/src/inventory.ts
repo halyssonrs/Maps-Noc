@@ -407,6 +407,19 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
     splitter: 'splitter', ont: 'ont', odf: 'splice',
     rack: 'equipment', dio: 'equipment', server: 'equipment', patch_cord: 'equipment', optical_module: 'equipment',
   };
+  const positionKey = (asset: Asset) => asset.geometry.coordinates.map(value => value.toFixed(9)).join(',');
+  const polePoints = new Map(data.assets.filter(asset => asset.kind === 'pole').map(asset => [asset.id, positionKey(asset)]));
+  const coincidentPoles = new Set<number>();
+  const ctoPositions = new Set<string>();
+  for (const asset of data.assets) {
+    if ((asset.kind === 'cto' || asset.kind === 'splice') && asset.mount_id != null &&
+        polePoints.get(asset.mount_id) === positionKey(asset)) {
+      coincidentPoles.add(asset.mount_id);
+      if (asset.kind === 'cto') ctoPositions.add(`${asset.mount_id}:${positionKey(asset)}`);
+    }
+  }
+  const offsetRight = new Set(data.assets.filter(asset => asset.kind === 'splice' && asset.mount_id != null &&
+    ctoPositions.has(`${asset.mount_id}:${positionKey(asset)}`)).map(asset => asset.id));
   const nodes: Feature<Point, NetworkInfo>[] = [
     ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop, status: undefined, assetId: undefined, markerIcon: undefined })),
     ...data.assets.map((record) => ({ record, kind: styleKind[record.kind] ?? 'pop',
@@ -422,6 +435,8 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
       ...(assetId !== undefined ? { asset_id: assetId } : {}),
       ...(status ? { operational_status: status } : {}),
       ...(markerIcon ? { marker_icon: markerIcon } : {}),
+      ...(assetId !== undefined && coincidentPoles.has(assetId) ? { marker_offset: 'left' as const } :
+        assetId !== undefined && offsetRight.has(assetId) ? { marker_offset: 'right' as const } : {}),
     },
   }));
   const capacity = new Map<number, number>();

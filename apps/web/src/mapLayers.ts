@@ -189,7 +189,9 @@ export function installLayers(map: Map, clustering: boolean): void {
   });
   map.addLayer({
     id: markerLayer, type: 'symbol', source: nodes, filter: ['all', ['!', ['has', 'point_count']], ['!', isPopSite]],
-    layout: { 'icon-image': ['coalesce', ['get', 'marker_icon'], ['get', 'kind']], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+    layout: { 'icon-image': ['coalesce', ['get', 'marker_icon'], ['get', 'kind']],
+      'icon-offset': ['match', ['get', 'marker_offset'], 'left', ['literal', [-28, 0]], 'right', ['literal', [28, 0]], ['literal', [0, 0]]],
+      'icon-allow-overlap': true, 'icon-ignore-placement': true },
   });
   // Imported devices can share the POP coordinates; the site must stay visible and clickable.
   map.addLayer({

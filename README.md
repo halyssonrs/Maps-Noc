@@ -500,7 +500,7 @@ Abra **Ficha de cabo** para examinar o interior e administrar os estados das fib
 3. Confira a lista e **Ver prévia no mapa**. Feições aptas aparecem em verde, possíveis duplicidades em amarelo e rejeitadas em vermelho. A lista explica os registros sem geometria exibível.
 4. Importe os registros aptos e baixe o relatório JSON. Os últimos 30 lotes podem ser reabertos em **Relatórios recentes**. Administradores podem usar **Desfazer lote** para remover apenas os registros criados por um lote, desde que ainda estejam intactos e sem dependências posteriores.
 
-O assistente reconhece postes, CTOs, POPs e cabos com evidência nos campos de tipo, pasta, nome ou estilo. A CTO exige referência explícita a um poste. Em **Poste da CTO**, use o identificador individual do poste existente ou indicado no lote. Por exemplo, um poste cadastrado com **Código** `01` pode também ter **Código de catálogo** `01`; informe `01` no campo de suporte porque é o código daquele poste físico. Outros postes podem compartilhar o código de catálogo, mas têm identificadores individuais diferentes. O importador não escolhe um poste pelo catálogo nem pela posição no mapa. Origem e destino podem apontar para códigos do inventário ou IDs de feições locais. Cabos sem quantidade de fibras declarada entram com o traçado e sem fibras geradas. A importação mantém registros existentes e não cria portas, fusões nem ligações ópticas. [Formato de dados personalizados do KML](https://developers.google.com/kml/documentation/extendeddata)
+O assistente reconhece postes, CTOs, POPs e cabos com evidência nos campos de tipo, pasta, nome ou estilo; no perfil automático reconhece também caixas de emenda (CEO). A CTO e a caixa de emenda operacionais exigem um poste real ou um suporte inferido explicitamente autorizado na prévia. Em **Poste da CTO**, use o identificador individual do poste existente ou indicado no lote. Por exemplo, um poste cadastrado com **Código** `01` pode também ter **Código de catálogo** `01`; informe `01` no campo de suporte porque é o código daquele poste físico. Outros postes podem compartilhar o código de catálogo, mas têm identificadores individuais diferentes. O importador não escolhe um poste pelo catálogo nem por proximidade; o perfil automático pode usar uma coordenada coincidente conforme a regra de suporte abaixo. Origem e destino podem apontar para códigos do inventário ou IDs de feições locais. Cabos sem quantidade de fibras declarada entram com o traçado e sem fibras geradas. A importação mantém registros existentes e não cria portas, fusões nem ligações ópticas. [Formato de dados personalizados do KML](https://developers.google.com/kml/documentation/extendeddata)
 
 ### Perfil Padrão Maps NOC (automático)
 
@@ -508,7 +508,7 @@ O assistente abre no perfil **Padrão Maps NOC (automático)**. Selecione o KML/
 clique em **Gerar prévia**, revise as pendências e confirme a importação.
 Não é necessário mapear todos os campos manualmente a cada arquivo.
 
-- Detecta os tipos suportados (postes, CTOs, POPs e cabos) pelos campos,
+- Detecta os tipos suportados (postes, CTOs, caixas de emenda, POPs e cabos) pelos campos,
   nomes, pastas e estilo local. Reconhece também variantes usuais dos campos
   como `idPoste`, `Ponta A`, `Ponta Z` e `qtdFibras`.
 - Preserva o nome, geometria e identificador físico explícito. Postes sem
@@ -523,9 +523,10 @@ Não é necessário mapear todos os campos manualmente a cada arquivo.
   `CABO-48` como 48 fibras sem uma indicação explícita de capacidade.
   A cor cartográfica automática segue o padrão de fibras do Maps NOC.
   Caso o número não exista, importa somente o traçado e registra o aviso.
-- CTOs sem referência de poste entram como pendentes por padrão. Origem,
-  destino, capacidade e outras informações faltantes são exibidas na prévia;
-  nunca se inventam postes, fibras, fusões ou conexões ópticas.
+- A opção **Criar ou vincular postes para CTOs e caixas de emenda automaticamente**
+  vem ativada por padrão. Origem, destino, capacidade e outras informações
+  faltantes aparecem na prévia; não são inventadas fibras, fusões ou conexões
+  ópticas. O suporte inferido é identificado para conferência em campo.
 - Feições equivalentes, IDs repetidos e conflitos de código são identificados
   na mesma prévia. Uma referência explícita a uma feição equivalente já
   ativa e inequívoca pode ser reaproveitada no mesmo lote. O importador não
@@ -534,16 +535,41 @@ Não é necessário mapear todos os campos manualmente a cada arquivo.
 
 O perfil **Mapeamento manual** permanece disponível para arquivos com
 estruturas diferentes. Em ambos, a confirmação revalida a prévia sob o
-bloqueio do inventário. O perfil automático usa o esquema e o catálogo
-existentes, sem nova migração.
+bloqueio do inventário. A migração 037 amplia a reversão de lotes para caixas de emenda; aplique-a com backup antes de importar CEOs. O catálogo de tipos existente é preservado.
+
+### Postes automáticos em CTOs e caixas de emenda
+
+Ao importar um KMZ/KML de rede aérea no perfil automático, a aplicação:
+
+1. Preserva o poste explicitamente indicado, se válido. Não substitui uma
+   referência incorreta ou ambígua.
+2. Se não houver referência, reutiliza um único poste ativo no mesmo ponto,
+   inclusive um poste válido do próprio arquivo. Não usa distância de
+   proximidade. Caso não exista, cria um poste `POSTE-KMZ-000001` (número
+   ilustrativo), com código de catálogo 01 quando cadastrado.
+3. Uma CTO e uma CEO na mesma coordenada compartilham esse poste, sem
+   alterar suas posições. Postes inferidos levam uma anotação e registro
+   de origem, pois a posição da caixa ainda precisa de conferência em campo.
+4. Conflitos (vários postes, poste arquivado, POP incompatível ou coordenada
+   inválida) ficam para revisão. CTOs podem permanecer pendentes; CEOs
+   ambíguas são rejeitadas até que se informe o suporte.
+5. A prévia lista os postes gerados, e a importação grava suportes e caixas
+   na mesma transação; o desfazimento retira apenas os registros daquele
+   lote ainda intactos. A migração 037 inclui CEOs na reversão.
+   Os ícones co-localizados são afastados apenas na tela, sem mudar
+   coordenadas geográficas nem traçados.
+
+Desmarque a opção para manter o fluxo anterior de pendências. Não utilize
+a inferência para caixas subterrâneas, internas ou que não estejam em postes.
+O cadastro manual fora da importação continua exigindo seleção de suporte.
 
 ### CTOs pendentes de poste
 
-Quando o arquivo contém a localização das CTOs, mas não informa seus postes, marque **Importar CTOs sem poste como pendentes** antes de **Gerar prévia** (já selecionado no perfil automático). Após conferir as quantidades, importe os registros aptos e/ou pendentes. Em uma reimportação, os cabos e demais itens já cadastrados aparecem como duplicados e não são recriados. Uma referência explícita incorreta continua sendo rejeitada.
+Para deixar CTOs sem referência como pendentes, desmarque a criação automática e mantenha **Importar CTOs sem poste como pendentes** antes de **Gerar prévia**. A fila também recebe ambiguidades de suporte não resolvidas automaticamente. Após conferir as quantidades, importe os registros aptos e/ou pendentes. Em uma reimportação, os cabos e demais itens já cadastrados aparecem como duplicados e não são recriados. Uma referência explícita incorreta continua sendo rejeitada.
 
 Os pontos pendentes aparecem em laranja no mapa, sem portas, conexões ou participação no rastreamento. Em **Inventário → Migração → CTOs pendentes de poste**, localize a CTO, escolha **Vincular poste**, informe o código de um poste real e confirme. Só então ela entra no inventário operacional. Lotes não resolvidos podem ser desfeitos por administradores; vincular uma CTO bloqueia a reversão do lote inteiro. O relatório original mantém o retrato da importação.
 
-A migração 025 adiciona a fila de pendências. Não cria postes automaticamente e não altera conexões ou cabos existentes.
+Para CTOs já pendentes de importações anteriores, clique em **Preparar postes automáticos das CTOs pendentes**, revise os novos postes/reutilizações e confirme. A API revalida a prévia e promove apenas registros aptos. A operação usa as mesmas regras de coincidência e marca os suportes inferidos; os lotes originais resolvidos deixam de poder ser desfeitos. A migração 025 mantém a fila de pendências; a 037 complementa a importação de caixas de emenda. Cabos e conexões anteriores não são alterados.
 
 ## Editor visual de fusões ópticas
 

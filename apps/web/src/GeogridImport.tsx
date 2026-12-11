@@ -12,11 +12,12 @@ const mappingFields = {
 type Mapping = Partial<Record<keyof typeof mappingFields, string>>;
 type Status = 'ready' | 'duplicate' | 'rejected' | 'imported' | 'pending';
 const statuses: Record<Status, string> = { ready: 'Apto', duplicate: 'Duplicado', rejected: 'Rejeitado', imported: 'Importado', pending: 'Pendente de poste' };
-const kinds = { pole: 'Poste', cto: 'CTO', pop: 'POP', cable: 'Cabo' };
+const kinds = { pole: 'Poste', cto: 'CTO', splice: 'Caixa de emenda', pop: 'POP', cable: 'Cabo' };
 
 interface ImportRow {
   row: number; name: string; code: string | null; kind: keyof typeof kinds | null;
   status: Status; reason: string | null; geometry?: Point | LineString | null;
+  generated_support?: boolean; support_assignment?: { mode: 'generated' | 'coincident'; pole_code: string };
   catalog_code?: string | null; source_code?: string; code_generated?: boolean; strands?: number | null; warnings?: string[];
   dependencies: { origin?: string; destination?: string; pole?: string; pop?: string };
 }
@@ -31,6 +32,7 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
   const [file, setFile] = useState<File | null>(null);
   const [profile, setProfile] = useState<'maps_noc' | 'manual'>('maps_noc');
   const [allowPending, setAllowPending] = useState(true);
+  const [autoSupports, setAutoSupports] = useState(true);
   const [mapping, setMapping] = useState<Mapping>({});
   const [fields, setFields] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -61,7 +63,7 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
     if (!file || (commit && !preview)) return;
     if (file.size > 2_500_000) { setError('Envie um arquivo com até 2,5 MB.'); return; }
     const query = new URLSearchParams({ filename: file.name });
-    if (profile === 'maps_noc') query.set('profile', profile);
+    if (profile === 'maps_noc') { query.set('profile', profile); query.set('auto_supports', String(autoSupports)); }
     query.set('allow_pending_ctos', String(allowPending));
     for (const [key, value] of Object.entries(mapping)) if (value) query.set(key, value);
     const request = { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file };
@@ -106,6 +108,7 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
   const pendingLabel = `${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`;
   const confirmation = ready && pendingCount ? `${ready} aptos e ${pendingLabel}`
     : pendingCount ? pendingLabel : `${ready} aptos`;
+  const generatedSupports = result?.rows.filter(row => row.generated_support).length ?? 0;
   const rows = result?.rows.filter(row => !filter || filter === row.status) ?? [];
   const totalPages = Math.max(1, Math.ceil(rows.length / 25));
   const currentPage = Math.min(page, totalPages - 1);
@@ -119,7 +122,7 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
       }} /></label>
       <label>Perfil de importação<select aria-label="Perfil de importação" disabled={pending} value={profile} onChange={event => {
         const next = event.target.value as typeof profile;
-        setProfile(next); setAllowPending(next === 'maps_noc'); setMapping({}); setPreview(null); setReport(null);
+        setProfile(next); setAutoSupports(next === 'maps_noc'); setAllowPending(next === 'maps_noc'); setMapping({}); setPreview(null); setReport(null);
       }}>
         <option value="maps_noc">Padrão Maps NOC (automático)</option>
         <option value="manual">Mapeamento manual</option>
@@ -140,6 +143,11 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
           </select></label>;
         })}</div>
       </details>}
+      {profile === 'maps_noc' && <label className="geogrid-pending-option"><input type="checkbox" checked={autoSupports} disabled={pending} onChange={event => {
+        setAutoSupports(event.target.checked); setPreview(null);
+      }} /><span>Criar ou vincular postes para CTOs e caixas de emenda automaticamente</span></label>}
+      {profile === 'maps_noc' && autoSupports && <p className="inv-muted">Usa a coordenada da caixa, sem deslocá-la. Um poste coincidente único pode ser reutilizado.
+        O suporte inferido fica marcado para conferência em campo; não são criadas fusões.</p>}
       <label className="geogrid-pending-option"><input type="checkbox" checked={allowPending} disabled={pending} onChange={event => {
         setAllowPending(event.target.checked); setPreview(null);
       }} /><span>Importar CTOs sem poste como pendentes</span></label>
@@ -151,6 +159,7 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
     {result && <section className="inv-stack" aria-label={report ? 'Relatório da importação' : 'Resultado da prévia'}>
       <h3 className="inv-section-title">{report ? `Lote ${report.id}` : 'Prévia da importação'}</h3>
       <p>{report ? `${report.counts.imported} importados` : `${preview?.counts.ready} aptos`} · {result.counts.duplicate} duplicados · {result.counts.rejected} rejeitados{pendingCount > 0 && ` · ${pendingLabel} de poste`}</p>
+      {generatedSupports > 0 && <p className="inv-muted">{generatedSupports} poste(s) {report ? 'gerados' : 'a criar'} automaticamente, incluídos no total acima. Conferir em campo.</p>}
       {report && pendingCount > 0 && <p className="inv-muted">O relatório mostra o que estava pendente quando o lote foi importado. Veja acima a lista atual.</p>}
       {report?.undone_at && <p role="status" className="inv-success">Importação desfeita.</p>}
       {preview && <div className="inv-actions">
@@ -179,14 +188,15 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
       </select></label>
       {rows.slice(currentPage * 25, (currentPage + 1) * 25).map(row => <article key={row.row} className="inv-record">
         <div className="inv-record-title"><strong>{row.code ?? (row.name || `Feição ${row.row}`)}</strong><span>{statuses[row.status]}</span></div>
-        <p>Feição {row.row}{row.kind && ` · ${kinds[row.kind]}`}{row.catalog_code && ` · Catálogo ${row.catalog_code}`}</p>
+        <p>{row.generated_support ? 'Poste inferido da caixa' : `Feição ${row.row}`}{row.kind && ` · ${kinds[row.kind]}`}{row.catalog_code && ` · Catálogo ${row.catalog_code}`}</p>
+        {row.support_assignment && <small>Poste {row.support_assignment.pole_code} · {row.support_assignment.mode === 'generated' ? 'gerado automaticamente' : 'coincidente reaproveitado'} (conferir em campo)</small>}
         {row.code_generated && <small>Identificador automático · Origem: {row.source_code}</small>}
         {row.kind === 'cable' && row.strands != null && <small className="cable-color-preview"><i aria-hidden="true" style={{backgroundColor: cableMapColor(row.strands)}} />
           {row.strands} FO · {cableMapPalette.find(item => item.fibers === row.strands)?.name ?? 'Cor padrão'} (automática)</small>}
         {row.warnings?.map(warning => <small key={warning} className="inv-muted">{warning}</small>)}
         {row.reason && <small>{row.reason}</small>}
         {(row.dependencies.origin || row.dependencies.destination) && <small>Origem {row.dependencies.origin ?? '—'} · Destino {row.dependencies.destination ?? '—'}</small>}
-        {row.dependencies.pole && <small>Poste {row.dependencies.pole}</small>}
+        {row.dependencies.pole && !row.support_assignment && <small>Poste {row.dependencies.pole}</small>}
         {row.dependencies.pop && <small>POP {row.dependencies.pop}</small>}
       </article>)}
       <InventoryPages page={currentPage} total={totalPages} onPage={setPage} />

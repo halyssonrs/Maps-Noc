@@ -364,3 +364,14 @@ explícitas. A prévia mostra catálogo, capacidade, cor e pendências, com
 confirmação e revalidação antes de gravar. Não cria vínculos por proximidade,
 não importa tipos desconhecidos e mantém o modo manual anterior. Não exige
 nova migração. [Guia](README.md#perfil-padrão-maps-noc-automático).
+
+### Suporte automático de CTOs e CEOs no KMZ
+
+O perfil automático passa a reconhecer caixas de emenda e planejar os postes
+ausentes pela coordenada da caixa, reaproveitando apenas um suporte ativo
+inequívoco no mesmo ponto. O suporte inferido recebe identificação de origem
+e anotação de conferência. A prévia inclui os novos postes; caixas co-localizadas
+compartilham um suporte. A migração 037 estende o desfazimento de lotes às CEOs.
+A fila já existente oferece prévia e confirmação de resolução em lote de
+CTOs pendentes, preservando registros e sem inventar fibras ou fusões.
+[Guia](README.md#postes-automáticos-em-ctos-e-caixas-de-emenda).

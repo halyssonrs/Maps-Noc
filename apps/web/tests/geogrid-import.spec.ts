@@ -56,6 +56,7 @@ test('perfil Maps NOC padroniza códigos, cores e pendências sem mapear campos'
   const assistant = page.getByRole('region', { name: 'Assistente de migração GeoGrid' });
   await expect(assistant.getByLabel('Perfil de importação')).toHaveValue('maps_noc');
   await expect(assistant.getByLabel('Importar CTOs sem poste como pendentes')).toBeChecked();
+  await assistant.getByLabel('Criar ou vincular postes para CTOs e caixas de emenda automaticamente').uncheck();
   await assistant.getByLabel('Arquivo KML ou KMZ').setInputFiles({
     name: 'rede-ficticia.kml', mimeType: 'application/vnd.google-earth.kml+xml',
     buffer: Buffer.from(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
@@ -93,6 +94,54 @@ test('perfil Maps NOC padroniza códigos, cores e pendências sem mapear campos'
     const features = (await (window as any).__soulMap.getSource('noc-links').getData()).features;
     return features.find((f: any) => f.properties.name === code)?.properties.map_color;
   }, cable.code)).toBe('#22c55e');
+  await report.getByRole('button', { name: 'Desfazer lote' }).click();
+  await report.getByRole('button', { name: 'Confirmar reversão' }).click();
+  await expect(report.getByRole('status')).toContainText('Importação desfeita.');
+});
+
+test('gera poste em CTO e CEO sem duplicar a coordenada e mantém os ícones separados', async ({ page }) => {
+  test.skip(process.env.SOUL_TEST_INVENTORY !== '1', 'Requer API e banco descartável.');
+  const tag = Date.now();
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Inventário', exact: true }).click();
+  await page.getByRole('button', { name: 'Migração', exact: true }).click();
+  const assistant = page.getByRole('region', { name: 'Assistente de migração GeoGrid' });
+  await expect(assistant.getByLabel('Criar ou vincular postes para CTOs e caixas de emenda automaticamente')).toBeChecked();
+  await assistant.getByLabel('Arquivo KML ou KMZ').setInputFiles({
+    name: 'suportes-ficticios.kml', mimeType: 'application/vnd.google-earth.kml+xml',
+    buffer: Buffer.from(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+      <Placemark><name>CTO-${tag}</name><Point><coordinates>-46.613,-23.551</coordinates></Point></Placemark>
+      <Placemark><name>CEO-${tag}</name><Point><coordinates>-46.613,-23.551</coordinates></Point></Placemark>
+      <Placemark><name>CTO-OUTRA-${tag}</name><Point><coordinates>-46.615,-23.551</coordinates></Point></Placemark>
+      </Document></kml>`),
+  });
+  await assistant.getByRole('button', { name: 'Gerar prévia' }).click();
+  const preview = assistant.getByRole('region', { name: 'Resultado da prévia' });
+  await expect(preview).toContainText('2 poste(s) a criar automaticamente');
+  await expect(preview).toContainText('gerado automaticamente (conferir em campo)');
+  if (process.env.SOUL_SUPPORT_SCREENSHOT) {
+    await preview.getByText('2 poste(s) a criar automaticamente').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.SOUL_SUPPORT_SCREENSHOT });
+  }
+  await preview.getByRole('button', { name: 'Importar 5 aptos' }).click();
+  const report = assistant.getByRole('region', { name: 'Relatório da importação' });
+  await expect(report).toContainText('5 importados');
+  const snapshot = await (await page.request.get('/api/v1/inventory')).json();
+  const cto = snapshot.assets.find((a: any) => a.code === `CTO-${tag}`);
+  const ceo = snapshot.assets.find((a: any) => a.code === `CEO-${tag}`);
+  const other = snapshot.assets.find((a: any) => a.code === `CTO-OUTRA-${tag}`);
+  const pole = snapshot.assets.find((a: any) => a.id === cto.mount_id);
+  expect(cto.mount_id).toBe(ceo.mount_id);
+  expect(other.mount_id).not.toBe(pole.id);
+  expect(pole.catalog_code).toBe('01');
+  expect(pole.geometry).toEqual(cto.geometry);
+  await page.getByLabel('Agrupar marcadores').uncheck();
+  await expect.poll(() => page.evaluate(async (ids) => {
+    const source = (window as any).__soulMap.getSource('noc-nodes');
+    const features = (await source.getData()).features;
+    return ids.map(id => features.find((f: any) => f.properties.asset_id === id)?.properties.marker_offset ?? null);
+  }, [pole.id, ceo.id])).toEqual(['left', 'right']);
   await report.getByRole('button', { name: 'Desfazer lote' }).click();
   await report.getByRole('button', { name: 'Confirmar reversão' }).click();
   await expect(report.getByRole('status')).toContainText('Importação desfeita.');

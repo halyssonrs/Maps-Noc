@@ -4,6 +4,8 @@ import re
 import unicodedata
 
 
+from .geogrid_support import PolePlanner, annotate, INFERRED_NOTE
+
 AUTO_PROFILE = "maps_noc"
 
 
@@ -47,9 +49,12 @@ AUTO_TYPES = {
     "cabos de fibra optica": "cable", "fibra optica": "cable", "aereo asu": "cable",
     "adss": "cable", "duto": "cable", "microduto": "cable",
     "point of presence": "pop", "ponto de presenca": "pop",
+    "ceo": "splice", "ceos": "splice", "caixa de emenda": "splice",
+    "caixas de emenda": "splice", "caixa de emendas": "splice", "caixas de emendas": "splice", "caixa de emenda optica": "splice",
+    "caixas de emenda optica": "splice", "splice": "splice", "splice closure": "splice",
 }
 TERMINAL_KINDS = {"pop", "pole", "cto", "dio", "odf", "olt", "ont", "splitter", "splice"}
-ORDER = {"pop": 0, "pole": 1, "cto": 2, "cable": 3}
+ORDER = {"pop": 0, "pole": 1, "cto": 2, "splice": 2, "cable": 3}
 
 
 def normalized(value):
@@ -88,6 +93,10 @@ def infer_kind(row, options):
         prefixes = ("poste", "pole", "cto", "pop", "cabo", "cable")
         if auto:
             prefixes += ("postes", "ctos", "cabos", "asu", "adss", "drop", "duto", "microduto")
+        if auto:
+            prefixes += ("ceo", "ceos", "splice")
+            if re.match(r"^(?:caixa|caixas) de emendas?(?: optica)?(?: |$)", signal):
+                return "splice"
         if prefix in prefixes and len({types.get(part) for part in signal.split()} - {None}) == 1:
             return types[prefix]
     return None
@@ -136,9 +145,9 @@ def candidate(row, options):
     # Anonymous points/lines cannot be linked by real name or ID, but the
     # profile can import their validated geometry with a generated unit ID.
     if auto and not code and kind:
-        code = {"pole": "Poste", "cto": "CTO", "pop": "POP", "cable": "Cabo"}[kind]
+        code = {"pole": "Poste", "cto": "CTO", "pop": "POP", "cable": "Cabo", "splice": "Caixa de emenda"}[kind]
     if not kind:
-        raise ValueError("Tipo indefinido ou fora do escopo de postes, CTOs, POPs e cabos.")
+        raise ValueError("Tipo indefinido ou fora do escopo deste perfil de importação.")
     if row.error:
         raise ValueError(row.error)
     if not code:
@@ -152,7 +161,7 @@ def candidate(row, options):
         data["source_code"] = code
     if kind == "pop":
         data["city"] = limited(read_field(row, options, "city"), 120, "Cidade")
-    if kind in ("cto", "cable"):
+    if kind in ("cto", "splice", "cable"):
         data["vendor"] = limited(read_field(row, options, "vendor"), 180, "Fabricante")
         data["model"] = limited(read_field(row, options, "model"), 180, "Modelo")
     if kind == "cto":
@@ -185,6 +194,7 @@ def table_for(kind):
 
 def plan_rows(rows, existing, options, catalog=None):
     auto = options.get("profile") == AUTO_PROFILE
+    auto_support = auto and options.get("auto_supports") is not False
     catalog = catalog or {}
     occupied_codes = {(table_for(record["kind"]), record["code"].casefold()) for record in existing}
     occupied_shapes = {signature(record) for record in existing}
@@ -208,6 +218,7 @@ def plan_rows(rows, existing, options, catalog=None):
             blocked_aliases.update((row.source_id.casefold(), f"#{row.source_id.casefold()}"))
 
     prepared, reports = {}, {}
+    rejected_pole_points = []
     for row in rows:
         report = reports[row.number] = {"row": row.number, "name": row.name or row.source_id, "code": None, "kind": None,
                                         "geometry": row.geometry, "status": "rejected", "reason": None, "dependencies": {}}
@@ -216,6 +227,12 @@ def plan_rows(rows, existing, options, catalog=None):
         except ValueError as error:
             report["reason"] = str(error)
             block(row)
+            if auto_support and row.geometry:
+                try:
+                    if infer_kind(row, options) == "pole":
+                        rejected_pole_points.append(row.geometry)
+                except ValueError:
+                    pass
         else:
             report.update(code=data["code"], kind=data["kind"])
             prepared[row.number] = data
@@ -227,10 +244,10 @@ def plan_rows(rows, existing, options, catalog=None):
         base_counts = Counter((table_for(d["kind"]), d["code"].casefold()) for d in prepared.values())
         # Distinct namespace avoids exhausting the manual creation sequences,
         # even after importing thousands of unnamed poles in one batch.
-        prefixes = {"pole": "POSTE-KMZ", "cto": "CTO-KMZ", "pop": "POP-KMZ", "cable": "CABO-KMZ"}
+        prefixes = {"pole": "POSTE-KMZ", "cto": "CTO-KMZ", "pop": "POP-KMZ", "cable": "CABO-KMZ", "splice": "CEO-KMZ"}
         counters = defaultdict(int)
         for _, code in reserved:
-            match = re.fullmatch(r"(poste-kmz|cto-kmz|pop-kmz|cabo-kmz)-([0-9]{1,12})", code)
+            match = re.fullmatch(r"(poste-kmz|cto-kmz|pop-kmz|cabo-kmz|ceo-kmz)-([0-9]{1,12})", code)
             if match:
                 counters[match[1].upper()] = max(counters[match[1].upper()], int(match[2]))
         for number, data in prepared.items():
@@ -259,6 +276,10 @@ def plan_rows(rows, existing, options, catalog=None):
                                    code_generated=generated, catalog_code=catalog.get(kind),
                                    strands=data.get("strands"), warnings=warnings)
 
+    pole_plan = PolePlanner(existing, reserved, max((row.number for row in rows), default=0)+1) if auto_support else None
+    if pole_plan:
+        for geometry in rejected_pole_points:
+            pole_plan.block(geometry)
     codes = Counter((table_for(data["kind"]), data["code"].casefold()) for data in prepared.values())
     shapes = Counter(map(signature, prepared.values()))
     source_ids = Counter((row.source_id.casefold() if auto else row.source_id) for row in rows if row.source_id)
@@ -316,23 +337,49 @@ def plan_rows(rows, existing, options, catalog=None):
                         aliases(row, data, target)
                         continue
             block(row, data)
+            if pole_plan and kind == "pole":
+                pole_plan.block(data["geometry"])
             continue
         dependencies = {}
         try:
-            if kind in ("pole", "cto"):
+            if kind in ("pole", "cto", "splice"):
                 pop = read_field(row, options, "pop")
                 if pop:
                     dependencies["pop"] = resolve(pop, {"pop"}, "POP")
                     report["dependencies"]["pop"] = pop
-            if kind == "cto":
+            if kind in ("cto", "splice"):
                 pole = read_field(row, options, "pole")
-                if not pole:
-                    if not (options.get("allow_pending_ctos") if options.get("allow_pending_ctos") is not None else auto):
-                        raise ValueError("A CTO precisa de referência explícita a um poste.")
-                    data["pending_support"] = True
-                else:
+                allow_pending = kind == "cto" and (options.get("allow_pending_ctos") if options.get("allow_pending_ctos") is not None else auto)
+                if pole:
                     dependencies["pole"] = resolve(pole, {"pole"}, "Poste")
                     report["dependencies"]["pole"] = pole
+                elif pole_plan:
+                    try:
+                        target, assignment, generated = pole_plan.choose(data["geometry"], dependencies.get("pop"), data["code"])
+                    except ValueError as error:
+                        if not allow_pending:
+                            raise
+                        data["pending_support"] = True
+                        data["support_review_required"] = str(error)
+                        report["warnings"].append(str(error))
+                    else:
+                        dependencies["pole"] = target
+                        data["support_assignment"] = assignment
+                        data["notes"] = annotate(data["notes"], INFERRED_NOTE)
+                        report["support_assignment"] = assignment
+                        report["dependencies"]["pole"] = assignment["pole_code"]
+                        report["warnings"].append(INFERRED_NOTE)
+                        if generated:
+                            number, support = generated
+                            accepted[number] = support  # commit support before the box
+                            reports[number] = {"row": number, "name": support["name"], "code": support["code"], "kind": "pole",
+                                "geometry": support["geometry"], "status": "ready", "reason": None, "dependencies": {},
+                                "catalog_code": catalog.get("pole"), "code_generated": True, "generated_support": True,
+                                "source_code": data["code"], "warnings": [INFERRED_NOTE]}
+                elif allow_pending:
+                    data["pending_support"] = True
+                else:
+                    raise ValueError("A caixa precisa de referência explícita a um poste.")
             if kind == "cable":
                 for end, label in (("origin", "Origem"), ("destination", "Destino")):
                     raw = read_field(row, options, end)
@@ -344,6 +391,8 @@ def plan_rows(rows, existing, options, catalog=None):
         except ValueError as error:
             report["reason"] = str(error)
             block(row, data)
+            if pole_plan and kind == "pole":
+                pole_plan.block(data["geometry"])
             continue
         if auto and kind == "cable" and not all(end in dependencies for end in ("origin", "destination")):
             report["warnings"].append("Origem e/ou destino não informados; não serão inventados.")
@@ -355,5 +404,7 @@ def plan_rows(rows, existing, options, catalog=None):
             continue
         result = (kind, "row", row.number)
         aliases(row, data, result)
+        if pole_plan and kind == "pole":
+            pole_plan.register(data["geometry"], result, data["code"], dependencies.get("pop"))
         report["status"] = "ready"
     return accepted, list(reports.values())

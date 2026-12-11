@@ -11,6 +11,7 @@ from pydantic import StringConstraints
 from .db import database
 from .geogrid_kml import MAX_UPLOAD, read_placemarks
 from .geogrid_plan import plan_rows, table_for
+from .geogrid_support import PolePlanner, annotate, INFERRED_NOTE
 from .schemas import InventoryModel, Key
 
 
@@ -27,6 +28,7 @@ class ImportOptions(InventoryModel):
     destination_field: FieldName | None = None
     pole_field: FieldName | None = None
     allow_pending_ctos: bool | None = None
+    auto_supports: bool | None = None
     profile: Literal["manual", "maps_noc"] = "manual"
     pop_field: FieldName | None = None
     strands_field: FieldName | None = None
@@ -56,10 +58,10 @@ def load_plan(upload, options, db, locking=False):
     if len({field for row in rows for field in row.attributes}) > 512:
         raise HTTPException(422, "Divida a importação em lotes com até 512 campos distintos.")
     existing = db.execute(
-        """SELECT id, code, name, 'pop' AS kind, ST_AsGeoJSON(geom, 15)::jsonb AS geometry, deleted_at IS NULL AS active FROM noc.site
-           UNION ALL SELECT id, code, coalesce(name, code), kind, ST_AsGeoJSON(geom, 15)::jsonb, deleted_at IS NULL FROM noc.asset
-           UNION ALL SELECT id, code, coalesce(name, code), 'cable', ST_AsGeoJSON(geom, 15)::jsonb, deleted_at IS NULL FROM noc.cable
-           UNION ALL SELECT id, code, name, 'cto', ST_AsGeoJSON(geom, 15)::jsonb, false
+        """SELECT id, code, name, 'pop' AS kind, ST_AsGeoJSON(geom, 15)::jsonb AS geometry, deleted_at IS NULL AS active, NULL::bigint AS site_id FROM noc.site
+           UNION ALL SELECT id, code, coalesce(name, code), kind, ST_AsGeoJSON(geom, 15)::jsonb, deleted_at IS NULL, site_id FROM noc.asset
+           UNION ALL SELECT id, code, coalesce(name, code), 'cable', ST_AsGeoJSON(geom, 15)::jsonb, deleted_at IS NULL, NULL::bigint FROM noc.cable
+           UNION ALL SELECT id, code, name, 'cto', ST_AsGeoJSON(geom, 15)::jsonb, false, site_id
              FROM noc.geogrid_pending_cto WHERE resolved_at IS NULL"""
     ).fetchall()
     settings = options.model_dump(exclude={"token"})
@@ -71,6 +73,9 @@ def load_plan(upload, options, db, locking=False):
             "SELECT kind, code FROM noc.catalog_type_code"
         ).fetchall()}
     accepted, reports = plan_rows(rows, existing, settings, catalog)
+    if any(data["kind"] == "splice" for data in accepted.values()):
+        if not db.execute("SELECT 1 FROM noc.schema_migration WHERE version=37").fetchone():
+            raise HTTPException(503, "Atualize o esquema do inventário (migração 037) para importar caixas de emenda.")
     if sum(data.get("strands") or 0 for data in accepted.values()) > 30_000:
         raise HTTPException(422, "Divida a importação em lotes com até 30.000 fibras declaradas.")
     token = sha256(upload + json.dumps([settings, accepted, reports], sort_keys=True).encode()).hexdigest()
@@ -148,6 +153,8 @@ def create_import(upload: Upload, options: Options, db: Database):
     for number, data in accepted.items():
         if data.get("pending_support"):
             details = {key: data.get(key) for key in ("notes", "capacity", "vendor", "model")}
+            if data.get("support_review_required"):
+                details["support_review_required"] = data["support_review_required"]
             pending[number] = db.execute(
                 """INSERT INTO noc.geogrid_pending_cto (batch_id, code, name, geom, details, source, site_id)
                    VALUES (%s, %s, %s, ST_GeomFromGeoJSON(%s), %s, %s, %s) RETURNING id""",
@@ -174,8 +181,18 @@ def create_import(upload: Upload, options: Options, db: Database):
         """UPDATE noc.geogrid_import SET revision_end = (SELECT COALESCE(max(id), 0) FROM noc.inventory_revision),
                  report = %s WHERE id = %s""", (Jsonb(summary), batch["id"]),
     )
+    def provenance(number):
+        data = accepted[number]
+        if data.get("generated_support"):
+            return {"generated_support": True, "method": "box_coordinates",
+                    "derived_from_boxes": data["derived_from_boxes"], "geometry": data["geometry"]}
+        source = source_metadata(sources[number])
+        if data.get("support_assignment"):
+            source["support_assignment"] = data["support_assignment"]
+        return source
+
     members = [{"entity": table_for(accepted[number]["kind"]), "record_id": record_id,
-                "source": source_metadata(sources[number])} for number, record_id in imported.items()]
+                "source": provenance(number)} for number, record_id in imported.items()]
     db.execute(
         """INSERT INTO noc.geogrid_import_record (batch_id, entity, record_id, source)
            SELECT %s, entity, record_id, source
@@ -217,17 +234,113 @@ def resolve_pending_cto(pending_id: Key, resolution: PendingCtoResolution, db: D
         if not db.execute("SELECT 1 FROM noc.site WHERE id = %s AND deleted_at IS NULL", (site_id,)).fetchone():
             raise HTTPException(409, "O POP desta CTO não está ativo.")
         references["pop"] = ("pop", "existing", site_id)
+    asset_id = promote_pending(db, pending, references)
+    return {"id": asset_id, "code": pending["code"], "mount_id": pole["id"]}
+
+
+def promote_pending(db, pending, references, assignment=None):
+    details = dict(pending["details"])
+    source = dict(pending["source"])
+    if assignment:
+        details["notes"] = annotate(details.get("notes") or "", INFERRED_NOTE)
+        source["support_assignment"] = assignment
     asset_id = store_element(db, {
-        **pending["details"], "kind": "cto", "code": pending["code"], "name": pending["name"],
+        **details, "kind": "cto", "code": pending["code"], "name": pending["name"],
         "geometry": pending["geometry"], "references": references,
     }, {})
     db.execute(
         "INSERT INTO noc.geogrid_import_record (batch_id, entity, record_id, source) VALUES (%s, 'asset', %s, %s)",
-        (pending["batch_id"], asset_id, Jsonb(pending["source"])),
+        (pending["batch_id"], asset_id, Jsonb(source)),
     )
     db.execute("UPDATE noc.geogrid_pending_cto SET resolved_asset_id = %s, resolved_at = now() WHERE id = %s",
-               (asset_id, pending_id))
-    return {"id": asset_id, "code": pending["code"], "mount_id": pole["id"]}
+               (asset_id, pending["id"]))
+    return asset_id
+
+
+def plan_pending_supports(db, locking=False):
+    if locking:
+        db.execute("SELECT noc.lock_geogrid_inventory()")
+    pending = db.execute(
+        """SELECT id, batch_id, code, name, site_id, details, source,
+                  ST_AsGeoJSON(geom, 15)::jsonb AS geometry
+           FROM noc.geogrid_pending_cto WHERE resolved_at IS NULL ORDER BY id LIMIT 3001"""
+    ).fetchall()
+    if len(pending) > 3000:
+        raise HTTPException(422, "Há mais de 3.000 pendências; divida a revisão em lotes menores.")
+    assets = db.execute(
+        """SELECT id, code, kind, site_id, deleted_at IS NULL AS active,
+                  ST_AsGeoJSON(geom, 15)::jsonb AS geometry FROM noc.asset"""
+    ).fetchall()
+    sites = {row["id"] for row in db.execute("SELECT id FROM noc.site WHERE deleted_at IS NULL").fetchall()}
+    asset_codes = {row["code"].casefold() for row in assets}
+    reserved = {("asset", code) for code in asset_codes | {row["code"].casefold() for row in pending}}
+    planner = PolePlanner(assets, reserved, 1)
+    pole_sites = {row["id"]: row["site_id"] for row in assets if row["kind"] == "pole" and row["active"]}
+    accepted, reports = [], []
+    for row in pending:
+        report = {"id": row["id"], "code": row["code"], "status": "review"}
+        reports.append(report)
+        try:
+            if row["details"].get("support_review_required"):
+                raise ValueError(row["details"]["support_review_required"])
+            if row["code"].casefold() in asset_codes:
+                raise ValueError("O código da CTO já existe.")
+            if row["site_id"] and row["site_id"] not in sites:
+                raise ValueError("POP da CTO não está ativo.")
+            site = ("pop", "existing", row["site_id"]) if row["site_id"] else None
+            target, assignment, _ = planner.choose(row["geometry"], site, row["code"])
+            if target[1] == "existing" and pole_sites.get(target[2]) and pole_sites[target[2]] not in sites:
+                raise ValueError("POP do poste coincidente não está ativo.")
+        except ValueError as error:
+            report["reason"] = str(error)
+            continue
+        accepted.append((row, target, assignment))
+        report.update(status="ready", **assignment)
+    token = sha256(json.dumps([accepted, planner.generated, reports], sort_keys=True, default=str).encode()).hexdigest()
+    return accepted, planner.generated, reports, token
+
+
+def pending_support_summary(accepted, generated, reports, token):
+    return {"token": token, "rows": reports, "ready": len(accepted), "generated_poles": len(generated),
+            "review": len(reports) - len(accepted)}
+
+
+class PendingSupportConfirmation(InventoryModel):
+    token: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+@router.post("/pending-ctos/auto-support/preview")
+def preview_pending_supports(db: Database):
+    return pending_support_summary(*plan_pending_supports(db))
+
+
+@router.post("/pending-ctos/auto-support/confirm")
+def confirm_pending_supports(data: PendingSupportConfirmation, db: Database):
+    accepted, generated, reports, token = plan_pending_supports(db, locking=True)
+    if data.token != token:
+        raise HTTPException(409, "A prévia mudou. Revise as pendências novamente.")
+    if not accepted:
+        raise HTTPException(422, "Nenhuma CTO apta para vincular automaticamente.")
+    imported = {}
+    for number, pole in generated.items():
+        pole_id = store_element(db, pole, {})
+        imported[number] = pole_id
+        first = next(row for row, target, _ in accepted if target[1] == "row" and target[2] == number)
+        db.execute(
+            "INSERT INTO noc.geogrid_import_record (batch_id, entity, record_id, source) VALUES (%s, 'asset', %s, %s)",
+            (first["batch_id"], pole_id, Jsonb({"generated_support": True, "method": "pending_cto_coordinates",
+                                              "derived_from_boxes": pole["derived_from_boxes"], "geometry": pole["geometry"]})),
+        )
+    for row, target, assignment in accepted:
+        pole_id = target[2] if target[1] == "existing" else imported[target[2]]
+        pole = db.execute("SELECT site_id FROM noc.asset WHERE id=%s", (pole_id,)).fetchone()
+        references = {"pole": ("pole", "existing", pole_id)}
+        site_id = row["site_id"] or pole["site_id"]
+        if site_id:
+            references["pop"] = ("pop", "existing", site_id)
+        promote_pending(db, row, references, assignment)
+    return pending_support_summary(accepted, generated, reports, token)
+
 
 
 @router.get("/imports")

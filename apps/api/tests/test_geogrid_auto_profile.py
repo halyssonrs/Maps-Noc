@@ -42,7 +42,7 @@ def fixture(tag):
 
 def test_auto_profile_infers_known_capacity_and_generates_unique_poles_without_guessing():
     rows = read_placemarks(fixture("TESTE"), "rede.kmz")
-    accepted, reports = plan_rows(rows, [], {"profile": "maps_noc"}, {"pole": "01", "cto": "02", "cable": "CAT-CABO"})
+    accepted, reports = plan_rows(rows, [], {"profile": "maps_noc", "auto_supports": False}, {"pole": "01", "cto": "02", "cable": "CAT-CABO"})
     assert reports[0]["code"] == "POSTE-KMZ-000001"
     assert reports[1]["code"] == "POSTE-KMZ-000002"
     assert [r["catalog_code"] for r in reports[:4]] == ["01", "01", "02", "02"]
@@ -89,7 +89,7 @@ def test_auto_profile_persists_catalog_colors_pending_and_is_idempotent():
     route = base + "/geogrid"
     tag = uuid4().hex[:8]
     payload = fixture(tag)
-    params = {"filename": "rede.kmz", "profile": "maps_noc"}
+    params = {"filename": "rede.kmz", "profile": "maps_noc", "auto_supports": "false"}
     baseline = client.get(base).json()
     def preview():
         response = client.post(route + "/preview", params=params, content=payload)

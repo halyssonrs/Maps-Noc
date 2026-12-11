@@ -433,8 +433,28 @@ no mesmo arquivo. Reaproveitar referência de duplicidade exige uma única
 feição existente ativa equivalente em tipo, nome e geometria; conflitos
 não conferem permissão para ligar a um elemento diferente.
 
-CTOs sem poste são pendências por padrão no perfil automático, permanecendo
-fora da topologia. O relatório alerta sobre capacidade sem evidência,
-terminações ausentes e códigos de catálogo não cadastrados. Não se criam
-novos suportes, portas ou fusões. O histórico e o desfazimento de lote
-reutilizam as migrações 018/025, sem nova migração.
+O perfil automático inicialmente guardava CTOs sem poste como pendências (o comportamento continua disponível ao desativar a geração de suportes). O relatório alerta sobre capacidade sem evidência,
+terminações ausentes e códigos de catálogo não cadastrados. A etapa inicial não criava suportes, portas ou fusões; a evolução abaixo permite suportes inferidos sob confirmação.
+
+### Importação de suportes aéreos e caixas de emenda
+
+O plano `geogrid_support.PolePlanner` aplica a opção `auto_supports`
+(predefinida no perfil `maps_noc`), somente quando falta uma referência
+explícita. Compara coordenadas na precisão de nove casas decimais do mapa
+e nunca usa um raio de proximidade. Reaproveita uma única feição de poste
+ativa, do inventário ou do lote; pontos conflitantes, suportes arquivados
+sem alternativa ativa e POPs incompatíveis bloqueiam a inferência.
+Se necessário, reserva código exclusivo no namespace de importação e
+insere um poste antes da caixa, dentro da mesma transação de confirmação.
+CTOs e CEOs coincidentes compartilham a mesma referência. O registro
+gerado e a caixa recebem anotação de origem e metadados no relatório
+e em `geogrid_import_record.source`; a inferência não equivale a vistoria
+física. Não se geram fusões, portas ou terminações por coincidência.
+
+A migração 037 inclui CEOs nas exclusões controladas pelo desfazimento
+de lote, mantendo a verificação de revisão e dependências. O endpoint
+de planejamento de pendências usa o mesmo planejador, uma prévia sem
+escrita e um token recalculado sob bloqueio antes de confirmar a promoção
+de CTOs. Lotes originais com pendências promovidas não são reversíveis
+por esse mecanismo, como no fluxo manual. A tela desloca somente os
+ícones co-localizados (pole/CEO), mantendo a geometria original.
