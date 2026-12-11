@@ -326,3 +326,17 @@ incluindo a regressão de incidentes/Telegram, dois testes do importador
 reexecutados com o papel operacional `soul_api`, oito testes Chromium dos
 fluxos de correlação, importação e painel NOC, build de produção e
 configuração Compose base/produção. Dados de teste exclusivamente fictícios.
+
+### Mapa operacional centrado nas CTOs
+
+A consulta PPPoE continua alimentando a análise geográfica de falhas nos
+bastidores. A camada de suspeitas contém apenas CTOs com impacto coletivo e
+traçados candidatos; não projeta posições nem disponibilidade de assinantes.
+A camada manual de clientes começa desligada e, se habilitada, mostra registros
+neutros do inventário. A agregação por CTO, a comparação online e as regras de
+diagnóstico/Telegram permanecem disponíveis, sem mudanças na API ou banco.
+
+Validação: 15 testes Chromium em modo local/simulado (seis cenários externos
+ou dependentes de API ignorados); três testes de localização reexecutados com
+sucesso após o ajuste final. Build e Compose base/produção passaram. A suíte
+API sem banco executou 114 testes, com 63 dependentes de banco ignorados.

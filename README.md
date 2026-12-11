@@ -597,15 +597,23 @@ com a posição dos clientes já cadastrados no inventário. A distância client
 Clientes com serviços ativos associados a ONUs distintas são excluídos dessa
 comparação visual. A extensão cartográfica soma os traçados dos cabos candidatos.
 
-Clique em **Ver trechos no mapa** (ou **Ver região de atendimento** quando não
-houver um candidato): traços laranja indicam cabos suspeitos; círculos laranja
-identificam os clientes vinculados às ONUs afetadas e as CTOs que os atendem;
-verde-água identifica a comparação online e amarelo uma CTO com ONUs dos dois
-grupos. As posições de atendimento não indicam necessariamente a localização do
+A visualização operacional destaca automaticamente somente CTOs afetadas
+por uma hipótese coletiva e cabos suspeitos. Clique em **Ver trechos no mapa**
+(ou **Ver CTOs afetadas** quando não houver um candidato) para enquadrar a
+infraestrutura. Traços laranja indicam cabos candidatos; círculos laranja
+indicam CTOs com ONUs afetadas e amarelo uma CTO com ONUs dos dois grupos.
+O PPPoE e as coordenadas dos clientes são evidências internas, não são
+marcadores individuais do incidente. CTOs apenas de comparação mantêm sua
+aparência normal. A camada **Clientes** começa desligada; habilitá-la
+manualmente mostra os registros de inventário sem colorir pelo estado PPPoE.
+A análise e a consulta autorizada continuam disponíveis no painel.
+
+As posições de atendimento não indicam necessariamente a localização do
 corte. Só a topologia validada e as evidências ópticas/RADIUS determinam as
-hipóteses de cabo/fibra. A camada não aumenta confiança nem envia avisos por
-proximidade geográfica. A lista e o mapa mostram o contexto de atendimento;
-o Telegram continua sem coordenadas ou logins de assinantes.
+hipóteses de cabo/fibra. Queda isolada e hipótese de OLT/PON/energia não criam
+um destaque de suspeita de rompimento na CTO. A camada não aumenta confiança
+nem envia avisos por proximidade geográfica. O Telegram continua sem
+coordenadas ou logins de assinantes.
 
 A etapa não exige nova migração. Atualize API e frontend. O piloto real depende
 da disponibilidade e autorização das fontes, da revisão das coordenadas e dos

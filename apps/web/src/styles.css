@@ -1233,6 +1233,5 @@ h3.inv-section-title { justify-content: flex-start; }
 
 .suspect-map-key { flex-wrap: wrap; max-width: calc(100% - 32px); }
 .incident-geo-affected { color: #ffb47d; }
-.incident-geo-comparison { color: #4cdec0; }
 
 .incident-geo-mixed { color: #f9cc74; }

@@ -1,4 +1,4 @@
-import { incidentGeography } from './incidentGeography';
+import { incidentCtoFeatures } from './incidentGeography';
 import { cableMapPalette } from './cableMapColors';
 import {
   Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, House, Layers3, MapPin,
@@ -67,7 +67,7 @@ const SpliceEditor = lazy(() => import('./SpliceEditor').then(module => ({ defau
 
 export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
-    pop: true, equipment: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: true,
+    pop: true, equipment: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: false,
   });
   const [clustering, setClustering] = useState(true);
   const [drawer, setDrawer] = useState(false);
@@ -185,13 +185,13 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }, [deepLink, role]);
   const nocView = useMemo(() => nocData ? sliceNoc(nocData, nocFilters) : null, [nocData, nocFilters]);
   const suspectFeatures = useCallback((ponId: number | null): FeatureCollection => {
-    const candidateIds = new Set(nocView?.localizations
-      .filter(row => ponId === null || row.pon_id === ponId).flatMap(row => row.candidates.map(item => item.cable_id)));
+    const rows = nocView?.localizations.filter(row => ponId === null || row.pon_id === ponId) ?? [];
+    const candidateIds = new Set(rows.flatMap(row => row.candidates.map(item => item.cable_id)));
     const cables: FeatureCollection['features'] = (inventory?.cables ?? []).filter(cable => candidateIds.has(cable.id))
       .map(cable => ({ type: 'Feature', geometry: cable.geometry, properties: { cable_id: cable.id, cable: cable.code } }));
-    // Exact observed cohort only, displayed after operator selects a PON.
-    const row = ponId === null ? undefined : nocView?.localizations.find(item => item.pon_id === ponId);
-    return { type: 'FeatureCollection', features: [...cables, ...(row ? incidentGeography(inventory, row).features : [])] };
+    // The live overlay contains only physical network assets, even with the
+    // customer inventory layer manually enabled.
+    return { type: 'FeatureCollection', features: [...cables, ...incidentCtoFeatures(inventory, rows)] };
   }, [nocView, inventory]);
   const savedSuspects = useMemo<FeatureCollection | null>(() => {
     if (!incidentFocus) return null;
@@ -208,6 +208,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   function locateFault(ponId: number) {
     setIncidentFocus(null);
     setFaultPon(ponId);
+    setVisible(current => ({ ...current, customer: false }));
     const features = suspectFeatures(ponId);
     if (features.features.length) {
       if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false);
@@ -250,17 +251,16 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     for (const cto of nocView.ctos) {
       if (cto.down) status.set(cto.id, visibleState('affected'));
     }
-    const customerStates = new Map([...nocView.customers].map(([id, state]) => [id, visibleState(state)]));
     const linkStates = new Map(nocView.backbone.map(link => [link.id, visibleState(link.state)]));
     const visibleInventory = nocView.scoped ? {
       ...inventory,
       sites: inventory.sites.filter(row => nocView.sites.has(row.id)),
       assets: inventory.assets.filter(row => nocView.assets.has(row.id)),
-      customers: inventory.customers.filter(row => customerStates.has(row.id)),
+      customers: inventory.customers.filter(row => nocView.customers.has(row.id)),
       cables: inventory.cables.filter(row => nocView.cables.has(row.id)),
       backbone: inventory.backbone.filter(row => linkStates.has(row.id)),
     } : inventory;
-    return networkFrom(visibleInventory, status, customerStates, linkStates);
+    return networkFrom(visibleInventory, status, linkStates);
   }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
   const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : demoEnabled && !role ? undefined : [], [inventoryForMap, role]);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
@@ -805,10 +805,9 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
             {Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
               <i aria-hidden="true" /><span>{incidentFocus ? `Incidente #${incidentFocus.id} · ${incidentFocus.resolved_at ? 'recuperado' : 'em aberto'}` :
-                faultPon === null ? 'Trechos suspeitos' : 'Região de atendimento desta PON'}</span>
-              {faultPon !== null && mapSuspects?.features.some(feature => feature.properties?.geo_status) && <>
-                <span className="incident-geo-affected">● Vinculados a ONUs afetadas</span>
-                <span className="incident-geo-comparison">● Comparação online</span>
+                faultPon === null ? 'CTOs e trechos suspeitos' : 'CTOs e trechos desta PON'}</span>
+              {mapSuspects?.features.some(feature => feature.properties?.geo_status) && <>
+                <span className="incident-geo-affected">● CTO com ONUs afetadas</span>
                 {mapSuspects?.features.some(feature => feature.properties?.geo_status === 'mixed') && <span className="incident-geo-mixed">● CTO com ambos</span>}
               </>}
               {(faultPon !== null || incidentFocus) && <button type="button" className="plain-button"
@@ -919,7 +918,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
           canConfigure={role !== 'operator'} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}
           cables={inventory?.cables ?? []} inventory={inventory} onLocateIncident={locateFault}
-          onOpenIncident={incident => { setIncidentFocus(incident); setFaultPon(null);
+          onOpenIncident={incident => { setIncidentFocus(incident); setFaultPon(null); setVisible(current => ({ ...current, customer: false }));
             if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false); }}
           onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}
           onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}

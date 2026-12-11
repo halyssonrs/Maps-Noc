@@ -63,7 +63,7 @@ test('link de aviso abre um incidente recuperado e destaca o trecho salvo', asyn
   })).toEqual([[21, true]]);
 });
 
-test('compara CTOs e clientes georreferenciados sem criar ponto de rompimento', async ({ page }) => {
+test('usa coordenadas nos bastidores e destaca somente a CTO afetada e o cabo', async ({ page }) => {
   const point = (x: number, y: number) => ({ type: 'Point', coordinates: [x, y] });
   const cto = (id: number, x: number) => ({ id, name: 'CTO teste', code: `CTO-${id}`, kind: 'cto', geometry: point(x, -4.5), notes: '' });
   const customer = (id: number, x: number) => ({ id, name: 'Cliente teste', code: `CLI-${id}`, geometry: point(x, -4.501), notes: '' });
@@ -80,7 +80,8 @@ test('compara CTOs e clientes georreferenciados sem criar ponto de rompimento', 
     sites: [], olts: [{ id: 1, code: 'OLT-TESTE', site_id: null, state: 'online' }],
     ports: [{ id: 101, olt_id: 1, label: 'PON 1', state: 'online' }], onus: [], ctos: [], alarms: [], backbone: [],
     asset_states: {}, asset_sites: {}, scope_assets: {}, scope_cables: { 20: [101] },
-    radius: 'ok', zabbix: { last_success: null, state: 'unavailable' }, sessions: [],
+    radius: 'ok', zabbix: { last_success: null, state: 'unavailable' },
+    sessions: [{ customer_id: 1, pon_id: 101, state: 'offline' }, { customer_id: 3, pon_id: 101, state: 'online' }],
     localization: { mode: 'demo', quality: 'ok', unmapped_service_count: 0, results: [
       { olt_id: 1, pon_id: 101, outcome: 'candidate', confidence: 'low', affected_onu_ids: [101, 102],
         affected_cto_ids: [11], comparison_onu_count: 2, comparison_onu_ids: [103, 104], comparison_cto_ids: [11, 12],
@@ -89,19 +90,39 @@ test('compara CTOs e clientes georreferenciados sem criar ponto de rompimento', 
     ] },
   })));
   await page.goto('/');
+  const clients = page.getByRole('switch', { name: /Clientes/ });
+  await expect(clients).not.toBeChecked();
+  const clientMarkers = () => page.evaluate(async () => {
+    const map = (window as any).__soulMap;
+    const data = await map.getSource('noc-nodes').getData();
+    return data.features.filter((f: any) => f.properties.kind === 'customer')
+      .map((f: any) => f.properties.operational_status ?? null);
+  });
+  await expect.poll(clientMarkers).toEqual([]);
+  // Manual inventory access remains possible, but no individual PPPoE status
+  // is passed to map features.
+  await clients.check();
+  await expect.poll(clientMarkers).toEqual([null, null, null, null, null]);
   await page.getByRole('button', { name: 'Painel NOC' }).click();
   const location = page.getByRole('region', { name: 'Localização de falhas' });
+  await expect(location).toContainText('CTOs com ONUs afetadas: CTO-11');
   await expect(location).toContainText('2 cliente(s) vinculado(s) às ONUs afetadas · 2 vinculado(s) às ONUs online');
   await location.getByText('Comparação por CTO', { exact: true }).click();
   await expect(location.getByText(/CTO-11: 2 afetados \/ 1 comparação/)).toBeVisible();
   await expect(location.getByText(/CTO-12: 0 afetados \/ 1 comparação/)).toBeVisible();
   if (process.env.SOUL_GEO_PANEL_SCREENSHOT) await page.screenshot({ path: process.env.SOUL_GEO_PANEL_SCREENSHOT });
-  await location.getByRole('button', { name: 'Ver trechos no mapa' }).click();
+  // Live dashboard already marks the affected CTO without a user click.
   await expect.poll(() => page.evaluate(async () => {
     const data = await (window as any).__soulMap.getSource('noc-suspects').getData();
     return data.features.map((f: any) => [f.geometry.type, f.properties.geo_kind ?? 'cable', f.properties.geo_status ?? f.properties.cable]);
-  })).toEqual([['LineString','cable','RAMAL-GEO'], ['Point','customer','affected'], ['Point','customer','affected'],
-    ['Point','customer','comparison'], ['Point','customer','comparison'], ['Point','cto','mixed'], ['Point','cto','comparison']]);
+  })).toEqual([['LineString','cable','RAMAL-GEO'], ['Point','cto','mixed']]);
+  await location.getByRole('button', { name: 'Ver trechos no mapa' }).click();
+  await expect(clients).not.toBeChecked();
+  await expect.poll(clientMarkers).toEqual([]);
+  await expect.poll(() => page.evaluate(async () => {
+    const data = await (window as any).__soulMap.getSource('noc-suspects').getData();
+    return data.features.map((f: any) => [f.geometry.type, f.properties.geo_kind ?? 'cable', f.properties.geo_status ?? f.properties.cable]);
+  })).toEqual([['LineString','cable','RAMAL-GEO'], ['Point','cto','mixed']]);
   await expect(page.getByText('● CTO com ambos')).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const map = (window as any).__soulMap;

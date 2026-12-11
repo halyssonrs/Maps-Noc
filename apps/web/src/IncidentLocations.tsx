@@ -37,7 +37,7 @@ export function IncidentLocations({ report, rows, cables, inventory, ports, olts
   const readable = rows.filter(row => row.outcome !== 'no_event').sort((a, b) => weight(a) - weight(b));
   return <section className="inv-stack" aria-label="Localização de falhas">
     <h3>Localização de falhas</h3>
-    <p className="inv-muted">Mostra trechos prováveis pelo inventário. Não confirma um rompimento nem aponta a casa do cliente.</p>
+    <p className="inv-muted">Usa o PPPoE e as coordenadas para comparar CTOs sem mostrar assinantes no mapa. O trecho é uma hipótese, não uma confirmação de rompimento.</p>
     {report?.mode === 'demo' && <p className="inv-muted">Dados de demonstração</p>}
     {report?.quality === 'mixed' && <p className="inv-muted">Fontes de teste e fontes reais não são combinadas.</p>}
     {report?.quality === 'disabled' && <p className="inv-muted">Accounting RADIUS desativado.</p>}
@@ -49,27 +49,31 @@ export function IncidentLocations({ report, rows, cables, inventory, ports, olts
       const olt = olts.find(asset => asset.id === row.olt_id);
       const hasGeometry = row.candidates.some(candidate => byCable.has(candidate.cable_id));
       const geo = incidentGeography(inventory, row);
+      const ctoCodes = new Set(row.affected_cto_ids);
+      const affectedBoxes = (inventory?.assets ?? []).filter(asset => asset.kind === 'cto' && ctoCodes.has(asset.id));
       return <article className="inv-record incident-location" key={row.pon_id} data-outcome={row.outcome}>
         <strong>{outcomeLabels[row.outcome]} · {olt?.code ?? 'OLT'} / {pon?.label ?? 'PON'}</strong>
         <small>{row.affected_onu_ids.length} ONU(s) · {row.affected_cto_ids.length} CTO(s)
           {row.confidence !== 'none' ? ` · Confiança ${row.confidence === 'medium' ? 'média' : 'baixa'}` : ''}</small>
+        {affectedBoxes.length > 0 && <p><strong>CTOs com ONUs afetadas:</strong> {affectedBoxes.slice(0, 12).map(box => box.code).join(' · ')}
+          {affectedBoxes.length > 12 && ` · +${affectedBoxes.length - 12}`}</p>}
         {row.candidates.length > 0 && <ul>{row.candidates.map(candidate => <li key={candidate.cable_id}>
           {byCable.get(candidate.cable_id)?.code ?? `Cabo #${candidate.cable_id}`}
           {candidate.scope === 'fiber' ? ` · falha parcial, ${candidate.fiber_ids.length} fibra(s) candidata(s)` : ''}
         </li>)}</ul>}
-        {(geo.features.length > 0 || geo.candidateMeters > 0) && <div className="inv-stack">
+        {(geo.affectedCtos > 0 || geo.comparisonCtos > 0 || geo.candidateMeters > 0) && <div className="inv-stack">
           <small>Contexto geográfico · {geo.affectedCustomers} cliente(s) vinculado(s) às ONUs afetadas · {geo.comparisonCustomers} vinculado(s) às ONUs online da comparação</small>
           <small>{geo.affectedCtos} CTO(s) com ONUs afetadas · {geo.comparisonCtos} CTO(s) apenas de comparação</small>
           {geo.candidateMeters > 0 && <small>Extensão cartográfica dos trechos candidatos: {formatDistance(geo.candidateMeters)}</small>}
           {geo.ctos.length > 0 && <details><summary>Comparação por CTO</summary><ul>
             {geo.ctos.slice(0, 50).map(cto => <li key={cto.code}>{cto.code}: {cto.affected} afetados / {cto.comparison} comparação ·
               maior distância cliente–CTO em linha reta: {formatDistance(cto.maximumDistance)}</li>)}
-            {geo.ctos.length > 50 && <li>Mais {geo.ctos.length - 50} CTOs no mapa.</li>}
+            {geo.ctos.length > 50 && <li>Mais {geo.ctos.length - 50} CTOs na comparação.</li>}
           </ul></details>}
           <small className="inv-muted">As posições ajudam a orientar a equipe, não definem o ponto de corte. A distância em linha reta não é a metragem da fibra.</small>
         </div>}
         {(hasGeometry || geo.features.length > 0) && <button type="button" className="inv-secondary" onClick={() => onLocate(row.pon_id)}>
-          <Crosshair size={15} /> {hasGeometry ? 'Ver trechos no mapa' : 'Ver região de atendimento'}
+          <Crosshair size={15} /> {hasGeometry ? 'Ver trechos no mapa' : 'Ver CTOs afetadas'}
         </button>}
         {row.evidence.length > 0 && <details><summary>Ver evidências</summary><ul>{row.evidence.map(item =>
           <li key={item.kind}>{item.source} · {evidenceLabels[item.kind] ?? 'Amostra'} ({item.count})</li>)}</ul></details>}

@@ -401,7 +401,7 @@ export function portLabel(port: Port, data: Inventory): string {
 }
 
 export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
-                            customers?: Map<number, MapState>, backbone?: Map<number, MapState>) {
+                            backbone?: Map<number, MapState>) {
   const styleKind: Partial<Record<AssetKind, PointKind>> = {
     olt: 'pop', router: 'pop', switch: 'pop', pole: 'pole', cto: 'cto', splice: 'splice',
     splitter: 'splitter', ont: 'ont', odf: 'splice',
@@ -414,7 +414,7 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
       status: statuses?.get(record.id) ?? (['olt', 'ont', 'router', 'switch'].includes(record.kind) ? 'unavailable' : undefined),
       assetId: record.id, markerIcon: isOpticalMarkerKind(record.kind) ? markerSprite(record.kind, record.marker_color)
         : isHardwareKind(record.kind) ? hardwareSprite(record.kind, record.marker_color, [record.vendor, record.model].filter(Boolean).join(" "), record.marker_style) : undefined })),
-    ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: customers?.get(record.id), assetId: undefined, markerIcon: undefined })),
+    ...data.customers.map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: undefined, assetId: undefined, markerIcon: undefined })),
   ].map(({ record, kind, description, status, assetId, markerIcon }) => ({
     type: 'Feature', geometry: record.geometry,
     properties: {

@@ -370,7 +370,11 @@ cruza esses IDs com o inventário protegido do navegador, sem publicar
 coordenadas de clientes em WebSocket/Telegram. A projeção exclui assinantes com
 múltiplas ONUs ativas divergentes, separa os grupos, indica CTO com observações
 mistas e calcula distância geodésica cliente–CTO em linha reta e extensão dos
-traçados existentes. Os círculos são contexto de atendimento, não um polígono
-de rompimento ou trilateração. Caso existam vários cabos possíveis, todos
-permanecem candidatos. A visualização por PON é temporária; o histórico de
-incidentes continua independente dos dados privados de clientes.
+traçados existentes. A camada operacional produz apenas geometrias de cabos
+e de CTOs com evidência coletiva; não produz geometrias ou estados PPPoE de
+clientes. A camada manual de inventário começa desligada e nunca recebe
+estados PPPoE. Os círculos de CTO são contexto de atendimento, não um polígono
+de rompimento ou trilateração. CTOs somente de comparação não são realçadas.
+Caso existam vários cabos possíveis, todos permanecem candidatos. A
+visualização por PON é temporária; o histórico de incidentes continua
+independente dos dados privados de clientes.

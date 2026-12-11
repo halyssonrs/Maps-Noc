@@ -28,9 +28,6 @@ export function incidentGeography(data: Inventory | null, row: Localization) {
     if (!customerOnus.has(service.customer_id)) customerOnus.set(service.customer_id, new Set());
     customerOnus.get(service.customer_id)!.add(onu);
   }
-  function feature(kind: 'customer' | 'cto', status: 'affected' | 'comparison' | 'mixed', geometry: Feature['geometry']) {
-    features.push({ type: 'Feature', geometry, properties: { geo_kind: kind, geo_status: status } });
-  }
   for (const customer of data.customers) {
     const ids = customerOnus.get(customer.id);
     // Multiple unrelated ONU associations are not reliable spatial evidence.
@@ -48,29 +45,44 @@ export function incidentGeography(data: Inventory | null, row: Localization) {
     }
     if (status === 'affected') {
       counts.affectedCustomers++;
-      feature('customer', 'affected', customer.geometry);
     } else if (status === 'comparison') {
       counts.comparisonCustomers++;
-      feature('customer', 'comparison', customer.geometry);
     }
   }
   for (const asset of data.assets) {
     if (asset.kind !== 'cto' || !isLocated(asset.geometry?.coordinates)) continue;
     if (affectedCtos.has(asset.id)) {
       counts.affectedCtos++;
-      // A CTO with affected and healthy ONUs must not be declared wholly offline.
-      feature('cto', comparedCtos.has(asset.id) ? 'mixed' : 'affected', asset.geometry);
     } else if (comparedCtos.has(asset.id)) {
       counts.comparisonCtos++;
-      feature('cto', 'comparison', asset.geometry);
     }
   }
   const candidates = new Set(row.candidates.map(c => c.cable_id));
   for (const cable of data.cables) {
     if (candidates.has(cable.id)) counts.candidateMeters += routeLength(cable.geometry.coordinates);
   }
-  return { features, ...counts, ctos: [...byCto.values()].map(group => ({
+  return { features: incidentCtoFeatures(data, [row]), ...counts, ctos: [...byCto.values()].map(group => ({
     code: group.code, affected: group.affected, comparison: group.comparison,
     maximumDistance: group.distances.reduce((max, distance) => Math.max(max, distance), 0),
   })).sort((a, b) => b.affected - a.affected || a.code.localeCompare(b.code)) };
+}
+
+/** Only collective, non-upstream hypotheses are eligible for a CTO map overlay.
+ * PPPoE and subscriber coordinates are never emitted as map features.
+ */
+export function incidentCtoFeatures(data: Inventory | null, rows: Localization[]): Feature[] {
+  if (!data) return [];
+  const impacted = new Set<number>();
+  const comparison = new Set<number>();
+  for (const row of rows) {
+    if (row.affected_onu_ids.length < 2 || ['upstream_or_power', 'isolated', 'no_event'].includes(row.outcome)) continue;
+    for (const id of row.affected_cto_ids) impacted.add(id);
+    for (const id of row.comparison_cto_ids ?? []) comparison.add(id);
+  }
+  return data.assets.filter(asset => asset.kind === 'cto' && impacted.has(asset.id) &&
+    validPosition(asset.geometry?.coordinates) && !(asset.geometry.coordinates[0] === 0 && asset.geometry.coordinates[1] === 0))
+    .map(asset => ({
+      type: 'Feature', geometry: asset.geometry,
+      properties: { geo_kind: 'cto', geo_status: comparison.has(asset.id) ? 'mixed' : 'affected', cto_id: asset.id },
+    }));
 }

@@ -220,10 +220,10 @@ export function installLayers(map: Map, clustering: boolean): void {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['==', ['get', 'archived_incident'], true], '#78bdaf', '#ff9350'], 'line-width': 7, 'line-dasharray': [1.6, .85] } });
   map.addLayer({ id: 'noc-suspect-cohort', type: 'circle', source: 'noc-suspects',
-    filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'geo_status']],
-    paint: { 'circle-radius': ['case', ['==', ['get', 'geo_kind'], 'cto'], 13, 7],
-      'circle-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#4cdec0'],
-      'circle-opacity': .38, 'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#4cdec0'] } });
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'geo_kind'], 'cto'], ['has', 'geo_status']],
+    paint: { 'circle-radius': 13,
+      'circle-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#ff9350'],
+      'circle-opacity': .38, 'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', '#ff9350'] } });
   map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],
