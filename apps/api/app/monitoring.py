@@ -7,6 +7,7 @@ from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from .db import database
+from .port_states import ACTIVE_KINDS, cache_keys, compute_port_states
 from .zabbix_metrics import equipment_state, matching_templates, series, valid_state_values, vendor_name
 
 
@@ -100,6 +101,37 @@ def status(db: Database):
         state, observed = equipment_state(host, samples[row["id"]], matched, now)
         statuses.append({"asset_id": row["asset_id"], "host_id": row["id"], "status": state, "observed_at": observed})
     return {"sync": checkpoint(db), "assets": statuses}
+
+
+@router.get("/port-states")
+def port_states(db: Database, site_id: Annotated[int, Query(gt=0)]):
+    consistent_read(db)
+    now = int(time())
+    sync = checkpoint(db)
+    ports = db.execute(
+        """SELECT p.id, p.asset_id, p.kind, p.label, p.editor_fiber_id, p.zabbix_item_key,
+                  p.zabbix_metric_role, p.zabbix_max_age_seconds, a.kind AS asset_kind, a.vendor
+           FROM noc.port p JOIN noc.asset a ON a.id = p.asset_id
+           WHERE a.site_id = %s AND a.deleted_at IS NULL AND a.kind = ANY(%s)
+           AND p.editor_fiber_id IS NULL
+           AND (p.zabbix_metric_role = 'interface_state' OR (a.kind = 'olt' AND p.kind = 'pon'))
+           ORDER BY p.id""", (site_id, list(ACTIVE_KINDS)),
+    ).fetchall()
+    asset_ids = sorted({p["asset_id"] for p in ports})
+    hosts = db.execute(
+        f"""SELECT b.asset_id, h.* FROM ({BINDINGS}) b
+            JOIN noc.zabbix_host h ON h.id = b.host_id WHERE b.asset_id = ANY(%s)""",
+        (asset_ids,),
+    ).fetchall() if asset_ids else []
+    host_ids = sorted({h["id"] for h in hosts})
+    rules = [rule for rule in all_rules(db) if rule["metric"] == "pon_state"]
+    keys, patterns = cache_keys(ports, rules)
+    items = db.execute(
+        """SELECT host_id, key, active, supported, sample_at, value FROM noc.zabbix_item
+           WHERE host_id = ANY(%s) AND (key = ANY(%s) OR key LIKE ANY(%s))""",
+        (host_ids, keys, patterns),
+    ).fetchall() if host_ids and (keys or patterns) else []
+    return compute_port_states(ports, hosts, items, rules, sync, now)
 
 
 @router.get("/config")

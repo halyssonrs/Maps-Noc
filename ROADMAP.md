@@ -397,3 +397,7 @@ durante os testes. [Guia](README.md#sangria-seletiva-de-um-cabo-principal).
 
 ## Elevações de switches e roteadores
 - 45 referências físicas Huawei S6730/S6720 e MikroTik (24 imagens CC0 catalogadas e 21 desenhos locais), seleção de modelo e altura nominal, correspondência por fabricante/modelo no Rack/NetBox; sem alteração de schema e sem geração de portas.
+
+## LEDs operacionais de interfaces no rack
+- Indicadores por porta conectada: verde pulsante online, vermelho fixo offline e cinza sem leitura válida. Rack 2D/3D, editor de cabeamento, portas do POP e painel OLT.
+- API local de leitura por POP, mapeamento PON existente ou chave exata de estado operacional IF-MIB; expiração e modo simulado explícitos. Sem migração adicional. Homologação com hosts/interfaces reais do Zabbix pendente.

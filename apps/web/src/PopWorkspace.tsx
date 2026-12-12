@@ -7,6 +7,8 @@ import { popSchematic } from './popSchematic';
 import { DioPanel } from './DioPanel';
 import { externalLinks } from './dioTopology';
 import { RackElevation } from './RackElevation';
+import { usePortLeds, PortLed, portLedState } from './PortLed';
+import { PortDetail } from './PortDetail';
 import { createEquipmentPhotoLookup, EquipmentPhoto, NetworkPhotoReference } from './EquipmentPhoto';
 import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
@@ -20,6 +22,7 @@ import { portLabel, requestInventory, resolveCatalogCode, type Asset, type Asset
 interface Props {
   data: Inventory;
   siteId: number;
+  canConfigurePorts?: boolean;
   onClose: () => void;
   onReload: () => Promise<void>;
 }
@@ -107,7 +110,9 @@ function portAsset(data: Inventory, portId: number): Asset | undefined {
   return port ? data.assets.find(({ id }) => id === port.asset_id) : undefined;
 }
 
-export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
+export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, onReload }: Props) {
+  const leds = usePortLeds(data, siteId);
+  const [detailPort, setDetailPort] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('visao');
   const [query, setQuery] = useState('');
   const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
@@ -488,7 +493,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
           </nav>
 
           {opticalSheet && <OpticalSchematic subject={pop} diagram={opticalSheet} heading="Estação · POP" metadata={[]} station
-            stationPanel={highlight => <><PopOltPanel data={data} siteId={siteId} photoFor={photoFor}
+            stationPanel={highlight => <><PopOltPanel data={data} siteId={siteId} leds={leds} photoFor={photoFor}
               onPorts={id => { setSelectedAssetId(id); setTab('portas'); }}
               onConnect={id => { setFailure(''); setLinkForm({ upstream_port_id: String(id),
                 downstream_port_id: '', kind: 'cord', fiber_id: '', notes: '' }); setTab('conexoes'); }}
@@ -501,7 +506,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt', activeRack.id)}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
-              {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout}
+              {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} leds={leds}
                 key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
 
@@ -577,16 +582,17 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
               {selectedPorts.map((port) => {
                 const connected = linkedPortIds.has(port.id);
                 const served = data.services.some((service) => service.ont_port_id === port.id && service.active);
-                return <div className="pop-table-row" key={port.id}><span>{port.label}{port.catalog_code && <small> · Catálogo: {port.catalog_code}</small>}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
+                const led = portLedState(leds, port);
+                return <div className="pop-table-row" key={port.id}><span>{led && <PortLed state={led} label={port.label} portId={port.id} />} {port.label}{port.catalog_code && <small> · Catálogo: {port.catalog_code}</small>}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
                   <span>{port.direction === 'in' ? 'Entrada' : port.direction === 'out' ? 'Saída' : '—'}</span>
                   <span className={served ? 'tech-in-use' : connected ? 'tech-connected' : ''}>{served ? 'Serviço ativo' : connected ? 'Conectada' : 'Livre'}</span>
-                  {port.kind === 'ethernet' ? <span className="pop-muted">Ethernet</span>
+                  <span className="pop-port-actions">{canConfigurePorts && <button type="button" className="plain-button" onClick={() => setDetailPort(port.id)}>Detalhes</button>}{port.kind === 'ethernet' ? <span className="pop-muted">Ethernet</span>
                                       : port.direction === 'out' || port.kind === 'pon'
                                         ? <button type="button" className="plain-button" onClick={() => {
                                             setLinkForm({ upstream_port_id: String(port.id), downstream_port_id: '', kind: 'fiber', fiber_id: '', notes: '' });
                                             setTab('conexoes');
                                           }}>Vincular</button>
-                                        : <span className="pop-muted">Entrada</span>}</div>;
+                                        : <span className="pop-muted">Entrada</span>}</span></div>;
               })}
               {!selectedPorts.length && <p className="pop-muted">Este equipamento não possui portas cadastradas.</p>}
             </div>
@@ -770,6 +776,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
         if (activeRackId === id) setActiveRackId(null);
         void reload().then(() => setNotice('Registro arquivado na lixeira.'));
       }} />}
+      {detailPort !== null && <PortDetail key={detailPort} portId={detailPort}
+        onClose={() => setDetailPort(null)} onSaved={() => { void reload(); }} />}
     </section>
   );
 }

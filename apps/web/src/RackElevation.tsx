@@ -4,6 +4,7 @@ import type { EquipmentPhotoLookup } from './EquipmentPhoto';
 import type { Asset, Inventory, RackLayout, RackPlacement } from './inventory';
 import { RackWiring } from './RackWiring';
 import { RackCabinet } from './RackCabinet';
+import { PortLedLegend, type PortLeds } from './PortLed';
 
 type Face = 'front' | 'rear';
 
@@ -12,8 +13,8 @@ interface Mounted extends RackPlacement {
   local?: boolean;
 }
 
-export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload }: {
-  data: Inventory; rack: Asset; layout?: RackLayout; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
+export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds }: {
+  data: Inventory; rack: Asset; layout?: RackLayout; leds: PortLeds; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
   const [face, setFace] = useState<Face>('front');
   const [mode, setMode] = useState<'3d' | '2d' | 'wiring'>('3d');
@@ -64,7 +65,8 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
         <RotateCcw size={14} aria-hidden="true" /> Restaurar ângulo
       </button>
     </div>}
-    {mode === 'wiring' ? <RackWiring key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
+    <PortLedLegend mode={leds.mode} />
+    {mode === 'wiring' ? <RackWiring leds={leds} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
       devices={active.filter(p => p.face === face).sort((a, b) => descending ? a.unit! - b.unit! : b.unit! - a.unit!)} /> :
       <>
         <div className="rack-cabinet-controls">
@@ -73,9 +75,9 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
           </button>
           <label><input type="checkbox" checked={showCords} onChange={e => setShowCords(e.target.checked)} /> Mostrar ligações</label>
         </div>
-        <RackCabinet data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
+        <RackCabinet leds={leds} data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
           face={face} angled={mode === '3d'} turn={turn} closed={closed} showCords={showCords} photoFor={photoFor} onSelect={onSelect} />
-        <p className="inv-muted rack-schematic-note">Elevação proporcional ao padrão 19″ (1U = 44,45 mm). Profundidade e trajeto são ilustrativos; os painéis de referência não representam os módulos instalados.</p>
+        <p className="inv-muted rack-schematic-note">Elevação proporcional ao padrão 19″ (1U = 44,45 mm). Profundidade e trajeto são ilustrativos; os painéis de referência não representam os módulos instalados. A faixa de LEDs indica as portas cadastradas; não presume posições físicas na fotografia.</p>
       </>}
     {withoutSlot.length > 0 && <div className="rack-unpositioned">
       <h3><Server size={15} /> Equipamentos sem posição em U ou 0U</h3>

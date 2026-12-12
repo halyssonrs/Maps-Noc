@@ -1206,7 +1206,7 @@ h3.inv-section-title { justify-content: flex-start; }
 .rack-wire-port[aria-pressed="true"] { border-color: #ffd279; background: #493d28; color: #fff0c7; }
 .rack-wire-port:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .rack-wire-jack { width: .65rem; height: .48rem; border: 1px solid currentColor; border-radius: .12rem; flex: none; }
-.rack-wire-port[data-used="true"] .rack-wire-jack { background: #6cdbc5; color: #6cdbc5; }
+.rack-wire-port[data-used="true"] .rack-wire-jack { background: #8298a9; color: #bfd2df; }
 .rack-wire-paths { width: 100%; height: 100%; position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .rack-wire-paths path { fill: none; stroke: #70d6c4; stroke-width: 2; opacity: .8; }
 .rack-wire-paths path[data-active="true"] { stroke-width: 3.5; opacity: 1; }

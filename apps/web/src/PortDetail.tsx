@@ -152,10 +152,12 @@ export function PortDetail({ portId, onClose, onSaved }: {
               <option value="rx_power">Potência recebida</option>
               <option value="pon_state">Estado PON</option>
               <option value="availability">Disponibilidade</option>
+              <option value="interface_state">Estado da interface (1 online / 2 offline)</option>
             </select></label>
             <label>Validade (s)<input type="number" min={30} max={86400} value={form.zabbix_max_age_seconds ?? 300}
               onChange={e => update('zabbix_max_age_seconds', Number(e.target.value))} /></label>
           </div>
+          <p className="inv-muted">Para LEDs, use a chave exata do item de estado operacional da interface (convenção IF-MIB: 1 up, 2 down). Não use ping, potência ou tráfego. As PONs também usam os mapeamentos por template do Zabbix.</p>
         </div>
 
         <div className="inv-form">

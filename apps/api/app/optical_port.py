@@ -29,7 +29,7 @@ class PortOpticalUpdate(BaseModel):
     min_rx_dbm: Power | None = None
     max_loss_db: Annotated[float, Field(ge=0, le=300)] | None = None
     zabbix_item_key: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)] | None = None
-    zabbix_metric_role: Literal["tx_power", "rx_power", "pon_state", "availability"] | None = None
+    zabbix_metric_role: Literal["tx_power", "rx_power", "pon_state", "availability", "interface_state"] | None = None
     zabbix_max_age_seconds: Annotated[int, Field(ge=30, le=86400)] = 300
     revision: int = Field(gt=0)
     note: str | None = Field(default=None, max_length=8000)

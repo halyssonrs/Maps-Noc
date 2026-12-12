@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react';
 import { Cable, Server } from 'lucide-react';
 import { EquipmentPhoto, OltPhotoReference, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { findOltPanel } from './oltPanelCatalog';
+import { PortLed, PortLedLegend, portLedState, type PortLeds } from './PortLed';
 import type { Asset, Inventory, Port } from './inventory';
 
 export function opticalOltOutput(port: Port) {
   return port.direction === 'out' && (port.kind === 'pon' || port.kind === 'optical') && port.editor_fiber_id == null;
 }
 
-export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHighlight, canHighlight }: {
-  data: Inventory; siteId: number; photoFor: EquipmentPhotoLookup;
+export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHighlight, canHighlight, leds }: {
+  data: Inventory; siteId: number; leds: PortLeds; photoFor: EquipmentPhotoLookup;
   onPorts: (assetId: number) => void; onConnect: (portId: number) => void;
   onHighlight: (edgeId: string) => void; canHighlight: (edgeId: string) => boolean;
 }) {
@@ -40,7 +41,7 @@ export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHigh
       <strong>{title}</strong>
       <div>{items.map(port => <button type="button" key={port.id} aria-pressed={selected?.id === port.id}
         onClick={() => { setChosenPort(port.id); onHighlight(''); }}>
-        <span className="pop-olt-jack" aria-hidden="true" /><b>{port.label}</b>
+        <span className="pop-olt-jack" aria-hidden="true" /><b>{port.label}</b>{portLedState(leds, port) && <PortLed state={portLedState(leds, port)!} label={port.label} portId={port.id} />}
         <small>{linksByPort.has(port.id) ? 'Vinculada' : 'Sem vínculo'}</small>
       </button>)}</div>
     </div>;
@@ -60,6 +61,7 @@ export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHigh
     {panel && <p className="pop-olt-hint">{visual?.has_image ? 'Foto cadastrada. ' : 'Painel ilustrativo de referência; placas e portas podem variar. '}
       <OltPhotoReference panel={panel} />.</p>}
     <p className="pop-olt-hint">Selecione uma porta cadastrada para ver as conexões. A posição dos botões não representa a posição física.</p>
+    <PortLedLegend mode={leds.mode} />
     {portButtons('Portas PON', ports.filter(p => p.kind === 'pon'))}
     {portButtons('Uplinks e demais interfaces', ports.filter(p => p.kind !== 'pon'))}
     {!ports.length && <p>Esta OLT ainda não tem portas cadastradas. Cadastre ou importe as portas reais para montar o painel.</p>}

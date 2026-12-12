@@ -160,3 +160,38 @@
   .rack-cabinet-nameplate > span { font-size: 8px; }
   .rack-cabinet-rail span::after { width: 4px; }
 }
+
+/* The status is an independent overlay, not a painted-in LED from a reference photo. */
+.port-live-led {
+  display: inline-block; flex: none; vertical-align: middle;
+  width: 7px; height: 7px; border: 1px solid #101820; border-radius: 50%;
+  background: #8494a1; box-shadow: 0 0 0 1px #ffffff38;
+}
+.port-live-led[data-led-state="online"] {
+  background: #53ff56; box-shadow: 0 0 5px #39fa45, 0 0 0 1px #3eaf62;
+  animation: rack-link-led-pulse 1.35s ease-in-out infinite;
+}
+.port-live-led[data-led-state="offline"] {
+  background: #ff303d; box-shadow: 0 0 5px #ff3545, 0 0 0 1px #b64a54;
+}
+@keyframes rack-link-led-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .28; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .port-live-led[data-led-state="online"] { animation: none; }
+}
+.rack-cabinet-led-strip {
+  position: absolute; z-index: 3; right: 9px; bottom: 1px;
+  max-width: calc(100% - 18px); display: flex; flex-wrap: wrap; justify-content: flex-end;
+  gap: 3px; padding: 2px 4px; border-radius: 2px;
+  background: #080e15e8; border: 1px solid #56616a;
+}
+.rack-cabinet-led-strip .port-live-led { width: clamp(4px, calc(var(--rack-u) * .2), 7px); height: clamp(4px, calc(var(--rack-u) * .2), 7px); }
+.rack-led-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: 12px; color: var(--muted); }
+.rack-led-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.rack-led-legend .port-live-led { animation: none; }
+.rack-led-legend small { flex-basis: 100%; }
+.rack-led-legend strong { color: #fbbf24; }
+.pop-port-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.pop-workspace > .port-detail { position: absolute; inset: 8px 8px 8px auto; z-index: 50; width: min(460px, calc(100% - 16px)); max-height: calc(100% - 16px); box-shadow: 0 8px 40px #0009; }

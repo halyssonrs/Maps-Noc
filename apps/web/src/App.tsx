@@ -938,7 +938,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
-        {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId}
+        {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId} canConfigurePorts={role !== 'operator'}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
           <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}:${spliceReloadKey}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}

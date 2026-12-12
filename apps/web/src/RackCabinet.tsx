@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useState, type CSSProperties } from 'react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, type Asset, type Inventory, type Port, type RackPlacement } from './inventory';
 import './rackCabinet.css';
+import { PortLed, portLedState, type PortLeds } from './PortLed';
 
 type CabinetPlacement = RackPlacement & { asset: Asset; local?: boolean };
 type Face = 'front' | 'rear';
@@ -90,8 +91,8 @@ function CabinetCords({ panel, cords, height }: {
   </svg>;
 }
 
-export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect }: {
-  data: Inventory; rack: Asset; placements: CabinetPlacement[]; units: number[]; start: number; descending: boolean;
+export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect, leds }: {
+  data: Inventory; rack: Asset; leds: PortLeds; placements: CabinetPlacement[]; units: number[]; start: number; descending: boolean;
   face: Face; angled: boolean; turn: number; closed: boolean; showCords: boolean;
   photoFor: EquipmentPhotoLookup; onSelect: (id: number) => void;
 }) {
@@ -168,6 +169,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
               const description = !sameFace ? 'Ocupado pela outra face' : p.local ? 'Local' : 'NetBox';
               const ports = portsByAsset.get(p.asset_id) ?? [];
               const visual = sameFace && front ? photoFor(p.asset) : undefined;
+              const connectedPorts = sameFace ? ports.filter(port => leds.connected.has(port.id)) : [];
               return <button type="button" key={p.asset_id} className="rack-cabinet-device"
                 data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
                 style={{ top: topFor(unit, p.height), height: p.height * unitHeight }}
@@ -176,6 +178,10 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                 {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo" fitRack>
                   <SchematicChassis kind={p.asset.kind} ports={ports} />
                 </EquipmentPhoto> : <span className="rack-cabinet-blocked" aria-hidden="true" />}
+                {connectedPorts.length > 0 && <span className="rack-cabinet-led-strip" data-port-led-strip={p.asset_id}
+                  aria-label="Indicadores de portas cadastradas">
+                  {connectedPorts.map(port => <PortLed state={portLedState(leds, port)!} label={port.label} portId={port.id} key={port.id} />)}
+                </span>}
                 <span className="rack-cabinet-ear rack-cabinet-ear-left" aria-hidden="true" />
                 <span className="rack-cabinet-ear rack-cabinet-ear-right" aria-hidden="true" />
                 <span className="rack-cabinet-device-label">
