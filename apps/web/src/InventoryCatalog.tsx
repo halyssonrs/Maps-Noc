@@ -1,3 +1,5 @@
+import { EquipmentPhoto, catalogEquipmentVisual, OltPhotoReference } from './EquipmentPhoto';
+import { findOltPanel } from './oltPanelCatalog';
 import { BookOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { CatalogTypeCodes } from './CatalogTypeCodes';
@@ -137,6 +139,7 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const fields = new FormData(event.currentTarget);
     const name = draft.name.trim();
     const vendor = draft.vendor.trim();
     const model = draft.model.trim();
@@ -152,12 +155,15 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
     const capacity = item.kind === 'rack' ? slotCount : item.kind === 'cto' ? null : draft.capacity ? Number(draft.capacity) : null;
     setBusy(true); setMessage('');
     try {
+      const file = fields.get('replacementPhoto');
+      const replacement = file instanceof File && file.size ? await imageData(file) : null;
       await requestInventory(`/equipment-templates/${item.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           code: draft.code || null, name, kind: item.kind, vendor: vendor || null, model: model || null,
           cto_capacity: ctoCapacity, capacity, slot_count: slotCount, ports,
           rack_height_u: draft.rackHeight ? Number(draft.rackHeight) : null,
+          ...(replacement ? { image_data: replacement } : {}),
         }),
       });
       await onSaved();
@@ -187,6 +193,8 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
         {item.kind === 'cto' && <label>Capacidade de saídas<input value={draft.ctoCapacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, ctoCapacity: event.target.value })} required /></label>}
         {item.kind !== 'rack' && item.kind !== 'cto' && <label>Capacidade nominal<input value={draft.capacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, capacity: event.target.value })} /></label>}
       </div>
+      <label>Foto frontal do modelo (própria ou autorizada)<input name="replacementPhoto" type="file" accept="image/png,image/jpeg,image/webp" />
+        <small>A foto cadastrada substitui a ilustração; deixe vazio para conservar a imagem atual. Máximo 512 KiB.</small></label>
       <div className="modal-section-title">Portas do modelo</div>
       {item.splitter_catalog && <p className="inv-muted">As portas deste perfil do catálogo são fixas.</p>}
       <fieldset disabled={Boolean(item.splitter_catalog)}>
@@ -410,7 +418,9 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
       <p>{inventoryTitles[item.kind]}{item.rack_height_u ? ` · ${item.rack_height_u}U` : ''} · {item.ports.length} {item.ports.length === 1 ? 'porta' : 'portas'}</p>
       {item.splitter_catalog && <small>Perfil genérico · {item.splitter_catalog.shares.length ? 'Desbalanceado' : 'Balanceado'}
         {item.splitter_catalog.inputs > 1 && ' · Sem divisão automática no diagrama'}</small>}
-      {item.has_image && <img className="catalog-photo" alt={item.name} loading="lazy" src={`/api/v1/inventory/catalog/${category}/${item.id}/image`} />}
+      <EquipmentPhoto template={catalogEquipmentVisual(item)} className="catalog-photo" alt={item.name} />
+      {findOltPanel(item) && <small>{item.has_image ? 'Foto cadastrada · ' : 'Ilustração de referência · '}
+        <OltPhotoReference panel={findOltPanel(item)!} /></small>}
       {item.dimensions_mm && Object.keys(item.dimensions_mm).length > 0 && <p>
         {[item.dimensions_mm.width, item.dimensions_mm.height, item.dimensions_mm.depth].map(value => value ?? '—').join(' × ')} mm
       </p>}

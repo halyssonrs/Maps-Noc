@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Cable, Server } from 'lucide-react';
-import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
+import { EquipmentPhoto, OltPhotoReference, type EquipmentPhotoLookup } from './EquipmentPhoto';
+import { findOltPanel } from './oltPanelCatalog';
 import type { Asset, Inventory, Port } from './inventory';
 
 export function opticalOltOutput(port: Port) {
@@ -32,6 +33,8 @@ export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHigh
   const links = selected ? linksByPort.get(selected.id) ?? [] : [];
 
   if (!olt) return null;
+  const panel = findOltPanel(olt);
+  const visual = photoFor(olt);
   function portButtons(title: string, items: Port[]) {
     return items.length > 0 && <div className="pop-olt-group" role="group" aria-label={title}>
       <strong>{title}</strong>
@@ -51,9 +54,11 @@ export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHigh
       }}>{olts.map((item: Asset) => <option key={item.id} value={item.id}>{item.code}</option>)}</select></label>}
       <button type="button" onClick={() => onPorts(olt.id)}>Gerenciar portas da OLT</button>
     </div>
-    <EquipmentPhoto template={photoFor(olt)} className="pop-olt-photo" alt={`Frente da OLT ${olt.code}`}>
+    <EquipmentPhoto template={visual} className="pop-olt-photo" alt={`Frente da OLT ${olt.code}`}>
       <p className="pop-olt-face"><Server size={20} aria-hidden="true" /> Painel esquemático · sem foto no catálogo</p>
     </EquipmentPhoto>
+    {panel && <p className="pop-olt-hint">{visual?.has_image ? 'Foto cadastrada. ' : 'Painel ilustrativo de referência; placas e portas podem variar. '}
+      <OltPhotoReference panel={panel} />.</p>}
     <p className="pop-olt-hint">Selecione uma porta cadastrada para ver as conexões. A posição dos botões não representa a posição física.</p>
     {portButtons('Portas PON', ports.filter(p => p.kind === 'pon'))}
     {portButtons('Uplinks e demais interfaces', ports.filter(p => p.kind !== 'pon'))}

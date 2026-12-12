@@ -1243,3 +1243,5 @@ h3.inv-section-title { justify-content: flex-start; }
 .sangria-fibers input { width:auto; }
 .cto-sheet-legend i[data-wire="continuity"] { background:#75d5b3; }
 .cto-sheet [data-wire="continuity"] { --sheet-wire: #117e76; }
+
+.olt-picker-photo { grid-column: 1 / -1; width: min(100%, 420px); max-height: 150px; object-fit: contain; object-position: left center; }

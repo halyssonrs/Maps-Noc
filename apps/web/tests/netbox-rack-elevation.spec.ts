@@ -147,9 +147,17 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   const localOlt = local.getByRole('button', { name: 'OLT-MULTIU-LOCAL · Local · U4 · 6U' });
   await expect(localOlt).toBeVisible();
   expect((await localOlt.boundingBox())?.height).toBe(204);
+  const painted = localOlt.locator('img[data-olt-panel="MA5800-X7"]');
+  await expect(painted).toBeVisible();
+  await expect(painted).toHaveJSProperty('naturalWidth', 1000);
+  await expect(painted).toHaveJSProperty('naturalHeight', 552);
+  await expect(localOlt.locator('[data-cabinet-socket]')).toHaveCount(0);
+
   await expect(local).toContainText('9 U · 0 U livres');
   await local.locator('.rack-cabinet-stage').screenshot({ path: testInfo.outputPath('olt-multi-u.png') });
   await local.getByRole('button', { name: 'Rack 3D' }).click();
+  await local.locator('.rack-cabinet-stage').screenshot({ path: testInfo.outputPath('olt-realistic-rack-3d.png') });
+
   await expect(local.getByRole('button', { name: /^OLT-LOCAL ·/ }).locator('img'))
     .toHaveAttribute('src', '/api/v1/inventory/catalog/equipment/20/image');
   await expect(local.getByRole('button', { name: /^OLT-VARIANTE ·/ }).locator('img')).toHaveCount(0);

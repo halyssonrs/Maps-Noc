@@ -145,13 +145,14 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
               const sameFace = p.face === face;
               const description = !sameFace ? 'Ocupado pela outra face' : p.local ? 'Local' : 'NetBox';
               const ports = portsByAsset.get(p.asset_id) ?? [];
+              const visual = sameFace && front ? photoFor(p.asset) : undefined;
               return <button type="button" key={p.asset_id} className="rack-cabinet-device"
-                data-opposite={!sameFace} data-half={p.height < 1}
+                data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
                 style={{ top: topFor(unit, p.height), height: p.height * unitHeight }}
-                title={`${p.asset.code} · ${description}`} onClick={() => onSelect(p.asset_id)}
+                title={`${p.asset.code} · ${description}${visual?.panel && !visual.has_image ? ' · ilustração de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
                 aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
                 <span className="rack-cabinet-ear" aria-hidden="true" />
-                {sameFace ? <EquipmentPhoto template={front ? photoFor(p.asset) : undefined} className="rack-cabinet-photo">
+                {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo">
                   <SchematicChassis kind={p.asset.kind} ports={ports} />
                 </EquipmentPhoto> : <span className="rack-cabinet-blocked" aria-hidden="true" />}
                 <span className="rack-cabinet-device-label">

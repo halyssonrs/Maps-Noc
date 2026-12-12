@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EquipmentPhoto, catalogEquipmentVisual } from './EquipmentPhoto';
 import { matchesModel, type EquipmentTemplate } from './inventory';
 
 export function OltCatalogPicker({ templates, templateId, onChoose }: {
@@ -25,6 +26,7 @@ export function OltCatalogPicker({ templates, templateId, onChoose }: {
       <option value="">Cadastro manual / outro modelo</option>
       {models.map(t => <option key={t.id} value={t.id}>{t.vendor} · {t.model ?? t.name}{t.rack_height_u ? ' · ' + t.rack_height_u + 'U' : ' · altura não informada'}</option>)}
     </select></label>
+    {selected && <EquipmentPhoto template={catalogEquipmentVisual(selected)} className="olt-picker-photo" alt={selected.name} />}
     {selected && <p className="inv-muted">{selected.rack_height_u
       ? 'Altura do chassi: ' + selected.rack_height_u + 'U.'
       : 'Altura não cadastrada; informe a altura real para montar no rack.'}

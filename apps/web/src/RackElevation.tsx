@@ -75,7 +75,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
         </div>
         <RackCabinet data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
           face={face} angled={mode === '3d'} turn={turn} closed={closed} showCords={showCords} photoFor={photoFor} onSelect={onSelect} />
-        <p className="inv-muted rack-schematic-note">Posições em U conforme cadastro. Gabinete, profundidade, conectores sem foto e trajeto das ligações são esquemáticos.</p>
+        <p className="inv-muted rack-schematic-note">Posições em U conforme cadastro. Gabinete e trajeto são esquemáticos. Os painéis ilustrativos representam o modelo, não a configuração instalada.</p>
       </>}
     {withoutSlot.length > 0 && <div className="rack-unpositioned">
       <h3><Server size={15} /> Equipamentos sem posição em U ou 0U</h3>

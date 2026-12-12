@@ -388,3 +388,6 @@ durante os testes. [Guia](README.md#sangria-seletiva-de-um-cabo-principal).
 
 ## Catálogo de chassi de OLT e ocupação de rack
 - Migração 039: seleção por fabricante/modelo no POP e inventário, 38 perfis de altura nominal e validação de ocupação multi-U local e NetBox. [Uso](README.md#olt-por-fabricante-modelo-e-altura-em-rack).
+
+## Elevações visuais de OLT
+- Biblioteca local por fabricante/modelo para os 38 perfis da migração 039; vistas de rack, cadastro, catálogo e portas com fontes primárias consultáveis. Fotos próprias/autorizadas têm prioridade e podem ser substituídas no catálogo, sem migração adicional.
