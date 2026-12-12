@@ -1,65 +1,89 @@
-/* Original cabinet skin. Geometry in U is supplied by the current rack layout. */
+/* Physical 19-inch front elevation. Width and U-height share one scale. */
 .rack-cabinet-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 16px; }
 .rack-cabinet-controls label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
 .rack-cabinet-controls input { accent-color: #4bd5c9; }
 .rack-cabinet-stage {
-  --steel: #147394; --steel-edge: #3d9cb7; --rack-void: #07121c;
-  --rack-depth: clamp(30px, 8vw, 90px);
-  min-width: 0; padding: 16px clamp(14px, 5vw, 55px) 22px; perspective: 2200px; perspective-origin: center center;
-  background: radial-gradient(ellipse at 50% 0, #263949 0, #121e2d 50%, #0b1520 100%);
-  border: 1px solid #355068; border-radius: 9px;
+  --rack-u: 34px; --rack-ideal-width: 470px; --rack-panel-fr: 10.857fr;
+  --rack-side-fr: 1.25fr; --rack-depth: clamp(45px, calc(var(--rack-u) * 4.8), 164px);
+  --rack-edge: #20272d; --rack-void: #05080b;
+  min-width: 0; padding: 20px clamp(16px, 5vw, 64px) 24px;
+  perspective: 2200px; perspective-origin: center center; overflow: hidden;
+  background: radial-gradient(ellipse at 49% 0, #374049 0, #1c242d 45%, #121921 100%);
+  border: 1px solid #3d4955; border-radius: 9px;
 }
-.rack-cabinet-stage[data-angled="true"] { padding-block: calc(24px + var(--cabinet-body-height) * .06); }
+.rack-cabinet-stage[data-angled="true"] { padding-block: calc(26px + min(var(--cabinet-body-height) * .035, 26px)); }
 .rack-cabinet {
-  width: min(100%, 640px); margin-inline: auto; position: relative;
-  background: #0a2636; border: 2px solid var(--steel-edge); border-radius: 5px;
-  box-shadow: 0 6px 20px #02090d; transform-style: preserve-3d; transform-origin: center center;
+  width: min(100%, var(--rack-ideal-width)); margin-inline: auto; position: relative;
+  color: #e2e8ef; background: #1b2126; border: 2px solid #535d65; border-radius: 3px;
+  box-shadow: 4px 12px 25px #03070bc9, inset 1px 1px #a9b0b24a;
+  transform-style: preserve-3d; transform-origin: center center;
 }
 .rack-cabinet[data-angled="true"] { transform: rotateY(var(--cabinet-turn)); }
 .rack-cabinet[data-angled="true"]::before,
 .rack-cabinet[data-angled="true"]::after {
   content: ''; position: absolute; width: var(--rack-depth); inset-block: -2px; pointer-events: none;
-  border: 1px solid #37647a; background: linear-gradient(90deg, #102d40, #1e4658 62%, #153648);
-  box-shadow: inset 1px 1px 0 #63adc23d;
+  border: 1px solid #505b65;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 5px, #12171b60 6px 7px) left top / 25% 100% no-repeat,
+    linear-gradient(90deg, #242a2f, #485158 7%, #333b43 10%, #21272e 90%, #10161c);
+  box-shadow: inset 1px 1px 0 #9ba8ae35, inset -3px 0 #12181e;
 }
 .rack-cabinet[data-angled="true"]::before { left: 0; transform-origin: left center; transform: rotateY(90deg); }
 .rack-cabinet[data-angled="true"]::after { right: 0; transform-origin: right center; transform: rotateY(-90deg); }
 .rack-cabinet-cap {
-  height: 7px; border-bottom: 1px solid #0b5268;
-  background: linear-gradient(180deg, #64a8bc, #125675);
+  height: 13px; border-bottom: 2px solid #0b0e10; position: relative;
+  background: linear-gradient(180deg, #6c757b, #343b40 25%, #20262b 75%, #101417);
 }
+.rack-cabinet-cap::after { content: ''; position: absolute; inset: 3px 19%; border-radius: 1px;
+  background: repeating-linear-gradient(90deg, #0a0e10 0 3px, #434a50 3px 6px);
+  border: 1px solid #515960; opacity: .8; }
 .rack-cabinet-nameplate {
   display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px;
-  border-bottom: 3px solid #225e74; background: linear-gradient(105deg, #075776, #11627b 40%, #204556);
-  color: #e6faff;
+  border-bottom: 3px solid #090d11; background: linear-gradient(180deg, #424a50, #292f35 50%, #1d2328);
+  color: #f1f3f5;
 }
 .rack-cabinet-nameplate div { display: grid; min-width: 0; }
-.rack-cabinet-nameplate small { color: #b1e9f1; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.rack-cabinet-nameplate small { color: #b7c2ca; font-size: 8px; font-weight: 700; letter-spacing: .11em; }
 .rack-cabinet-nameplate strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.rack-cabinet-nameplate > span { font-size: 10px; white-space: nowrap; color: #dfedf3; }
+.rack-cabinet-nameplate > span { font-size: 10px; white-space: nowrap; color: #d9e0e5; }
 .rack-cabinet-interior {
   position: relative; background: var(--rack-void); display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) clamp(26px, 7vw, 46px);
-  border-inline: 5px solid var(--steel); min-width: 0;
+  /* fr values use custom properties directly for interoperable sizing. */
+  grid-template-columns: minmax(0, var(--rack-side-fr)) minmax(0, var(--rack-panel-fr)) minmax(0, var(--rack-side-fr));
+  border-inline: 5px solid #242b30; min-width: 0;
+  box-shadow: inset 0 2px 7px #010203;
 }
-.rack-cabinet-rail { background: linear-gradient(90deg, #404f5a, #9eafba 12%, #334752 22%, #2a3c46 89%, #768994); }
-.rack-cabinet-rail-left span {
-  display: grid; place-items: center; height: 34px; color: #d5e3e9; font-size: 9px;
-  font-variant-numeric: tabular-nums; border-bottom: 1px solid #667986;
+.rack-cabinet-rail {
+  background: linear-gradient(90deg, #171e24 0 10%, #303941 12%, #4c565e 19%, #20282e 25% 82%, #424c54 86%, #0c1115);
+  position: relative; min-width: 0;
 }
-.rack-cabinet-bays { position: relative; min-width: 0; }
-.rack-cabinet-empty { position: absolute; inset: 0; display: grid; grid-auto-rows: 34px; pointer-events: none; }
+.rack-cabinet-rail span {
+  display: flex; align-items: center; height: var(--rack-u); position: relative;
+  color: #c8d0d6; font-size: clamp(7px, calc(var(--rack-u) * .27), 10px);
+  font-variant-numeric: tabular-nums; box-shadow: inset 0 -1px #545d6435;
+}
+.rack-cabinet-rail-left span { padding-left: 14%; justify-content: flex-start; }
+.rack-cabinet-rail-right span { padding-right: 14%; justify-content: flex-end; }
+.rack-cabinet-rail span::after {
+  content: ''; position: absolute; top: 12%; height: 76%; width: min(6px, 24%);
+  background:
+    radial-gradient(circle at 50% 12%, #06090c 0 1.3px, #727b82 1.6px 2px, transparent 2.2px),
+    radial-gradient(circle at 50% 50%, #06090c 0 1.3px, #727b82 1.6px 2px, transparent 2.2px),
+    radial-gradient(circle at 50% 88%, #06090c 0 1.3px, #727b82 1.6px 2px, transparent 2.2px);
+}
+.rack-cabinet-rail-left span::after { right: 8%; }
+.rack-cabinet-rail-right span::after { left: 8%; }
+.rack-cabinet-bays { position: relative; min-width: 0; background: #080c0f; }
+.rack-cabinet-empty { position: absolute; inset: 0; display: grid; grid-auto-rows: var(--rack-u); pointer-events: none; }
 .rack-cabinet-empty > span {
-  border-bottom: 1px solid #303f49; background:
-    radial-gradient(circle at 5px 17px, #6d7e86 1px, transparent 1.6px) left / 10px 34px no-repeat,
-    radial-gradient(circle at 5px 17px, #6d7e86 1px, transparent 1.6px) right / 10px 34px no-repeat,
-    linear-gradient(#101e28 0%, #0b1721 45%, #09121b 100%);
+  border-bottom: 1px solid #46525c3d;
+  background:
+    radial-gradient(circle at 4px 50%, #4e5963 1px, transparent 1.6px) left / 9px 100% no-repeat,
+    radial-gradient(circle at 5px 50%, #4e5963 1px, transparent 1.6px) right / 9px 100% no-repeat,
+    linear-gradient(90deg,#2b3339 0 10px,#080c11 10px,#0e141a 48%,#070a0d calc(100% - 10px),#2b3339 calc(100% - 10px));
 }
-.rack-cabinet-organizer {
-  position: relative; border-left: 4px solid #65757f;
-  background: repeating-linear-gradient(to bottom, #182e39 0 5px, #355564 5px 9px, #152b36 9px 12px);
-  box-shadow: inset -3px 0 #0c2230;
-}
+.rack-cabinet-organizer { box-shadow: inset 2px 0 #6f777b45; }
+.rack-cabinet-organizer::before { content:''; position:absolute; right:0; top:0; bottom:0; width: 12%; background: repeating-linear-gradient(#151a1f 0 5px,#4c555a 5px 7px); pointer-events:none; }
 .rack-cabinet-cords {
   position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none;
 }
@@ -68,50 +92,71 @@
 .rack-cabinet-cords circle { fill: #a7ffe1; stroke: #0b413e; stroke-width: 1; }
 .rack-cabinet-device {
   position: absolute; inset-inline: 0; display: flex; align-items: center; width: 100%; min-width: 0;
-  background: linear-gradient(#718491, #425562 13%, #2a3844 52%, #202e38 100%);
-  color: #e8f2f7; text-align: left; padding: 0; gap: 4px;
-  border-block: 1px solid #111e27; box-shadow: inset 0 1px #a5b5be4f;
+  background: linear-gradient(#4b545d, #2a323a 12%, #252c32 80%, #141b20);
+  color: #e8f2f7; text-align: left; padding: 0; gap: 0;
+  border: 1px solid #080b0e;
+  box-shadow: inset 0 1px #90989c44; overflow: hidden;
 }
-.rack-cabinet-device:is(:hover, :focus-visible) { outline: 2px solid #6ee3ec; outline-offset: -2px; z-index: 1; }
-.rack-cabinet-device[data-opposite="true"] { background: repeating-linear-gradient(140deg, #1d2b36 0 6px, #2b3b45 6px 9px); }
-.rack-cabinet-ear { width: 8px; flex: 0 0 8px; height: 100%; background:
-  radial-gradient(circle at center, #bec7ca 0 1px, #334852 1.2px 2px, transparent 2.3px),
-  linear-gradient(90deg, #42525d, #9faeb6 48%, #374753); }
-.rack-cabinet-photo { height: 100%; width: 61%; flex: 0 1 61%; min-width: 0; object-fit: contain; object-position: left center; }
-.rack-cabinet-chassis { position: relative; display: flex; align-items: center; gap: 4px; height: min(78%, 42px); flex: 1 1 58%;
-  min-width: 14px; overflow: hidden; padding: 0 4px; background: #161d24; border: 1px solid #758993; border-radius: 2px; }
-.rack-cabinet-chassis[data-device-kind="server"] { height: 75%; }
-.rack-cabinet-vents { flex: 1 1 25%; align-self: stretch; margin-block: 2px; background: repeating-linear-gradient(90deg, #0b1318 0 3px, #64747f 4px 5px); opacity: .74; }
-.rack-cabinet-sockets { min-width: 0; flex: 3 1 75%; overflow: hidden; display: flex; align-items: center; gap: 3px; }
-.rack-cabinet-sockets i { border: 1px solid #889ba1; height: 9px; width: 11px; flex: 0 0 11px; background: #071016; box-shadow: inset 0 -2px #283f49; }
+.rack-cabinet-device:is(:hover, :focus-visible) { outline: 2px solid #68dce5; outline-offset: -2px; z-index: 1; }
+.rack-cabinet-device[data-opposite="true"] { background: repeating-linear-gradient(140deg, #282e33 0 6px, #394046 6px 9px); }
+.rack-cabinet-ear {
+  position: absolute; top: 0; bottom: 0; width: 9px; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 26%, #c6cbce 0 1px, #333b41 1.3px 2px, transparent 2.3px),
+    radial-gradient(circle at 50% 74%, #c6cbce 0 1px, #333b41 1.3px 2px, transparent 2.3px),
+    linear-gradient(90deg, #30383f, #737d84 45%, #343d43);
+}
+.rack-cabinet-ear-left { left: 0; }
+.rack-cabinet-ear-right { right: 0; }
+/* Real photos and illustrations occupy their complete U span; no reserved
+   horizontal area for labels and no duplicated mounting ears. */
+.rack-cabinet-photo {
+  position: absolute; inset: 0; height: 100%; width: 100%; max-width: none; min-width: 0;
+  object-fit: contain; object-position: center; display: block; pointer-events: none;
+}
+.rack-cabinet-device:has(.rack-cabinet-photo) { background: #0c1116; }
+.rack-cabinet-device:has(.rack-cabinet-photo) .rack-cabinet-ear { display: none; }
+.rack-cabinet-device:has(.rack-cabinet-photo) .rack-cabinet-device-label { opacity: 0; }
+.rack-cabinet-device:has(.rack-cabinet-photo):is(:hover,:focus-visible) .rack-cabinet-device-label { opacity: 1; }
+.rack-cabinet-chassis {
+  position: absolute; inset: 2px 10px; display: flex; align-items: center; gap: 6px;
+  overflow: hidden; padding: 0 6px; background: linear-gradient(#323a41,#151b21 55%,#20262c); border: 1px solid #666f76; border-radius: 1px;
+}
+.rack-cabinet-vents { flex: 1 1 22%; align-self: stretch; margin-block: 3px; background: repeating-linear-gradient(90deg,#0a0e11 0 3px,#657077 4px 5px); opacity: .8; }
+.rack-cabinet-sockets { min-width: 0; flex: 3 1 78%; overflow: hidden; display: flex; align-items: center; gap: 3px; }
+.rack-cabinet-sockets i { border: 1px solid #889ba1; height: min(9px, calc(var(--rack-u) * .36)); width: min(11px, calc(var(--rack-u) * .32)); flex: 0 0 min(11px, calc(var(--rack-u) * .32)); background: #071016; box-shadow: inset 0 -2px #283f49; }
 .rack-cabinet-sockets i[data-port-kind="pon"] { border-color: #7793bd; }
 .rack-cabinet-sockets i[data-port-kind="optical"] { border-color: #8ba9a0; }
-.rack-cabinet-blocked { flex: 1 1 40%; }
-.rack-cabinet-device-label { display: grid; align-content: center; min-width: 0; flex: 1 1 39%; }
+.rack-cabinet-blocked { flex: 1 1 100%; }
+.rack-cabinet-device-label {
+  pointer-events: none; position: absolute; z-index: 1; left: 13px; top: 2px;
+  max-width: calc(100% - 26px); padding: 1px 4px;
+  border-radius: 1px; background: #10161ac9; color: #ecf1f4;
+  text-align: left; display: grid; gap: 0; line-height: 1.1;
+}
 .rack-cabinet-device-label :is(strong, small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rack-cabinet-device-label strong { font-size: 11px; }
-.rack-cabinet-device-label small { color: #cbdce6; font-size: 9px; }
+.rack-cabinet-device-label strong { font-size: clamp(7px,calc(var(--rack-u)*.26),10px); }
+.rack-cabinet-device-label small { color: #c4cdd4; font-size: 8px; display: none; }
+.rack-cabinet-device:is(:hover,:focus-visible) .rack-cabinet-device-label small { display: block; }
 .rack-cabinet-device[data-half="true"] .rack-cabinet-device-label small { display: none; }
-.rack-cabinet-foot { padding: 5px 9px; color: #cbdce6; font-size: 10px; border-top: 2px solid #306d84; background: #123545; }
-.rack-cabinet-door { grid-column: 1/-1; background: #526573; position: relative; border: 5px solid #65808c; }
+.rack-cabinet-foot { padding: 5px 9px; color: #becbd3; font-size: 10px; border-top: 2px solid #090d10; background: linear-gradient(#353d44,#20272d); }
+.rack-cabinet-plinth { display: flex; justify-content: space-between; height: 12px; border-top: 2px solid #5c656c;
+  background: linear-gradient(#343c43,#12171b 65%,#05090b); padding-inline: 12px; position: relative; }
+.rack-cabinet-plinth i { position: relative; top: 9px; width: 17px; height: 5px; border: 1px solid #4a5258; border-radius: 0 0 3px 3px; background: #171d21; }
+.rack-cabinet-door { grid-column: 1/-1; background: #363e43; position: relative; border: 5px solid #59646b; }
 .rack-cabinet-door-mesh { position: absolute; inset: 3px; background:
-  radial-gradient(circle, #a0aeb3 0 0.7px, transparent 1.1px) 0 0 / 5px 5px,
-  linear-gradient(100deg, #202d38, #344a57 55%, #142835);
-  box-shadow: inset 0 0 14px #151e23; }
+  radial-gradient(circle, #a0aeb3 0 .6px, transparent 1.05px) 0 0 / 5px 5px,
+  linear-gradient(100deg,#191f24,#333d45 50%,#14191d);
+  box-shadow: inset 0 0 14px #151e23;
+}
 .rack-cabinet[data-face="rear"] .rack-cabinet-door-mesh { box-shadow: inset 0 0 14px #151e23, inset 2px 0 #74848d; }
-.rack-cabinet-handle { position: absolute; width: 8px; height: 38px; border-radius: 2px; right: 10%; top: 37%; background: #101b23; border-left: 1px solid #9aabb1; }
+.rack-cabinet-handle { position: absolute; width: 9px; height: 40px; border-radius: 3px; right: 7%; top: 37%; background: #0c1014; border: 1px solid #5b646a; box-shadow: 1px 2px 3px #0008; }
 @media (max-width: 560px) {
   .rack-cabinet-stage { padding-inline: 12px; }
-  .rack-cabinet-interior { grid-template-columns: 27px minmax(0, 1fr) 24px; border-inline-width: 3px; }
-  .rack-cabinet-device-label small { display: none; }
-  .rack-cabinet-device-label strong { font-size: 10px; }
+  .rack-cabinet-stage[data-angled="true"] { --rack-depth: clamp(24px,calc(var(--rack-u)*2.5),75px); }
+  .rack-cabinet-nameplate { padding: 5px 6px; }
+  .rack-cabinet-nameplate small { font-size: 7px; }
+  .rack-cabinet-nameplate strong { font-size: 11px; }
+  .rack-cabinet-nameplate > span { font-size: 8px; }
+  .rack-cabinet-rail span::after { width: 4px; }
 }
-
-/* The model-specific face uses most of the bay without hiding the asset identity. */
-.rack-cabinet-device[data-olt-reference="true"] .rack-cabinet-photo {
-  width: 80%; flex: 0 1 80%; height: 100%; object-fit: contain; object-position: center;
-}
-.rack-cabinet-device[data-olt-reference="true"] .rack-cabinet-device-label { flex: 1 1 20%; }
-.rack-cabinet-device[data-olt-reference="true"] .rack-cabinet-device-label small { font-size: 8px; }
-
-.rack-cabinet-device[data-olt-reference="true"] .rack-cabinet-device-label strong { white-space: normal; overflow-wrap: anywhere; }

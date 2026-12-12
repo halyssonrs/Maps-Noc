@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { Asset, EquipmentTemplate } from './inventory';
 import { findOltPanel, type OltPanelProfile } from './oltPanelCatalog';
 import { oltPanelImage } from './oltPanelImage';
+import { fitRackPhoto } from './rackPhotoBounds';
 
 const normalize = (value: string | null) => (value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
@@ -42,25 +43,25 @@ export function createEquipmentPhotoLookup(templates: EquipmentTemplate[]) {
 
 export type EquipmentPhotoLookup = ReturnType<typeof createEquipmentPhotoLookup>;
 
-export function EquipmentPhoto({ template, className, alt = '', children }: {
-  template?: EquipmentVisual; className: string; alt?: string; children?: ReactNode;
+export function EquipmentPhoto({ template, className, alt = '', children, fitRack = false }: {
+  template?: EquipmentVisual; className: string; alt?: string; children?: ReactNode; fitRack?: boolean;
 }) {
   const fallback = template?.panel ? <img className={className} src={oltPanelImage(template.panel)}
     data-olt-panel={template.panel.model} data-panel-origin="illustration"
     alt={alt ? alt + ' (ilustração de referência)' : ''}
     title={template.panel.vendor + ' ' + template.panel.model + ' · ilustração de referência, não é o painel instalado'}
     loading="lazy" decoding="async" draggable={false} /> : children;
-  return template?.has_image && template.id != null ? <CatalogImage key={template.id} templateId={template.id} className={className} alt={alt}>
+  return template?.has_image && template.id != null ? <CatalogImage key={template.id} templateId={template.id} className={className} alt={alt} fitRack={fitRack}>
     {fallback}
   </CatalogImage> : fallback;
 }
 
-function CatalogImage({ templateId, className, alt, children }: {
-  templateId: number; className: string; alt: string; children?: ReactNode;
+function CatalogImage({ templateId, className, alt, children, fitRack }: {
+  templateId: number; className: string; alt: string; children?: ReactNode; fitRack: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   return failed ? children : <img className={className} src={`/api/v1/inventory/catalog/equipment/${templateId}/image`}
-    alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} draggable={false} />;
+    alt={alt} loading="lazy" decoding="async" onLoad={fitRack ? e => fitRackPhoto(e.currentTarget) : undefined} onError={() => setFailed(true)} draggable={false} />;
 }
 
 export function OltPhotoReference({ panel }: { panel: OltPanelProfile }) {

@@ -147,6 +147,17 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   const localOlt = local.getByRole('button', { name: 'OLT-MULTIU-LOCAL · Local · U4 · 6U' });
   await expect(localOlt).toBeVisible();
   expect((await localOlt.boundingBox())?.height).toBe(204);
+  const geometry = await localOlt.evaluate(button => ({
+    bay: (button.parentElement as HTMLElement).clientWidth,
+    u: button.getBoundingClientRect().height/6,
+    imgWidth: button.querySelector('img')?.getBoundingClientRect().width,
+    deviceWidth: button.getBoundingClientRect().width,
+  }));
+  expect(geometry.bay/geometry.u).toBeCloseTo(482.6/44.45, 1);
+  expect(geometry.imgWidth!/geometry.deviceWidth).toBeGreaterThan(.98);
+  await page.mouse.move(0,0);
+  await expect(localOlt.locator('.rack-cabinet-device-label')).toHaveCSS('opacity','0');
+
   const painted = localOlt.locator('img[data-olt-panel="MA5800-X7"]');
   await expect(painted).toBeVisible();
   await expect(painted).toHaveJSProperty('naturalWidth', 1000);
@@ -166,6 +177,62 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(local.getByRole('slider', { name: 'Girar rack' })).toBeVisible();
   await expect(localSwitch).toBeVisible();
+  await local.getByRole('button', { name: 'Elevação 2D' }).click();
+  const phoneScale = await localOlt.evaluate(button => ({
+    bay: (button.parentElement as HTMLElement).clientWidth,
+    u: button.getBoundingClientRect().height/6,
+  }));
+  expect(phoneScale.bay/phoneScale.u).toBeCloseTo(482.6/44.45,1);
+  expect(phoneScale.u).toBeLessThan(34);
   await page.getByRole('button', { name: 'Portas', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Portas de SW-LOCAL' })).toBeVisible();
+});
+
+test('monta um gabinete de 18U com OLTs de diversos tamanhos e imagens de ponta a ponta', async ({page}, testInfo) => {
+  await page.setViewportSize({width:1280,height:1400});
+  const point=[-46.64,-23.55];
+  const record={name:'',notes:'',site_id:1,geometry:{type:'Point',coordinates:point},mount_id:2,
+    template_id:null,serial_number:null,capacity:null,slot_count:null};
+  const make=(id:number, code:string, kind:string, slot:number, rack_height_u:number, vendor?:string, model?:string)=>({
+    ...record,id,code,kind,slot,rack_height_u,vendor:vendor??null,model:model??null});
+  const inventory={
+    sites:[{...record,id:1,code:'POP-LAB',name:'POP de teste'}],
+    assets:[
+      {...record,id:2,kind:'rack',code:'RACK-LAB-18U',capacity:18,slot_count:18,mount_id:null},
+      make(3,'OLT-X7','olt',10,6,'Huawei','MA5800-X7'),
+      make(4,'OLT-ZTE','olt',7,2,'ZTE','ZXA10 C620'),
+      make(5,'OLT-PARKS','olt',6,1,'Parks','Fiberlink 30028'),
+      make(6,'OLT-TP','olt',5,1,'TP-Link','DS-P7001-08'),
+      make(7,'DIO-24F','dio',4,1),
+      make(8,'SW-DISTRIB','switch',3,1),
+      make(9,'OLT-X2','olt',16,2,'Huawei','MA5800-X2'),
+    ],
+    equipment_templates:[],cable_templates:[],cables:[],fibers:[],customers:[],services:[],links:[],ctos:[],backbone:[],
+    ports:[
+      ...Array.from({length:24},(_,i)=>({id:100+i,asset_id:7,label:'F'+(i+1),kind:'optical'})),
+      ...Array.from({length:24},(_,i)=>({id:200+i,asset_id:8,label:'ETH'+(i+1),kind:'ethernet'})),
+    ],
+  };
+  await page.route('**/api/v1/inventory', r=>r.fulfill({json:inventory}));
+  await page.routeWebSocket('**/api/v1/noc/stream',s=>s.close());
+  await page.goto('/');
+  await page.getByRole('switch',{name:'Agrupar marcadores'}).uncheck();
+  const map=page.getByTestId('map-canvas');
+  await expect(map).toHaveAttribute('aria-busy','false');
+  await page.evaluate(point=>(window as any).__soulMap.jumpTo({center:point,zoom:17}),point);
+  await expect.poll(()=>page.evaluate(point=>{
+    const map=(window as any).__soulMap;
+    return map.queryRenderedFeatures(map.project(point),{layers:['noc-pop-site','noc-marker']})[0]?.properties.name;
+  },point)).toBe('POP-LAB');
+  await map.locator('canvas').click();
+  const rack=page.getByRole('region',{name:'Elevação do rack local'});
+  await expect(rack).toBeVisible();
+  for (const model of ['MA5800-X7','ZXA10 C620','Fiberlink 30028','DS-P7001-08','MA5800-X2']) {
+    await expect(rack.locator('img[data-olt-panel="'+model+'"]')).toHaveJSProperty('naturalWidth',1000);
+  }
+  await expect(rack).toContainText('18 U · 4 U livres');
+  await page.mouse.move(0,0);
+  await rack.locator('.rack-cabinet-stage').screenshot({path:testInfo.outputPath('rack-realista-18u.png')});
+  await rack.getByRole('button',{name:'Elevação 2D'}).click();
+  await rack.locator('.rack-cabinet-stage').screenshot({path:testInfo.outputPath('rack-realista-frente-18u.png')});
 });

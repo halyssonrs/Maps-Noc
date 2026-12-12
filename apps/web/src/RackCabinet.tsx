@@ -6,7 +6,12 @@ import './rackCabinet.css';
 type CabinetPlacement = RackPlacement & { asset: Asset; local?: boolean };
 type Face = 'front' | 'rear';
 const u = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-const unitHeight = 34;
+// IEC/EIA mounting width (19 in) and nominal rack-unit height.
+const rackPanelRatio = 482.6 / 44.45;
+const rackSideRatio = 1.25;
+const rackFrameRatio = rackPanelRatio + rackSideRatio * 2;
+const desktopUnitHeight = 34;
+const idealCabinetWidth = Math.ceil(desktopUnitHeight * rackFrameRatio) + 14;
 
 function SchematicChassis({ kind, ports }: { kind: Asset['kind']; ports: Port[] }) {
   return <span className="rack-cabinet-chassis" data-device-kind={kind} aria-hidden="true">
@@ -91,6 +96,21 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
   photoFor: EquipmentPhotoLookup; onSelect: (id: number) => void;
 }) {
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const [interior, setInterior] = useState<HTMLDivElement | null>(null);
+  const [unitHeight, setUnitHeight] = useState(desktopUnitHeight);
+  useLayoutEffect(() => {
+    if (!interior) return;
+    const measure = () => {
+      // Layout widths exclude transforms: scale the horizontal and vertical axes
+      // together, even on mobile and with the cabinet door closed.
+      const available = interior.clientWidth;
+      if (available > 0) setUnitHeight(Math.min(desktopUnitHeight, available / rackFrameRatio));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(interior);
+    return () => observer.disconnect();
+  }, [interior]);
   const height = units.length;
   const pixels = height * unitHeight;
   const topFor = (unit: number, occupied: number) =>
@@ -121,7 +141,9 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
   const faceLabel = front ? 'Vista frontal do rack' : 'Vista traseira do rack';
 
   return <div className="rack-cabinet-stage" data-angled={angled}
-    style={{ '--cabinet-body-height': `${pixels}px` } as CSSProperties}>
+    style={{ '--cabinet-body-height': `${pixels}px`, '--rack-u': `${unitHeight}px`,
+      '--rack-ideal-width': `${idealCabinetWidth}px`, '--rack-panel-fr': `${rackPanelRatio}fr`, '--rack-side-fr': `${rackSideRatio}fr`,
+    } as CSSProperties}>
     <div className="rack-cabinet" data-closed={closed} data-face={face} data-angled={angled}
       style={{ '--cabinet-turn': `${turn}deg` } as CSSProperties} role="region" aria-label={faceLabel}>
       <div className="rack-cabinet-cap" aria-hidden="true" />
@@ -129,7 +151,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
         <div><small>GABINETE · {front ? 'FRENTE' : 'TRASEIRA'}</small><strong>{rack.code}</strong></div>
         <span>{u(height)} U · {u(free)} U livres</span>
       </header>
-      <div className="rack-cabinet-interior" style={{ height: pixels }}>
+      <div className="rack-cabinet-interior" ref={setInterior} style={{ height: pixels }}>
         {closed ? <div className="rack-cabinet-door" aria-label="Porta do gabinete fechada">
           <span className="rack-cabinet-door-mesh" /><span className="rack-cabinet-handle" />
         </div> : <>
@@ -151,25 +173,28 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                 style={{ top: topFor(unit, p.height), height: p.height * unitHeight }}
                 title={`${p.asset.code} · ${description}${visual?.panel && !visual.has_image ? ' · ilustração de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
                 aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
-                <span className="rack-cabinet-ear" aria-hidden="true" />
-                {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo">
+                {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo" fitRack>
                   <SchematicChassis kind={p.asset.kind} ports={ports} />
                 </EquipmentPhoto> : <span className="rack-cabinet-blocked" aria-hidden="true" />}
+                <span className="rack-cabinet-ear rack-cabinet-ear-left" aria-hidden="true" />
+                <span className="rack-cabinet-ear rack-cabinet-ear-right" aria-hidden="true" />
                 <span className="rack-cabinet-device-label">
                   <strong>{p.asset.code}</strong>
                   <small>{!sameFace ? description : [p.asset.vendor, p.asset.model].filter(Boolean).join(' ') || inventoryTitles[p.asset.kind]}</small>
                 </span>
-                <span className="rack-cabinet-ear" aria-hidden="true" />
               </button>;
             })}
             {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} />}
           </div>
-          <div className="rack-cabinet-organizer" aria-hidden="true" />
+          <div className="rack-cabinet-organizer rack-cabinet-rail rack-cabinet-rail-right" aria-hidden="true">
+            {units.map(unit => <span key={unit}>U{u(unit)}</span>)}
+          </div>
         </>}
       </div>
       <footer className="rack-cabinet-foot">
         {closed ? 'Porta fechada' : `${mountedHere.length} montados nesta face${showCords ? ` · ${cords.length} ${cords.length === 1 ? 'ligação visível' : 'ligações visíveis'}` : ''}`}
       </footer>
+      <div className="rack-cabinet-plinth" aria-hidden="true"><i /><i /></div>
     </div>
   </div>;
 }
