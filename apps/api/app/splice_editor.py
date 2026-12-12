@@ -29,6 +29,12 @@ class SplitterProfile(InventoryModel):
     shares: Annotated[list[Annotated[float, Field(gt=0, lt=100, allow_inf_nan=False)]], Field(max_length=128)] = Field(default_factory=list)
     excess_db: Annotated[float, Field(ge=0, le=20, allow_inf_nan=False)] | None = 0.5
 
+    insertion_db: Annotated[list[Annotated[float, Field(ge=0, le=60, allow_inf_nan=False)] | None], Field(max_length=128)] | None = None
+
+    def stored(self):
+        # Preserve the shape of older profiles when there is no insertion data.
+        return self.model_dump(exclude={"insertion_db"} if self.insertion_db is None else set())
+
     @model_validator(mode="after")
     def validate_shares(self):
         if self.mode == "balanced":
@@ -37,6 +43,15 @@ class SplitterProfile(InventoryModel):
             raise ValueError("Informe a parcela de cada saída. A soma precisa ser 100%.")
         elif self.mode == "unbalanced" and len(set(self.shares)) == 1:
             raise ValueError("Um splitter desbalanceado deve ter parcelas diferentes.")
+        if self.insertion_db is not None:
+            if len(self.insertion_db) != self.outputs:
+                raise ValueError("Informe uma perda de inserção por saída (ou deixe a saída sem valor).")
+            # Passive splitter cannot produce optical power. Allow slight rounding.
+            fractions = [10 ** (-value / 10) if value is not None else
+                         self.shares[index] / 100 * 10 ** (-(self.excess_db if self.excess_db is not None else .5) / 10)
+                         for index, value in enumerate(self.insertion_db)]
+            if sum(fractions) > 1.001:
+                raise ValueError("As perdas de inserção informadas excedem a potência de entrada do splitter.")
         return self
 
 
@@ -160,7 +175,7 @@ def add_splitter(db, box_id, action):
     asset = db.execute(
         """INSERT INTO noc.asset (code, name, kind, site_id, mount_id, geom, project_id, splitter_profile, template_id)
            SELECT %s, %s, 'splitter', site_id, id, geom, project_id, %s, %s FROM noc.asset WHERE id = %s RETURNING id""",
-        (action.code, action.name, Jsonb(action.profile.model_dump()), action.template_id, box_id),
+        (action.code, action.name, Jsonb(action.profile.stored()), action.template_id, box_id),
     ).fetchone()["id"]
     ports = db.execute(
         """INSERT INTO noc.port (asset_id, label, kind, direction)
@@ -319,7 +334,7 @@ def save_editor(enclosure_id: Key, data: Save, db: Database):
             if output_labels != {f"OUT-{index}" for index in range(1, action.profile.outputs + 1)}:
                 raise HTTPException(422, "A edição do perfil preserva o número e os rótulos das saídas registradas.")
             db.execute("UPDATE noc.asset SET name = %s, splitter_profile = %s WHERE id = %s",
-                       (action.name, Jsonb(action.profile.model_dump()), action.asset_id))
+                       (action.name, Jsonb(action.profile.stored()), action.asset_id))
         elif isinstance(action, Archive):
             archive_splitter(db, enclosure_id, action.asset_id)
             archived.add(f"a:{action.asset_id}")

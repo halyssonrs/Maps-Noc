@@ -51,7 +51,7 @@ export interface Asset extends LocationRecord {
   splitter_profile?: SplitterProfile | null;
 }
 
-export interface SplitterProfile { mode: 'balanced' | 'unbalanced' | 'custom'; outputs: number; shares: number[]; excess_db: number | null }
+export interface SplitterProfile { mode: 'balanced' | 'unbalanced' | 'custom'; outputs: number; shares: number[]; excess_db: number | null; insertion_db?: (number | null)[] | null }
 
 export interface Port {
   catalog_code?: string | null;

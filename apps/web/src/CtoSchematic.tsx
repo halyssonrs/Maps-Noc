@@ -1,3 +1,5 @@
+import { propagateOptical, type OpticalLevel } from './opticalPropagation';
+import { opticalDbm, EnclosurePower } from './OpticalPowerPanel';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Asset, Inventory, LocationRecord } from './inventory';
 import { handleId, type BoxNode, type Group, type Terminal, type spliceDiagram } from './spliceDiagram';
@@ -137,18 +139,19 @@ function wirePaths(diagram: SavedDiagram, jacks: ReadonlyMap<string, Jack>) {
 export function CtoSchematic({ box, data, diagram, dirty }: {
   box: Asset; data: Inventory; diagram: SavedDiagram; dirty: boolean;
 }) {
+  const power = useMemo(() => propagateOptical(data), [data]);
   const pole = data.assets.find(item => item.id === box.mount_id && item.kind === 'pole');
   const pop = data.sites.find(item => item.id === box.site_id);
-  return <OpticalSchematic subject={box} diagram={diagram} dirty={dirty}
+  return <OpticalSchematic subject={box} diagram={diagram} dirty={dirty} powerPanel={<EnclosurePower data={data} box={box} />} powerLevels={power.levels}
     heading={box.kind === 'cto' ? 'Terminal de atendimento · CTO' : 'Caixa de emenda'}
     metadata={[
       ['Poste', pole?.code ?? 'Não informado'], ['Modelo', box.model ?? 'Não informado'], ['POP', pop?.code ?? 'Não informado'],
     ]} />;
 }
 
-export function OpticalSchematic({ subject, diagram, heading, metadata, station = false, dirty = false, stationPanel }: {
+export function OpticalSchematic({ subject, diagram, heading, metadata, station = false, dirty = false, stationPanel, powerPanel, powerLevels }: {
   subject: LocationRecord; diagram: SavedDiagram; heading: string; metadata: [string, string][];
-  station?: boolean; dirty?: boolean;
+  station?: boolean; dirty?: boolean; powerPanel?: ReactNode; powerLevels?: ReadonlyMap<number, OpticalLevel>;
   stationPanel?: (highlight: (id: string) => void) => ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
@@ -180,6 +183,7 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
           <span><strong>{options.length}</strong> {options.length === 1 ? 'ligação salva' : 'ligações salvas'}</span></p>
       </header>
       {stationPanel?.(setHighlight)}
+      {powerPanel}
       <div className="cto-sheet-controls">
         <div className="cto-sheet-legend">
           <span><i data-wire="fusion" /> Fusão</span><span><i data-wire="termination" /> Fibra terminada</span>
@@ -240,16 +244,17 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
                 const status = terminal.status === 'maintenance' ? 'Manutenção' : terminal.status === 'reserved' ? 'Reservada' :
                   connected ? 'Ligada' : terminal.status === 'occupied' ? 'Terminada' : 'Livre';
                 const share = portShare(node, terminal);
+                const level = terminal.end.kind === 'port' ? powerLevels?.get(terminal.end.port_id) : undefined;
                 const directed = terminal.sides.length === 1 ? terminal.sides[0] === 'source' : undefined;
                 const arrow = directed === undefined ? terminal.sides.length ? '↔' : '·' :
                   directed === (col === 0) ? '→' : '←';
                 const activePort = terminal.sides.some(side => activeHandles.has(handleId(terminal.end, side)));
                 return <g key={terminalKey(terminal)} data-terminal={terminal.label} data-status={status} data-active-port={activePort}>
-                  <title>{terminal.label} · {status}{share ? ` · ${share}` : ''}{terminal.note ? ` · ${terminal.note}` : ''}</title>
+                  <title>{terminal.label} · {status}{share ? ` · ${share}` : ''}{terminal.note ? ` · ${terminal.note}` : ''}{level?.dbm != null ? ` · ${opticalDbm(level)} estimados` : ''}</title>
                   <line x1={x + 9} x2={x + width - 9} y1={row.y + 11} y2={row.y + 11} stroke="#e1e9ed" />
                   <text className="port-label" x={labelX} y={row.y + 4}>{truncate([terminal.label, share].filter(Boolean).join(' · '), 23)}</text>
                   <text className="port-direction" x={arrowX} y={row.y + 4} textAnchor="middle">{arrow}</text>
-                  <text className="port-status" x={statusX} y={row.y + 4}>{status}{terminal.note ? ' · ⓘ' : ''}</text>
+                  <text className="port-status" x={statusX} y={row.y + 4}>{level?.dbm != null ? opticalDbm(level) : `${status}${terminal.note ? ' · ⓘ' : ''}`}</text>
                   <path className="cto-sheet-jack" transform={`translate(${jackX} ${row.y}) scale(${col === 0 ? 1 : -1} 1)`}
                     d="M -10 -6 H 1 V -3 H 6 V 3 H 1 V 6 H -10 Z"
                     fill={terminal.color ?? (connected ? '#43ba7e' : '#ffffff')} stroke={connected ? '#1a352e' : '#667c84'} />

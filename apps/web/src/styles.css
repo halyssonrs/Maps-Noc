@@ -1245,3 +1245,16 @@ h3.inv-section-title { justify-content: flex-start; }
 .cto-sheet [data-wire="continuity"] { --sheet-wire: #117e76; }
 
 .olt-picker-photo { grid-column: 1 / -1; width: min(100%, 420px); max-height: 150px; object-fit: contain; object-position: left center; }
+
+
+/* Engineering estimates, distinct from the live-monitoring LEDs. */
+.optical-power-card { display: grid; gap: .45rem; border: 1px solid #3d6b7c; border-radius: .5rem; padding: .75rem; min-width: 0; }
+.optical-power-card h3 { font-size: .9rem; font-weight: 700; margin: 0; }
+.optical-power-card p, .optical-power-card small { font-size: .75rem; line-height: 1.4; overflow-wrap: anywhere; }
+.optical-power-card dl { display: grid; gap: .4rem; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
+.optical-power-card dt { font-size: .7rem; opacity: .85; }
+.optical-power-card dd { font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.optical-power-scroll { overflow: auto; max-height: 280px; }
+.optical-power-card table { width: 100%; font-size: .74rem; text-align: left; border-collapse: collapse; }
+.optical-power-card td, .optical-power-card th { padding: .4rem; border-bottom: 1px solid #78949a55; font-variant-numeric: tabular-nums; }
+.cto-sheet .optical-power-card { margin: 0 1rem .8rem; color: #173d4b; background: #f0f7f7; border-color: #a6c6ca; }

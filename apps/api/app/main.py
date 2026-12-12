@@ -571,7 +571,7 @@ def create_asset(data: AssetCreate, db: Database):
         data.serial_number,
         data.project_id,
         data.ip_address,
-        Jsonb(profile.model_dump()) if profile else None,
+        Jsonb(profile.stored()) if profile else None,
         data.marker_color,
         data.marker_style,
         rack_height,

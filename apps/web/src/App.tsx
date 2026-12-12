@@ -920,7 +920,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           onOpenBox={openBoxSheet}
           onOpenPort={(port) => { setInventoryOpen(false); setPortDetailId(port.id); }}
           onClose={() => { setInventoryOpen(false); setPicker(null); setRegistration(undefined); }} />}
-        {portDetailId && <PortDetail portId={portDetailId} onClose={() => setPortDetailId(null)}
+        {portDetailId && <PortDetail inventory={inventory} portId={portDetailId} onClose={() => setPortDetailId(null)}
           onSaved={() => { void reloadInventory(); }} />}
         {correlationOpen && <CorrelationPanel onLocationsSaved={() => { void reloadInventory(); }} onClose={() => setCorrelationOpen(false)} onLocate={(point) => {
           setCorrelationOpen(false);

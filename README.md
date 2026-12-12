@@ -775,3 +775,14 @@ Em **POP → Visão do rack → Cabeamento**, clique na PON da OLT ou em uma int
 A migração **040** cria 54 perfis genéricos reutilizáveis e associa opcionalmente um perfil a cada porta física. Não cria transceptores fictícios, não modifica módulos ou medições anteriores, e permite retirar ou substituir a associação com histórico. Porta Ethernet de cobre, DIO/ODF, splitter e interfaces virtuais não recebem este catálogo. Atualize o banco, API e frontend Windows juntos.
 
 Referências: [ITU-T G.984.2 (classes GPON)](https://www.itu.int/rec/T-REC-G.984.2), [100G QSFP28 MikroTik](https://mikrotik.com/product/xq_31lc10d), [Cisco transceptores SFP e QSFP](https://www.cisco.com/c/en/us/td/docs/optical/spares/gbic/guides/b_ncs_pluggables.html). Perfis não substituem especificações de um fabricante/modelo exato.
+
+### Propagação GPON em cascata (engenharia óptica)
+
+Informe o TX em dBm na porta PON (POP → Portas → Detalhes). Selecionar C+, C++ ou C+++ não preenche o TX: consulte o datasheet ou a medição do módulo. Em GPON downstream (1490 nm), o Maps NOC percorre automaticamente as ligações salvas, incluindo OLT → cordão → DIO → fibra específica → caixas → splitters → CTO. A fibra livre ou sem origem documentada não recebe um nível inventado.
+
+- **Porta PON → CTOs alimentadas pela PON:** entradas estimadas por CTO, incluindo várias entradas quando existentes.
+- **Diagrama do cabo → selecione a fibra:** potência nas duas extremidades, perda do trecho, perda e distância acumuladas.
+- **CTO/CEO → Esquema técnico:** potência na entrada e em cada saída dos splitters e portas locais; o editor de fusões também mostra a estimativa da saída rastreada.
+- **Editar splitter:** indique as porcentagens de OUT-1, OUT-2 etc. (por exemplo, 10; 90). Opcionalmente, informe a perda de inserção total em dB por saída, na mesma ordem (ex.: 10,8; 0,8), usando `-` para valores desconhecidos. Ela substitui, e não soma, a perda teórica e a excedente daquela saída.
+
+O modelo usa a distância medida ou do traçado mais a reserva técnica, a atenuação do catálogo em 1490 nm (referência de 0,25 dB/km quando ausente), 0,10 dB por fusão e 0,30 dB por ligação de conector/jumper como referências; a passagem íntegra de uma sangria não acrescenta perda de fusão. A fonte é o TX registrado, não acrescido de conectores não cadastrados. A divisão estimada é `-10 log10(%/100) + perda excedente` (0,50 dB na ausência de valor). Caminhos inválidos, fibras reservadas/em manutenção, XGS-PON/outros comprimentos de onda ou divisão desconhecida não recebem estimativa GPON. Sem TX, apresenta apenas as perdas calculáveis. Os valores marcados com asterisco incluem hipóteses/traçado, não representam medições ou confirmação de disponibilidade. O cálculo não configura equipamentos, não exige RADIUS/Zabbix e não altera os LEDs ou alarmes. Calibre os parâmetros com os valores reais de campo. A comparação de RX com Zabbix continua disponível no Sandbox.

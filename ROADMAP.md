@@ -405,3 +405,7 @@ durante os testes. [Guia](README.md#sangria-seletiva-de-um-cabo-principal).
 ## Módulos ópticos por porta
 - Migração 040: catálogo de perfis GPON/XGS-PON e Ethernet óptico, vínculo opcional e histórico por interface; validação no banco e na API.
 - Seleção e identificação no cabeamento do rack, painel OLT e ficha do POP. Compatibilidade real de módulos/placas e potências depende de conferência dos modelos de campo.
+
+### Propagação de potência em cascata GPON
+
+Estimativa downstream por fibra, PON e CTO/CEO, a partir do TX explicitamente cadastrado e da topologia salva. Suporta splitters desbalanceados em cascata, perda total de inserção opcional por saída e passagem sem corte. Sem nova migração; a propriedade opcional do perfil JSON preserva registros antigos. Nenhuma estimativa é tratada como telemetria. [Guia](README.md#propagação-gpon-em-cascata-engenharia-óptica).

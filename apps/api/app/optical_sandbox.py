@@ -35,8 +35,10 @@ def splitter_component(label, output_label, profile, outputs):
     position = output_label.removeprefix("OUT-")
     if profile and position.isascii() and position.isdigit() and 1 <= int(position) <= len(profile["shares"]):
         excess = profile["excess_db"]
+        insertion_values = profile.get("insertion_db")
+        insertion = insertion_values[int(position) - 1] if insertion_values and len(insertion_values) == len(profile["shares"]) else None
         return Component(label=label, kind="unbalanced", share_percent=profile["shares"][int(position) - 1],
-                         loss=0.5 if excess is None else excess), excess is None
+                         loss=0.5 if excess is None else excess, insertion_db=insertion), excess is None and insertion is None
     return Component(label=label, kind="balanced", outputs=max(2, outputs), loss=0.5), True
 
 

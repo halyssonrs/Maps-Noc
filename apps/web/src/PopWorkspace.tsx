@@ -776,7 +776,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
         if (activeRackId === id) setActiveRackId(null);
         void reload().then(() => setNotice('Registro arquivado na lixeira.'));
       }} />}
-      {detailPort !== null && <PortDetail key={detailPort} portId={detailPort}
+      {detailPort !== null && <PortDetail inventory={data} key={detailPort} portId={detailPort}
         onClose={() => setDetailPort(null)} onSaved={() => { void reload(); }} />}
     </section>
   );

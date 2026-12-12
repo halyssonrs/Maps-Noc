@@ -1,6 +1,7 @@
 import { ArrowLeft, Crosshair, GitFork, Pencil, Route, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { FeatureCollection } from 'geojson';
+import { FiberPower } from './OpticalPowerPanel';
 import { SangriaPanel } from './SangriaPanel';
 import { FiberSwatch } from './CableInterior';
 import { cableFiberLayout, fiberStatus, fiberStatuses, type LaidFiber } from './cableLayout';
@@ -185,6 +186,7 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
           <h2>{fiber ? `Fibra ${fiber.strand}${fiber.tube ? ` · Tubo ${fiber.tube}` : ''}` : 'Selecione uma fibra'}</h2>
           {!fiber && <p>Veja as portas, as emendas e o percurso registrado no inventário.</p>}
           {fiber && <>
+            <FiberPower data={data} fiberId={fiber.id} />
             {!segment && <p>Sem conexão óptica registrada para esta fibra.</p>}
             <div className="cable-fiber-ends" style={{ '--strand-color': fiber.color ?? '#729bb3' } as CSSProperties}>
               {(['upstream', 'downstream'] as const).map(direction => {

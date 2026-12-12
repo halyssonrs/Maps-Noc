@@ -1,3 +1,4 @@
+import { propagateOptical } from './opticalPropagation';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Background, Controls, Handle, MiniMap, Panel, Position, ReactFlow, useReactFlow, useUpdateNodeInternals, type Connection, type NodeProps, type XYPosition,
@@ -117,8 +118,17 @@ function SplitterForm({ component, templates, draftTemplate, onSave, onCancel }:
       setError('Um splitter desbalanceado precisa de parcelas diferentes.'); return;
     }
     const loss = String(fields.get('loss') ?? '').trim();
+    const insertionText = String(fields.get('insertion') ?? '').trim();
+    const insertion = insertionText ? insertionText.split(';').map(value => {
+      const entry = value.trim();
+      return entry === '' || entry === '-' ? null : Number(entry.replace(',', '.'));
+    }) : null;
+    if (insertion && (insertion.length !== outputs || insertion.some(value => value !== null && (!Number.isFinite(value) || value < 0 || value > 60))
+      || insertion.reduce<number>((total, value, index) => total + (value === null ? (mode === 'balanced' ? 1 / outputs : shares[index] / 100) * 10 ** (-(loss === '' ? .5 : Number(loss)) / 10) : 10 ** (-value / 10)), 0) > 1.001)) {
+      setError('Informe uma perda de inserção válida por saída (0–60 dB, separadas por ;). Use - para desconhecida; a potência total não pode exceder a entrada.'); return;
+    }
     onSave(String(fields.get('name')).trim(), String(fields.get('code') ?? '').trim(),
-      { mode, outputs, shares, excess_db: loss === '' ? null : Number(loss) }, templateId || undefined);
+      { mode, outputs, shares, excess_db: loss === '' ? null : Number(loss), ...(insertion && { insertion_db: insertion }) }, templateId || undefined);
   }
   return <form className="inv-form" aria-label={component ? 'Editar splitter' : 'Adicionar splitter'} onSubmit={submit}>
     <h3>{component ? 'Editar splitter' : 'Adicionar splitter'}</h3>
@@ -148,6 +158,11 @@ function SplitterForm({ component, templates, draftTemplate, onSave, onCancel }:
     <label>Perda excedente (dB)<input name="loss" type="number" min={0} max={20} step="any"
       key={templateId} defaultValue={saved ? (saved.excess_db ?? '') : spec ? '' : 0.5}
       placeholder="Não informada" /></label>
+    <label>Perda total de inserção por saída (dB, opcional)
+      <textarea name="insertion" defaultValue={saved?.insertion_db?.map(value => value ?? '-').join('; ') ?? ''}
+        placeholder="Ex.: 10,8; 0,8" />
+      <small>Na ordem OUT-1, OUT-2… Separe por ; e use - para valores desconhecidos. Substitui a perda teórica + excedente naquela saída.</small>
+    </label>
     {error && <p role="alert" className="inv-error">{error}</p>}
     <div className="inv-actions"><button className="inv-primary" type="submit">Aplicar ao rascunho</button>
       <button type="button" className="inv-secondary" onClick={onCancel}>Cancelar</button></div>
@@ -172,6 +187,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [trace, setTrace] = useState<Path | null>(null);
   const [tracePort, setTracePort] = useState('');
+  const savedPower = useMemo(() => propagateOptical(data), [data]);
+  const tracedPower = savedPower.levels.get(Number(tracePort));
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const guided = useRef<HTMLDetailsElement>(null);
@@ -500,9 +517,9 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
             <option value="">Selecione</option>{outputPorts.map(port => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)}</select></label>
           {dirty && <p className="inv-muted">O cálculo usa as conexões já salvas.</p>}
           {trace && <>
-            {trace.estimate ? <><p>{number(trace.estimate.rx_dbm)} dBm estimados · {trace.estimate.wavelength_nm} nm</p>
-              <p>Perda {number(trace.estimate.loss_db)} dB · margem {number(trace.estimate.margin_db)} dB</p>
-              {trace.estimate.uses_defaults && <small>Inclui parâmetros de referência onde faltam dados cadastrados.</small>}</> : <p>Caminho parcial até a OLT.</p>}
+            {tracedPower ? <><p>{tracedPower.dbm === null ? 'TX não cadastrado na PON' : `${number(tracedPower.dbm)} dBm estimados · 1490 nm`}</p>
+              <p>Perda acumulada {number(tracedPower.lossDb)} dB · distância {number(tracedPower.distanceM / 1000)} km</p>
+              {tracedPower.usesDefaults && <small>Inclui parâmetros de referência / traçado.</small>}</> : <p>Sem caminho GPON válido para estimar potência.</p>}
             <ol className="splice-path">{trace.steps.map(step => <li key={step.port_id}>{step.asset_code} · {step.port_label}{step.cable_code && ` · ${step.cable_code}`}</li>)}</ol>
             <button type="button" className="inv-secondary" disabled={dirty || !trace.steps.length} onClick={() => onMap(trace.steps)}>Mostrar caminho no mapa</button>
           </>}

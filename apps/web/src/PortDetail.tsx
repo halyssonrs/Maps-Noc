@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { PonPowerOverview } from './OpticalPowerPanel';
+import { useEffect, useMemo, useState } from 'react';
 import { History, Loader2, Save, Signal, X, Cpu } from 'lucide-react';
-import { requestPortDetail, updatePortOptical, type PortDetail, type PortOpticalUpdate } from './inventory';
+import { requestPortDetail, updatePortOptical, type PortDetail, type PortOpticalUpdate, type Inventory } from './inventory';
 
 const fmt = (value: number | null, digits = 2) => value === null
   ? '—'
@@ -18,8 +19,9 @@ function numberValue(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function PortDetail({ portId, onClose, onSaved }: {
+export function PortDetail({ portId, onClose, onSaved, inventory }: {
   portId: number;
+  inventory?: Inventory | null;
   onClose: () => void;
   onSaved: (detail: PortDetail) => void;
 }) {
@@ -83,6 +85,10 @@ export function PortDetail({ portId, onClose, onSaved }: {
     }
   }
 
+  const powerInventory = useMemo(() => inventory && detail ? {
+    ...inventory, ports: inventory.ports.map(port => port.id === detail.port.id ? detail.port : port)
+  } : null, [inventory, detail]);
+
   if (!detail || !form) {
     return <aside className="inventory-panel" aria-label="Carregando porta">
       <div className="inventory-head">
@@ -125,6 +131,8 @@ export function PortDetail({ portId, onClose, onSaved }: {
         {!asset && <p className="inv-muted">Equipamento não encontrado.</p>}
       </section>
 
+      {powerInventory && port.kind === 'pon' && asset?.kind === 'olt' &&
+        <PonPowerOverview data={powerInventory} portId={port.id} />}
       <section className="inv-record" aria-label="Leitura do Zabbix">
         <div className="inv-record-title"><strong>Zabbix</strong>
           {zabbix && <span className={`state-dot ${zabbix.quality}`}>{zabbix.available ? 'fresh' : zabbix.quality}</span>}
