@@ -65,6 +65,10 @@ export interface Port {
   media: string;
   connector: string | null;
   tx_class: string | null;
+  module_profile_code?: string | null;
+  module_profile_label?: string | null;
+  module_form_factor?: string | null;
+  module_part_number?: string | null;
   tx_power_dbm: number | null;
   rx_power_dbm: number | null;
   min_rx_dbm: number | null;
@@ -130,7 +134,17 @@ export interface PortZabbix {
   reason: string | null;
 }
 
+export interface TransceiverProfile {
+  code: string;
+  label: string;
+  family: 'GPON' | 'XGS-PON' | 'ETHERNET';
+  form_factor: string;
+  variant: string | null;
+  commercial: boolean;
+}
+
 export interface PortDetail {
+  module_profiles?: TransceiverProfile[];
   port: Port;
   asset: PortAsset | null;
   site: PortSite | null;
@@ -144,6 +158,9 @@ export interface PortOpticalUpdate {
   media?: string;
   connector?: string | null;
   tx_class?: string | null;
+  module_profile_code?: string | null;
+  module_form_factor?: string | null;
+  module_part_number?: string | null;
   tx_power_dbm?: number | null;
   rx_power_dbm?: number | null;
   min_rx_dbm?: number | null;

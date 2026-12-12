@@ -9,8 +9,8 @@ export function opticalOltOutput(port: Port) {
   return port.direction === 'out' && (port.kind === 'pon' || port.kind === 'optical') && port.editor_fiber_id == null;
 }
 
-export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHighlight, canHighlight, leds }: {
-  data: Inventory; siteId: number; leds: PortLeds; photoFor: EquipmentPhotoLookup;
+export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHighlight, canHighlight, leds, onConfigureModule }: {
+  data: Inventory; siteId: number; leds: PortLeds; onConfigureModule?: (id: number) => void; photoFor: EquipmentPhotoLookup;
   onPorts: (assetId: number) => void; onConnect: (portId: number) => void;
   onHighlight: (edgeId: string) => void; canHighlight: (edgeId: string) => boolean;
 }) {
@@ -42,7 +42,7 @@ export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHigh
       <div>{items.map(port => <button type="button" key={port.id} aria-pressed={selected?.id === port.id}
         onClick={() => { setChosenPort(port.id); onHighlight(''); }}>
         <span className="pop-olt-jack" aria-hidden="true" /><b>{port.label}</b>{portLedState(leds, port) && <PortLed state={portLedState(leds, port)!} label={port.label} portId={port.id} />}
-        <small>{linksByPort.has(port.id) ? 'Vinculada' : 'Sem vínculo'}</small>
+        <small>{linksByPort.has(port.id) ? 'Vinculada' : 'Sem vínculo'}{port.module_profile_label && ` · ${port.module_profile_label}`}</small>
       </button>)}</div>
     </div>;
   }
@@ -68,6 +68,10 @@ export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHigh
     {selected && <div className="pop-olt-detail" aria-live="polite">
       <strong>{selected.label} · {selected.kind === 'pon' ? 'PON' : selected.kind === 'optical' ? 'Óptica' : 'Ethernet'}
         {selected.connector ? ` · ${selected.connector}` : ''}</strong>
+      {(selected.kind === 'pon' || selected.kind === 'optical') && <>
+        <p>Módulo óptico: {selected.module_profile_label ?? 'Não informado'}{selected.module_part_number && ` · ${selected.module_part_number}`}</p>
+        {onConfigureModule && <button type="button" onClick={() => onConfigureModule(selected.id)}>Selecionar módulo óptico</button>}
+      </>}
       {!links.length && <p>Sem conexão registrada.</p>}
       {links.map(link => {
         const outgoing = link.upstream_port_id === selected.id;

@@ -493,7 +493,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
           </nav>
 
           {opticalSheet && <OpticalSchematic subject={pop} diagram={opticalSheet} heading="Estação · POP" metadata={[]} station
-            stationPanel={highlight => <><PopOltPanel data={data} siteId={siteId} leds={leds} photoFor={photoFor}
+            stationPanel={highlight => <><PopOltPanel data={data} siteId={siteId} leds={leds} photoFor={photoFor} onConfigureModule={canConfigurePorts ? setDetailPort : undefined}
               onPorts={id => { setSelectedAssetId(id); setTab('portas'); }}
               onConnect={id => { setFailure(''); setLinkForm({ upstream_port_id: String(id),
                 downstream_port_id: '', kind: 'cord', fiber_id: '', notes: '' }); setTab('conexoes'); }}
@@ -506,7 +506,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
                 {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt', activeRack.id)}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
-              {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} leds={leds}
+              {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} leds={leds} onConfigureModule={canConfigurePorts ? setDetailPort : undefined}
                 key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
 
@@ -583,7 +583,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
                 const connected = linkedPortIds.has(port.id);
                 const served = data.services.some((service) => service.ont_port_id === port.id && service.active);
                 const led = portLedState(leds, port);
-                return <div className="pop-table-row" key={port.id}><span>{led && <PortLed state={led} label={port.label} portId={port.id} />} {port.label}{port.catalog_code && <small> · Catálogo: {port.catalog_code}</small>}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
+                return <div className="pop-table-row" key={port.id}><span>{led && <PortLed state={led} label={port.label} portId={port.id} />} {port.label}{port.module_profile_label && <small className="port-module-summary"> · {port.module_profile_label}</small>}{port.catalog_code && <small> · Catálogo: {port.catalog_code}</small>}</span><span>{port.kind === 'pon' ? 'PON' : port.kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</span>
                   <span>{port.direction === 'in' ? 'Entrada' : port.direction === 'out' ? 'Saída' : '—'}</span>
                   <span className={served ? 'tech-in-use' : connected ? 'tech-connected' : ''}>{served ? 'Serviço ativo' : connected ? 'Conectada' : 'Livre'}</span>
                   <span className="pop-port-actions">{canConfigurePorts && <button type="button" className="plain-button" onClick={() => setDetailPort(port.id)}>Detalhes</button>}{port.kind === 'ethernet' ? <span className="pop-muted">Ethernet</span>

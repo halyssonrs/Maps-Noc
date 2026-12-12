@@ -12,8 +12,8 @@ type Medium = 'optical' | 'ethernet';
 const panels = new Set(['dio', 'odf']);
 const uplinkPeers = new Set(['olt', 'router', ...panels]);
 
-export function RackWiring({ data, devices, front, photoFor, onReload, leds }: {
-  data: Inventory; devices: Device[]; leds: PortLeds; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
+export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule }: {
+  data: Inventory; devices: Device[]; leds: PortLeds; onConfigureModule?: (id: number) => void; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
   const board = useRef<HTMLDivElement>(null);
   const [anchors, setAnchors] = useState<{ width: number; points: Map<number, Anchor> }>({ width: 0, points: new Map() });
@@ -194,7 +194,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds }: {
                   aria-pressed={port.id === fromId || port.id === toId || port.id === inspectedId}
                   data-ready={configured && ready} data-used={used} onClick={() => selectPort(port)}>
                   <span aria-hidden="true" className="rack-wire-jack" data-rack-jack={port.id} />{port.label}{led && <PortLed state={led} label={port.label} portId={port.id} />}
-                  <small>{port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet'}</small>
+                  <small>{port.module_profile_label ?? (port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet')}</small>
                 </button>;
               })}
               {!portsByDevice.has(asset.id) && <small>Sem portas cadastradas</small>}
@@ -211,6 +211,11 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds }: {
     {rackLinks.length > drawable.length && <p className="rack-wire-note">Ligações para outra face ou outro equipamento aparecem nos detalhes da porta, sem desenhar um trajeto presumido.</p>}
     {inspected && <div className="rack-wire-info">
       <strong>{label(inspected)}{inspected.connector ? ` · ${inspected.connector}` : ''}</strong>
+      {(['olt','switch','router'].includes(assetById.get(inspected.asset_id)?.kind ?? '') &&
+        (inspected.kind === 'pon' || inspected.kind === 'optical')) && <>
+        <p>Módulo óptico: {inspected.module_profile_label ?? 'Não informado'}{inspected.module_part_number && ` · ${inspected.module_part_number}`}</p>
+        {onConfigureModule && <button type="button" className="inv-secondary" onClick={() => onConfigureModule(inspected.id)}>Selecionar módulo óptico</button>}
+      </>}
       {portLedState(leds, inspected) && <p>Estado Zabbix: {ledLabels[portLedState(leds, inspected)!]}{leds.mode === 'demo' ? ' (simulado)' : ''}</p>}
       {inspectedLinks.length ? <ul>{inspectedLinks.map(link => {
         const peer = portById.get(link.upstream_port_id === inspected.id ? link.downstream_port_id : link.upstream_port_id);

@@ -401,3 +401,7 @@ durante os testes. [Guia](README.md#sangria-seletiva-de-um-cabo-principal).
 ## LEDs operacionais de interfaces no rack
 - Indicadores por porta conectada: verde pulsante online, vermelho fixo offline e cinza sem leitura válida. Rack 2D/3D, editor de cabeamento, portas do POP e painel OLT.
 - API local de leitura por POP, mapeamento PON existente ou chave exata de estado operacional IF-MIB; expiração e modo simulado explícitos. Sem migração adicional. Homologação com hosts/interfaces reais do Zabbix pendente.
+
+## Módulos ópticos por porta
+- Migração 040: catálogo de perfis GPON/XGS-PON e Ethernet óptico, vínculo opcional e histórico por interface; validação no banco e na API.
+- Seleção e identificação no cabeamento do rack, painel OLT e ficha do POP. Compatibilidade real de módulos/placas e potências depende de conferência dos modelos de campo.

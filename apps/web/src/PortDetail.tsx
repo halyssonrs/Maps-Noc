@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { History, Loader2, Save, Signal, X } from 'lucide-react';
+import { History, Loader2, Save, Signal, X, Cpu } from 'lucide-react';
 import { requestPortDetail, updatePortOptical, type PortDetail, type PortOpticalUpdate } from './inventory';
 
 const fmt = (value: number | null, digits = 2) => value === null
@@ -39,6 +39,11 @@ export function PortDetail({ portId, onClose, onSaved }: {
         media: data.port.media,
         connector: data.port.connector,
         tx_class: data.port.tx_class,
+        ...(data.module_profiles && data.module_profiles.length > 0 ? {
+          module_profile_code: data.port.module_profile_code ?? null,
+          module_form_factor: data.port.module_form_factor ?? null,
+          module_part_number: data.port.module_part_number ?? null,
+        } : {}),
         tx_power_dbm: data.port.tx_power_dbm,
         rx_power_dbm: data.port.rx_power_dbm,
         min_rx_dbm: data.port.min_rx_dbm,
@@ -90,6 +95,11 @@ export function PortDetail({ portId, onClose, onSaved }: {
   }
 
   const { port, asset, site, service, zabbix, history } = detail;
+  const moduleProfiles = detail.module_profiles ?? [];
+  const installed = moduleProfiles.find(p => p.code === port.module_profile_code);
+  const selectedModule = moduleProfiles.find(p => p.code === form.module_profile_code);
+  const formats = [...new Set(moduleProfiles.map(p => p.form_factor))];
+  const filteredProfiles = moduleProfiles.filter(p => !form.module_form_factor || p.form_factor === form.module_form_factor);
 
   return <aside className="inventory-panel port-detail" aria-label="Informações da porta">
     <div className="inventory-head">
@@ -106,6 +116,8 @@ export function PortDetail({ portId, onClose, onSaved }: {
 
       <section className="inv-record" aria-label="Resumo óptico">
         <div className="inv-record-title"><strong>{port.technology.toUpperCase()} · {port.media.toUpperCase()}</strong></div>
+        {moduleProfiles.length > 0 && <p>Módulo óptico <strong>{installed?.label ?? 'Não informado'}</strong>
+          {port.module_part_number && <> · {port.module_part_number}</>}</p>}
         <p>Conector <strong>{port.connector ?? '—'}</strong> · classe <strong>{port.tx_class ?? '—'}</strong></p>
         <p>TX <strong>{fmt(port.tx_power_dbm)} dBm</strong> · RX configurado <strong>{fmt(port.rx_power_dbm)} dBm</strong></p>
         <p>Mínimo RX <strong>{fmt(port.min_rx_dbm)} dBm</strong> · perda máxima <strong>{fmt(port.max_loss_db)} dB</strong></p>
@@ -127,6 +139,33 @@ export function PortDetail({ portId, onClose, onSaved }: {
       </section>
 
       <form className="inv-stack" onSubmit={save}>
+        {moduleProfiles.length > 0 && <div className="inv-form" aria-label="Módulo óptico">
+          <h3 className="inv-section-title"><Cpu size={16} /> Módulo óptico da porta</h3>
+          <div className="inv-grid">
+            <label>Formato aprovado para a porta<select value={form.module_form_factor ?? ''} onChange={e => {
+              const factor = e.target.value || null;
+              setForm(current => current ? {...current, module_form_factor: factor,
+                ...((factor && selectedModule && selectedModule.form_factor !== factor) ?
+                  {module_profile_code: null, module_part_number: null} : {})} : current);
+            }}>
+              <option value="">Não informado (conferir equipamento)</option>
+              {formats.map(factor => <option key={factor} value={factor}>{factor}</option>)}
+            </select></label>
+            <label>Perfil do módulo óptico<select value={form.module_profile_code ?? ''} onChange={e => {
+              const code = e.target.value || null;
+              setForm(current => current ? {...current, module_profile_code: code,
+                ...(current.module_profile_code !== code ? {module_part_number: null} : {})} : current);
+            }}>
+              <option value="">Não informado / sem módulo documentado</option>
+              {filteredProfiles.map(profile => <option key={profile.code} value={profile.code}>{profile.label}</option>)}
+            </select></label>
+            <label>Fabricante, modelo ou P/N<input disabled={!form.module_profile_code} maxLength={160}
+              value={form.module_part_number ?? ''} onChange={e => update('module_part_number', e.target.value || null)}
+              placeholder="Ex.: código da etiqueta do transceptor" /></label>
+          </div>
+          {selectedModule?.commercial && <p role="note" className="pop-warning">Designação comercial: confirme a ficha técnica do fabricante. Não é uma classe ou alcance garantido pelo Maps NOC.</p>}
+          <p className="inv-muted">Seleção documental, não configuração do equipamento. Confirme suporte da placa/porta, versão, polaridade, comprimento de onda, conector e limites ópticos. A escolha não preenche potência, alcance ou medições.</p>
+        </div>}
         <div className="inv-form">
           <div className="inv-grid">
             <label>Tecnologia<input required maxLength={80} value={form.technology ?? ''} onChange={e => update('technology', e.target.value)} /></label>

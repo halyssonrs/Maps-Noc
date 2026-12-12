@@ -16,7 +16,7 @@ def connect_database():
 def database(request: Request):
     try:
         with connect_database() as connection:
-            if request.method in ("POST", "PATCH", "PUT", "DELETE") and request.url.path.startswith("/api/v1/inventory/"):
+            if request.method in ("POST", "PATCH", "PUT", "DELETE") and request.url.path.startswith(("/api/v1/inventory/", "/api/v1/ports/")):
                 account = getattr(request.state, "account", {})
                 connection.execute(
                     "SELECT set_config('soul.inventory_actor', %s, true), set_config('soul.inventory_request', %s, true)",
@@ -29,6 +29,7 @@ def database(request: Request):
         raise HTTPException(409, "Um dos registros vinculados não existe mais.") from error
     except psycopg.errors.CheckViolation as error:
         rack_errors = {
+            "port_transceiver_compatibility": "O módulo óptico não é compatível com o tipo de porta ou formato selecionado.",
             "manual_rack_range": "O equipamento não cabe no rack na posição e altura informadas.",
             "manual_rack_overlap": "A posição ou parte da altura em U já está ocupada no rack.",
             "manual_rack_resize": "A nova altura do rack colide com equipamentos montados.",

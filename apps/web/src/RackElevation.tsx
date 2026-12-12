@@ -13,8 +13,8 @@ interface Mounted extends RackPlacement {
   local?: boolean;
 }
 
-export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds }: {
-  data: Inventory; rack: Asset; layout?: RackLayout; leds: PortLeds; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
+export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds, onConfigureModule }: {
+  data: Inventory; rack: Asset; layout?: RackLayout; leds: PortLeds; onConfigureModule?: (id: number) => void; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
   const [face, setFace] = useState<Face>('front');
   const [mode, setMode] = useState<'3d' | '2d' | 'wiring'>('3d');
@@ -66,7 +66,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
       </button>
     </div>}
     <PortLedLegend mode={leds.mode} />
-    {mode === 'wiring' ? <RackWiring leds={leds} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
+    {mode === 'wiring' ? <RackWiring leds={leds} onConfigureModule={onConfigureModule} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
       devices={active.filter(p => p.face === face).sort((a, b) => descending ? a.unit! - b.unit! : b.unit! - a.unit!)} /> :
       <>
         <div className="rack-cabinet-controls">

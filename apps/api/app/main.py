@@ -101,8 +101,10 @@ SNAPSHOT_QUERIES = {
     "ports": """SELECT p.id, p.asset_id, p.label, p.kind, p.direction, p.notes, p.technology, p.media, p.connector,
                        p.tx_class, p.editor_fiber_id, p.tx_power_dbm, p.rx_power_dbm, p.min_rx_dbm, p.max_loss_db,
                        p.zabbix_item_key, p.zabbix_metric_role, p.zabbix_max_age_seconds, p.revision, p.updated_at,
-                       t.code AS catalog_code
-                FROM noc.port p LEFT JOIN noc.catalog_type_code t ON t.kind = p.kind ORDER BY p.asset_id, p.label""",
+                       p.module_profile_code, p.module_form_factor, p.module_part_number,
+                       m.label AS module_profile_label, t.code AS catalog_code
+                FROM noc.port p LEFT JOIN noc.catalog_type_code t ON t.kind = p.kind
+                LEFT JOIN noc.transceiver_profile m ON m.code = p.module_profile_code ORDER BY p.asset_id, p.label""",
     "cables": """SELECT c.id, c.code, COALESCE(c.name, c.code) AS name, c.notes, c.template_id, c.project_id, c.map_color, c.physical_cable_code,
                         c.reserve_m::float8 AS reserve_m, ST_Length(c.geom::geography, false) AS route_m,
                         c.measured_m::float8 AS measured_m, c.origin_asset_id, c.destination_asset_id,

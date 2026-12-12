@@ -763,3 +763,15 @@ Para ativar com Zabbix:
 4. O painel consulta a API local aproximadamente a cada 15 s enquanto o POP estiver aberto e houver portas conectadas. Leituras vencidas, itens desabilitados, ambíguos, falhas de coleta e ausência de vínculo ficam cinza. No modo de demonstração, a legenda identifica a simulação. Nenhuma configuração é enviada ao Zabbix ou aos equipamentos.
 
 A API acrescenta `GET /api/v1/monitoring/port-states?site_id=<id>` (estados recentes por identificador local da porta, com prazo de validade). Não exige migração de banco; atualize a API e o frontend juntos. Sem essa rota ou sem Zabbix configurado, os LEDs permanecem neutros.
+
+### Módulos ópticos por porta
+
+Em **POP → Visão do rack → Cabeamento**, clique na PON da OLT ou em uma interface óptica do switch, MikroTik/roteador ou uplink da OLT e escolha **Selecionar módulo óptico**. A mesma ficha fica disponível em **Portas → Detalhes** e no painel OLT do **Esquema óptico**. Depois de salvar, o modelo aparece na identificação da porta. A opção funciona também em portas sem cabo cadastrado, pois o módulo e a ligação são registros diferentes.
+
+- PON: GPON SFP B+, C+, C++, C+++, D e XGS-PON SFP+ N1/N2/E1/E2. **C++ e C+++ são designações comerciais**: não equivalem automaticamente a classes padronizadas ou a valores fixos de TX/RX.
+- Interfaces ópticas Ethernet: SFP 1G, SFP+ 10G, SFP28 25G, QSFP+ 40G, QSFP28 100G, QSFP56, QSFP-DD, OSFP e XFP, com variantes usuais SR/LR/ER, BiDi, CWDM/DWDM, LR4/ER4/ZR4, entre outras. QSFP+ e QSFP28 são perfis distintos.
+- Selecione o formato de módulo aprovado para a interface (opcional, após conferir o equipamento) para filtrar o catálogo. Informe fabricante/modelo/P/N da etiqueta, se conhecido. A seleção é apenas documentação: não altera o equipamento, o NetBox, interfaces, cabos, LEDs, potência nem o orçamento óptico automaticamente. Conferir datasheet, compatibilidade da placa, velocidade, conector, comprimento de onda, polaridade, alcance e limites de recepção antes de instalar.
+
+A migração **040** cria 54 perfis genéricos reutilizáveis e associa opcionalmente um perfil a cada porta física. Não cria transceptores fictícios, não modifica módulos ou medições anteriores, e permite retirar ou substituir a associação com histórico. Porta Ethernet de cobre, DIO/ODF, splitter e interfaces virtuais não recebem este catálogo. Atualize o banco, API e frontend Windows juntos.
+
+Referências: [ITU-T G.984.2 (classes GPON)](https://www.itu.int/rec/T-REC-G.984.2), [100G QSFP28 MikroTik](https://mikrotik.com/product/xq_31lc10d), [Cisco transceptores SFP e QSFP](https://www.cisco.com/c/en/us/td/docs/optical/spares/gbic/guides/b_ncs_pluggables.html). Perfis não substituem especificações de um fabricante/modelo exato.

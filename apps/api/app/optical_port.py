@@ -16,6 +16,18 @@ router = APIRouter(prefix="/api/v1/ports", tags=["Portas ópticas"])
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Power = Annotated[float, Field(ge=-100, le=40)]
+ModuleFormFactor = Literal["SFP", "SFP+", "SFP28", "QSFP+", "QSFP28", "QSFP56", "QSFP-DD", "OSFP", "XFP"]
+
+
+def module_families(port, asset):
+    if port.get("editor_fiber_id") is not None or not asset:
+        return []
+    if port["kind"] == "pon" and asset["kind"] == "olt":
+        return ["GPON", "XGS-PON"]
+    if port["kind"] == "optical" and asset["kind"] in ("olt", "switch", "router"):
+        return ["ETHERNET"]
+    return []
+
 
 
 class PortOpticalUpdate(BaseModel):
@@ -24,6 +36,9 @@ class PortOpticalUpdate(BaseModel):
     media: Text | None = None
     connector: Text | None = None
     tx_class: Text | None = None
+    module_profile_code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None
+    module_form_factor: ModuleFormFactor | None = None
+    module_part_number: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)] | None = None
     tx_power_dbm: Power | None = None
     rx_power_dbm: Power | None = None
     min_rx_dbm: Power | None = None
@@ -119,7 +134,13 @@ def port_detail(db: Connection, port_id: int):
                ORDER BY s.id LIMIT 1""",
             (port_id,),
         ).fetchone()
+    families = module_families(port, asset)
+    profiles = db.execute(
+        """SELECT code, label, family, form_factor, variant, commercial FROM noc.transceiver_profile
+           WHERE family = ANY(%s) ORDER BY family, form_factor, label""", (families,),
+    ).fetchall() if families else []
     return {
+        "module_profiles": profiles,
         "port": dict(port),
         "asset": dict(asset) if asset else None,
         "site": dict(site) if site else None,
@@ -144,6 +165,25 @@ def update_port_optical(port_id: int, data: PortOpticalUpdate, db: Annotated[Con
         changes["notes"] = data.note
     if not changes:
         raise HTTPException(422, "Informe ao menos um campo óptico ou comentário.")
+    if {"module_profile_code", "module_form_factor", "module_part_number"} & changes.keys():
+        desired = {**old, **changes}
+        asset = db.execute(
+            "SELECT kind FROM noc.asset WHERE id = %s AND deleted_at IS NULL", (old["asset_id"],),
+        ).fetchone()
+        families = module_families(old, asset)
+        code, form_factor = desired["module_profile_code"], desired["module_form_factor"]
+        if (code or form_factor or desired["module_part_number"]) and not families:
+            raise HTTPException(422, "Esta porta não aceita módulos ópticos selecionáveis.")
+        if desired["module_part_number"] and not code:
+            raise HTTPException(422, "Selecione um perfil óptico antes de informar o modelo.")
+        if code:
+            profile = db.execute(
+                "SELECT family, form_factor FROM noc.transceiver_profile WHERE code = %s", (code,),
+            ).fetchone()
+            if not profile or profile["family"] not in families or (form_factor and profile["form_factor"] != form_factor):
+                raise HTTPException(422, "Módulo incompatível com o tipo de porta ou formato selecionado.")
+        elif form_factor and old["kind"] == "pon" and form_factor not in ("SFP", "SFP+"):
+            raise HTTPException(422, "Formato incompatível com porta PON.")
     set_sql = sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(column)) for column in changes)
     params = [changes[column] for column in changes]
     updated = db.execute(
