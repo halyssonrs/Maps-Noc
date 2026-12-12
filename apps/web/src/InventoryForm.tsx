@@ -1,4 +1,6 @@
 import { OltCatalogPicker } from './OltCatalogPicker';
+import { NetworkPanelPicker } from './NetworkPanelPicker';
+import type { NetworkPanelProfile } from './networkPanelCatalog';
 import { hardwareColor, hardwareStyleLabel, hardwareStyles, isHardwareKind, type MarkerStyle } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerColors, markerHousingColor, type MarkerColor } from './assetMapSymbols';
 import { Crosshair, Route, Save, X } from 'lucide-react';
@@ -75,6 +77,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const [modelQuery, setModelQuery] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [oltVendor, setOltVendor] = useState('');
+  const [networkReference, setNetworkReference] = useState<NetworkPanelProfile>();
   const [manualRackHeight, setManualRackHeight] = useState(record && 'rack_height_u' in record ? String(record.rack_height_u ?? '') : '');
   const [strandCount, setStrandCount] = useState('12');
   const [mapColor, setMapColor] = useState<string | null>(() => cable?.map_color ?? null);
@@ -167,7 +170,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         vendor: get('vendor') || equipmentTemplate?.vendor || null,
         model: get('model') || equipmentTemplate?.model || null, serial_number: get('serial') || null, ip_address: get('ipAddress') || null,
       });
-      if (kind === 'olt' && !isImportedMount && actualRackHeight &&
+      if (['olt','switch','router'].includes(kind) && !isImportedMount && actualRackHeight &&
           (!record || !('rack_height_u' in record) || Number(actualRackHeight) !== record.rack_height_u)) {
         payload.rack_height_u = Number(actualRackHeight);
       }
@@ -259,12 +262,14 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         <input value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder="Código, fabricante ou modelo" />
       </label>}
       {!record && kind !== 'olt' && (equipmentTemplates.length > 0 || isCable) && <label>Modelo do catálogo
-        <select value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
+        <select value={templateId} onChange={(event) => {setTemplateId(event.target.value);setNetworkReference(undefined);setManualRackHeight('');}}>
           <option value="">Cadastro manual</option>
           {equipmentTemplates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
           {isCable && data.cable_templates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
         </select>
       </label>}
+      {!record && (kind==='switch'||kind==='router') && !equipmentTemplate && <NetworkPanelPicker kind={kind} selected={networkReference}
+        onChoose={p=>{setNetworkReference(p);setManualRackHeight(p?.units?.toString()??'');}} />}
       <label>Código de catálogo<input readOnly value={catalogCode ?? ''} placeholder="Não definido" />
         <small>Herdado do modelo ou tipo. Não substitui o identificador da unidade.</small>
       </label>
@@ -327,14 +332,14 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         </div>
       </>}
       {showSpecs && <>
-        <div className="inv-grid" key={templateId + oltVendor}>
-          <label>Fabricante<input name="vendor" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : oltVendor)} /></label>
-          <label>Modelo<input name="model" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : '')} /></label>
+        <div className="inv-grid" key={templateId + oltVendor + (networkReference?.model??'')}>
+          <label>Fabricante<input name="vendor" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : networkReference?.vendor ?? oltVendor)} /></label>
+          <label>Modelo<input name="model" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : networkReference?.model ?? '')} /></label>
         </div>
-        {kind === 'olt' && !isImportedMount && <label>Altura no rack (U)<input type="number" min={1} max={60}
+        {['olt','switch','router'].includes(kind) && !isImportedMount && <label>Altura no rack (U)<input type="number" min={1} max={60}
           value={actualRackHeight} readOnly={Boolean(equipmentTemplate?.rack_height_u)}
           onChange={event => setManualRackHeight(event.target.value)} /></label>}
-        {kind === 'olt' && isImportedMount && <p className="inv-muted">Altura da montagem importada do NetBox.</p>}
+        {['olt','switch','router'].includes(kind) && isImportedMount && <p className="inv-muted">Altura da montagem importada do NetBox.</p>}
         <label>IP de gerenciamento<input name="ipAddress" maxLength={45} defaultValue={record && 'ip_address' in record ? record.ip_address ?? '' : ''} /></label>
         <label>Número de série<input name="serial" maxLength={80} defaultValue={record && 'serial_number' in record ? record.serial_number ?? '' : ''} /></label>
       </>}

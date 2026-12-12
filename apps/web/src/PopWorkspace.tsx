@@ -1,11 +1,13 @@
 import { OltCatalogPicker } from './OltCatalogPicker';
+import { NetworkPanelPicker } from './NetworkPanelPicker';
+import { findNetworkPanel } from './networkPanelCatalog';
 import { opticalOltOutput, PopOltPanel } from './PopOltPanel';
 import { OpticalSchematic } from './CtoSchematic';
 import { popSchematic } from './popSchematic';
 import { DioPanel } from './DioPanel';
 import { externalLinks } from './dioTopology';
 import { RackElevation } from './RackElevation';
-import { createEquipmentPhotoLookup, EquipmentPhoto } from './EquipmentPhoto';
+import { createEquipmentPhotoLookup, EquipmentPhoto, NetworkPhotoReference } from './EquipmentPhoto';
 import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
@@ -563,6 +565,7 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
               }} disabled={!selectedAsset || allowedPortKinds.length === 0}><Plus size={16} /> Nova porta</button></div>
             {selectedAsset && <EquipmentPhoto template={photoFor(selectedAsset)}
               className="pop-equipment-photo-detail" alt={`Foto frontal · ${selectedAsset.vendor ?? ''} ${selectedAsset.model ?? selectedAsset.code}`} />}
+            {selectedAsset && findNetworkPanel(selectedAsset) && <p className="pop-muted">Imagem frontal de referência. <NetworkPhotoReference panel={findNetworkPanel(selectedAsset)!} /></p>}
             {selectedAsset && <div className="pop-detail-grid">
               <div className="pop-detail"><span>Fabricante</span><strong>{selectedAsset.vendor ?? '—'}</strong></div>
               <div className="pop-detail"><span>Modelo</span><strong>{selectedAsset.model ?? '—'}</strong></div>
@@ -718,6 +721,10 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 <option value="">Cadastro manual</option>
                 {data.equipment_templates.filter((template) => template.kind === equipment.kind && (String(template.id) === equipment.templateId || matchesModel(template, modelQuery))).map((template) => <option key={template.id} value={template.id}>{template.code ? `${template.code} · ` : ''}{template.name}</option>)}
               </select></label></>}
+              {(equipment.kind === 'switch' || equipment.kind === 'router') && !equipment.templateId &&
+                <NetworkPanelPicker key={equipment.kind} kind={equipment.kind} selected={findNetworkPanel(equipment)}
+                  onChoose={profile=>setEquipment(current=>({...current,vendor:profile?.vendor??'',model:profile?.model??'',
+                    rackHeight:profile?.units?.toString()??'',templateId:''}))} />}
               <label>Código de catálogo<input readOnly placeholder="Não definido"
                 value={resolveCatalogCode(data, equipment.kind, data.equipment_templates.find(
                   (template) => template.id === Number(equipment.templateId),
@@ -739,8 +746,8 @@ export function PopWorkspace({ data, siteId, onClose, onReload }: Props) {
                 <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
                   <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
                 </select></label>
-                {equipment.kind === 'olt' && <label>Altura no rack (U)<input name="rackHeight" type="number" min={1} max={60}
-                  value={equipment.rackHeight} required={mountAsset?.kind === 'rack'}
+                {['olt','switch','router'].includes(equipment.kind) && <label>Altura no rack (U)<input name="rackHeight" type="number" min={1} max={60}
+                  value={equipment.rackHeight} required={equipment.kind==='olt' && mountAsset?.kind === 'rack'}
                   readOnly={Boolean(data.equipment_templates.find(t => t.id === Number(equipment.templateId))?.rack_height_u)}
                   onChange={event => setEquipment({ ...equipment, rackHeight: event.target.value })} /></label>}
                 {equipment.mountId && data.assets.find(({ id }) => id === Number(equipment.mountId))?.kind === 'rack'

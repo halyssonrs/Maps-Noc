@@ -204,7 +204,11 @@ test('monta um gabinete de 18U com OLTs de diversos tamanhos e imagens de ponta 
       make(5,'OLT-PARKS','olt',6,1,'Parks','Fiberlink 30028'),
       make(6,'OLT-TP','olt',5,1,'TP-Link','DS-P7001-08'),
       make(7,'DIO-24F','dio',4,1),
-      make(8,'SW-DISTRIB','switch',3,1),
+      make(8,'SW-DISTRIB','switch',3,1,'Huawei','S6730-H48X6C'),
+      make(10,'SW-AGREG','switch',9,1,'Huawei','S6720-30C-EI-24S-AC'),
+      make(11,'CCR-CORE','router',2,1,'MikroTik','CCR2116-12G-4S+'),
+      make(12,'CCR-EDGE','router',1,1,'MikroTik','CCR2216-1G-12XS-2XQ'),
+      make(13,'SW-CORE','switch',18,1,'Huawei','S6730-H24X6C'),
       make(9,'OLT-X2','olt',16,2,'Huawei','MA5800-X2'),
     ],
     equipment_templates:[],cable_templates:[],cables:[],fibers:[],customers:[],services:[],links:[],ctos:[],backbone:[],
@@ -230,9 +234,14 @@ test('monta um gabinete de 18U com OLTs de diversos tamanhos e imagens de ponta 
   for (const model of ['MA5800-X7','ZXA10 C620','Fiberlink 30028','DS-P7001-08','MA5800-X2']) {
     await expect(rack.locator('img[data-olt-panel="'+model+'"]')).toHaveJSProperty('naturalWidth',1000);
   }
-  await expect(rack).toContainText('18 U · 4 U livres');
+  for (const model of ['S6730-H48X6C','S6720-30C-EI-24S-AC','CCR2116-12G-4S+','CCR2216-1G-12XS-2XQ','S6730-H24X6C']) {
+    const img=rack.locator('img[data-network-panel="'+model+'"]');
+    await expect(img).toHaveJSProperty('naturalWidth',1200);
+    await expect(img).toHaveAttribute('data-panel-origin','community');
+  }
+  await expect(rack).toContainText('18 U · 0 U livres');
   await page.mouse.move(0,0);
-  await rack.locator('.rack-cabinet-stage').screenshot({path:testInfo.outputPath('rack-realista-18u.png')});
+  await rack.locator('.rack-cabinet-stage').screenshot({path:testInfo.outputPath('rack-huawei-mikrotik-18u.png')});
   await rack.getByRole('button',{name:'Elevação 2D'}).click();
-  await rack.locator('.rack-cabinet-stage').screenshot({path:testInfo.outputPath('rack-realista-frente-18u.png')});
+  await rack.locator('.rack-cabinet-stage').screenshot({path:testInfo.outputPath('rack-huawei-mikrotik-frente-18u.png')});
 });

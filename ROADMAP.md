@@ -394,3 +394,6 @@ durante os testes. [Guia](README.md#sangria-seletiva-de-um-cabo-principal).
 
 ## Montagem de rack proporcional
 - Elevação 2D/3D em escala nominal 19″ com trilhos, ocupação integral dos painéis, recorte visual não destrutivo de margens, escala responsiva e manutenção das conexões reais do cadastro. Sem migração.
+
+## Elevações de switches e roteadores
+- 45 referências físicas Huawei S6730/S6720 e MikroTik (24 imagens CC0 catalogadas e 21 desenhos locais), seleção de modelo e altura nominal, correspondência por fabricante/modelo no Rack/NetBox; sem alteração de schema e sem geração de portas.

@@ -171,7 +171,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
               return <button type="button" key={p.asset_id} className="rack-cabinet-device"
                 data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
                 style={{ top: topFor(unit, p.height), height: p.height * unitHeight }}
-                title={`${p.asset.code} · ${description}${visual?.panel && !visual.has_image ? ' · ilustração de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
+                title={`${p.asset.code} · ${description}${(visual?.panel || visual?.networkPanel) && !visual.has_image ? ' · imagem de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
                 aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
                 {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo" fitRack>
                   <SchematicChassis kind={p.asset.kind} ports={ports} />

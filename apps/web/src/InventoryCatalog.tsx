@@ -1,5 +1,6 @@
-import { EquipmentPhoto, catalogEquipmentVisual, OltPhotoReference } from './EquipmentPhoto';
+import { EquipmentPhoto, catalogEquipmentVisual, OltPhotoReference, NetworkPhotoReference } from './EquipmentPhoto';
 import { findOltPanel } from './oltPanelCatalog';
+import { findNetworkPanel } from './networkPanelCatalog';
 import { BookOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { CatalogTypeCodes } from './CatalogTypeCodes';
@@ -188,7 +189,7 @@ function EquipmentTemplateEditor({ item, onSaved, onClose }: {
       </div>
       <div className="inv-grid">
         {item.kind === 'rack' && <label>Nº de posições (U)<input value={draft.slotCount} type="number" min={1} max={60} onChange={event => setDraft({ ...draft, slotCount: event.target.value })} required /></label>}
-        {item.kind === 'olt' && <label>Altura no rack (U)<input value={draft.rackHeight} type="number" min={1} max={60}
+        {['olt','switch','router'].includes(item.kind) && <label>Altura no rack (U)<input value={draft.rackHeight} type="number" min={1} max={60}
           onChange={event => setDraft({ ...draft, rackHeight: event.target.value })} /></label>}
         {item.kind === 'cto' && <label>Capacidade de saídas<input value={draft.ctoCapacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, ctoCapacity: event.target.value })} required /></label>}
         {item.kind !== 'rack' && item.kind !== 'cto' && <label>Capacidade nominal<input value={draft.capacity} type="number" min={1} max={256} onChange={event => setDraft({ ...draft, capacity: event.target.value })} /></label>}
@@ -331,7 +332,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         ];
         const slotCount = text('slots') ? Number(text('slots')) : null;
         await requestInventory('/equipment-templates', { method: 'POST', body: JSON.stringify({
-          ...model, kind, rack_height_u: kind === 'olt' && text('rackHeight') ? Number(text('rackHeight')) : null, cto_capacity: kind === 'cto' ? Number(fields.get('capacity')) : null, slot_count: slotCount,
+          ...model, kind, rack_height_u: ['olt','switch','router'].includes(kind) && text('rackHeight') ? Number(text('rackHeight')) : null, cto_capacity: kind === 'cto' ? Number(fields.get('capacity')) : null, slot_count: slotCount,
           capacity: kind === 'rack' ? slotCount : text('deviceCapacity') ? Number(text('deviceCapacity')) : null, ports,
         }) });
       } else {
@@ -379,7 +380,7 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         <label>Categoria do equipamento<select value={kind} onChange={(event) => setKind(event.target.value as AssetKind)}>
           {equipmentKinds.map((value) => <option key={value} value={value}>{inventoryTitles[value]}</option>)}
         </select></label>
-        {kind === 'olt' && <label>Altura no rack (U)<input name="rackHeight" type="number" min={1} max={60} /></label>}
+        {['olt','switch','router'].includes(kind) && <label>Altura no rack (U)<input name="rackHeight" type="number" min={1} max={60} /></label>}
         {kind === 'olt' && <label>Prefixo PON<input name="prefix" defaultValue="0/1/" maxLength={70} /></label>}
         <div className="inv-grid" key={kind}>
           {opticalKinds.includes(kind) && <label>Entradas ópticas<input name="inputs" type="number" min={0} max={128} defaultValue={1} required /></label>}
@@ -421,6 +422,8 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
       <EquipmentPhoto template={catalogEquipmentVisual(item)} className="catalog-photo" alt={item.name} />
       {findOltPanel(item) && <small>{item.has_image ? 'Foto cadastrada · ' : 'Ilustração de referência · '}
         <OltPhotoReference panel={findOltPanel(item)!} /></small>}
+      {findNetworkPanel(item) && <small>{item.has_image ? 'Foto cadastrada · ' : 'Imagem frontal de referência · '}
+        <NetworkPhotoReference panel={findNetworkPanel(item)!} /></small>}
       {item.dimensions_mm && Object.keys(item.dimensions_mm).length > 0 && <p>
         {[item.dimensions_mm.width, item.dimensions_mm.height, item.dimensions_mm.depth].map(value => value ?? '—').join(' × ')} mm
       </p>}

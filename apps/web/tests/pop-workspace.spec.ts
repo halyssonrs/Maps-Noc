@@ -88,3 +88,20 @@ test('filtra o catálogo por marca e preenche a altura real da OLT', async ({ pa
   await expect(dialog.getByLabel('Altura no rack (U)')).toBeEditable();
   await dialog.getByLabel('Altura no rack (U)').fill('3');
 });
+
+test('seleciona uma referência Huawei ou MikroTik sem inventar portas', async ({ page }) => {
+  const dialog=await openEquipmentDialog(page);
+  await dialog.getByLabel('Categoria').selectOption('switch');
+  await dialog.getByLabel('Buscar imagem de referência').fill('S6730-H48X6C');
+  await dialog.getByLabel('Modelos de referência').selectOption('Huawei/S6730-H48X6C');
+  await expect(dialog.getByLabel('Fabricante',{exact:true})).toHaveValue('Huawei');
+  await expect(dialog.getByLabel('Modelo',{exact:true})).toHaveValue('S6730-H48X6C');
+  await expect(dialog.getByLabel('Altura no rack (U)')).toHaveValue('1');
+  await expect(dialog.locator('img[data-network-panel="S6730-H48X6C"]')).toHaveJSProperty('naturalWidth',1200);
+  await dialog.getByLabel('Categoria').selectOption('router');
+  await dialog.getByLabel('Buscar imagem de referência').fill('CCR2116');
+  await dialog.getByLabel('Modelos de referência').selectOption('MikroTik/CCR2116-12G-4S+');
+  await expect(dialog.getByLabel('Modelo',{exact:true})).toHaveValue('CCR2116-12G-4S+');
+  await expect(dialog.getByLabel('Altura no rack (U)')).toHaveValue('1');
+  await expect(dialog.locator('img[data-network-panel="CCR2116-12G-4S+"]')).toHaveJSProperty('naturalWidth',1200);
+});

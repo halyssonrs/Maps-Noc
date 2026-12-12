@@ -1,0 +1,248 @@
+{
+  "project": "https://github.com/netbox-community/devicetype-library",
+  "commit": "b94591e4d788b348ad3dfe972a8cbc88b223e74a",
+  "license": "CC0-1.0",
+  "preparation": "Trim transparent background and resize, WebP quality 90; no added interfaces or live indicators.",
+  "images": [
+    {
+      "file": "huawei-s6720-30c-ei-24s-ac.webp",
+      "source": "elevation-images/Huawei/huawei-s6720-30c-ei-24s-ac.front.png",
+      "upstream_sha256": "f98488685b1494b95fca7644f67ab86a69ac130c81d822dd15b3a0b21ff37782",
+      "size": [
+        1200,
+        115
+      ],
+      "derived_sha256": "1f24a57ff521e8ff0abe43d18105df00e7e0566c09ab4de631440545c45c768c"
+    },
+    {
+      "file": "huawei-s6730-h24x4y4c.webp",
+      "source": "elevation-images/Huawei/huawei-s6730-h24x4y4c.front.png",
+      "upstream_sha256": "52d8e52902f8a43a0d20a077717c3f84ba46c54d156ba16ed71647efba45ab6d",
+      "size": [
+        1200,
+        119
+      ],
+      "derived_sha256": "b5c4b9b155064f684913cb5d2288d88fa8e391975d4ac32039baf457d6bf3788"
+    },
+    {
+      "file": "huawei-s6730-h24x6c.webp",
+      "source": "elevation-images/Huawei/huawei-s6730-h24x6c.front.png",
+      "upstream_sha256": "10f888737aa96e6e1239b20e645da22a00df23d13bccc89b6a7863a1cd942fe3",
+      "size": [
+        1200,
+        112
+      ],
+      "derived_sha256": "4f7dbec030387a0507df63b8243ec4c9c1642ddafc0a637a1b7f0a69d3f1987f"
+    },
+    {
+      "file": "huawei-s6730-h28x6cz-tv2.webp",
+      "source": "elevation-images/Huawei/huawei-s6730-h28x6cz-tv2.front.png",
+      "upstream_sha256": "ea861f3f84db0e9205a36fa0161bbdace9f6768710bde4a02cce6ba625a7d27d",
+      "size": [
+        1200,
+        121
+      ],
+      "derived_sha256": "a33bf495ac392de6f5ab3970fe39125606e9572e184661da82b6188da03cd25d"
+    },
+    {
+      "file": "huawei-s6730-h48x6c.webp",
+      "source": "elevation-images/Huawei/huawei-s6730-h48x6c.front.png",
+      "upstream_sha256": "37515872e395fc83479a160c22d9425d28e5d94b114aafd49a6c89edb092e7f5",
+      "size": [
+        1200,
+        121
+      ],
+      "derived_sha256": "9ec68b1c06241dbf899f055208514dfbb7bb2e48436ecf4580deef825d2d6945"
+    },
+    {
+      "file": "huawei-s6730-h48y6c-v2.webp",
+      "source": "elevation-images/Huawei/huawei-s6730-h48y6c-v2.front.png",
+      "upstream_sha256": "61358324d549f83a32340ea620b556f1ea9b3d0261b937cafd2748ab64580816",
+      "size": [
+        1200,
+        121
+      ],
+      "derived_sha256": "6e8eea9728378b0de306f4c951e14a6c4da460bb423a31c659087c2ffcee8417"
+    },
+    {
+      "file": "huawei-s6730-s24x6q.webp",
+      "source": "elevation-images/Huawei/huawei-s6730-s24x6q.front.png",
+      "upstream_sha256": "b7719a8768826060b7b43977ce6f335f0bc8b0e41a8be66a52a634dfc934bbe2",
+      "size": [
+        1200,
+        113
+      ],
+      "derived_sha256": "d27e543d8685ca7f92f7c3749f548a610aa49924f9d9dbe6e2b396a4b74cbbee"
+    },
+    {
+      "file": "mikrotik-ccr1009-7g-1c-1s-plus.webp",
+      "source": "elevation-images/MikroTik/mikrotik-ccr1009-7g-1c-1s-plus.front.png",
+      "upstream_sha256": "5ef8feef87ffd8c402239173cd367cdd1fccf14cfa82ef520f3b12ad3f08a64e",
+      "size": [
+        1200,
+        111
+      ],
+      "derived_sha256": "8e40e69249e8e5a19e1a4529665380ce6f3dc9a6e81a742172d5b678066bd234"
+    },
+    {
+      "file": "mikrotik-ccr1016-12s-1s-plus.webp",
+      "source": "elevation-images/MikroTik/mikrotik-ccr1016-12s-1s-plus.front.png",
+      "upstream_sha256": "022d5e5a5f0737eca7445e80442728f5a889f961719fecb7636c67c1200d411a",
+      "size": [
+        1200,
+        122
+      ],
+      "derived_sha256": "76ac0f5484ed20279814eb2c95b4e2e70a8df9668c79fce2480e0f2c2b1ed0a8"
+    },
+    {
+      "file": "mikrotik-ccr2004-16g-2s-plus.webp",
+      "source": "elevation-images/MikroTik/mikrotik-ccr2004-16g-2s-plus.front.jpg",
+      "upstream_sha256": "dbdb7e2c0f8a9fc1fd4ccdcfab1edce7d413ad862ad66b8f793f33272d05ae6f",
+      "size": [
+        1200,
+        112
+      ],
+      "derived_sha256": "15aeac73335b514a61554841119d0d74f3d4db0070de9959a8b849a7eea842cb"
+    },
+    {
+      "file": "mikrotik-ccr2004-1g-12s-plus-2xs.webp",
+      "source": "elevation-images/MikroTik/mikrotik-ccr2004-1g-12s-plus-2xs.front.png",
+      "upstream_sha256": "c30a6fa7abce7b8b9f780bd207094c2e4a96f870ba747dd99ea8ea6ca3cfe7db",
+      "size": [
+        1200,
+        110
+      ],
+      "derived_sha256": "be8189da8f89cb19e0fcd813941a1784e2b79e89adef91b86d8b59621db33008"
+    },
+    {
+      "file": "mikrotik-ccr2116-12g-4s-plus.webp",
+      "source": "elevation-images/MikroTik/mikrotik-ccr2116-12g-4s-plus.front.png",
+      "upstream_sha256": "c80261c7d92e1098966da398d856c377f3ce102d987132cf2abf5366c8eed3b4",
+      "size": [
+        1200,
+        118
+      ],
+      "derived_sha256": "e4fd8bcda77d68e464e813583987c1724f2c1cb293512e852662420a260b130e"
+    },
+    {
+      "file": "mikrotik-ccr2216-1g-12xs-2xq.webp",
+      "source": "elevation-images/MikroTik/mikrotik-ccr2216-1g-12xs-2xq.front.png",
+      "upstream_sha256": "84ad41b41a47e3fab76171747fcfa15f7537fcbaf524a6bbbd6e5d014b71b031",
+      "size": [
+        1200,
+        113
+      ],
+      "derived_sha256": "ff1cb032e571b6fb34bec4c49875b2a6ad80df390c2675393d6b4f2d6313ccf4"
+    },
+    {
+      "file": "mikrotik-crs112-8p-4s-in.webp",
+      "source": "elevation-images/MikroTik/mikrotik-crs112-8p-4s-in.front.jpg",
+      "upstream_sha256": "00b802f908a4f369ac2984ab3aabf6cc24386d05d8c835ab35717a912339e056",
+      "size": [
+        1200,
+        118
+      ],
+      "derived_sha256": "da22eb916d1cd9f90b9ae9992cddef9d85fe8bed919754f61590e3da40240ff1"
+    },
+    {
+      "file": "mikrotik-crs309-1g-8s-plus-in.webp",
+      "source": "elevation-images/MikroTik/mikrotik-crs309-1g-8s-plus-in.front.png",
+      "upstream_sha256": "e0bc0a3426945332531baea4c6538775e2d7834dc5e65e2b3151d78852778469",
+      "size": [
+        1200,
+        111
+      ],
+      "derived_sha256": "e152731c83319397da3bf9867f628d708a78281056c73134ecd34b6fab0c2b1f"
+    },
+    {
+      "file": "mikrotik-crs317-1g-16s-plus-rm.webp",
+      "source": "elevation-images/MikroTik/mikrotik-crs317-1g-16s-plus-rm.front.png",
+      "upstream_sha256": "55e895c87d395b430949f9852bbfd28b1e8b75a34c91cc7db041269dd282bce4",
+      "size": [
+        1200,
+        111
+      ],
+      "derived_sha256": "e9894f15414f04729e13cea143c8bdff3314560d8447a5d895f12947b4b8aa89"
+    },
+    {
+      "file": "mikrotik-crs326-24g-2s-plus-rm.webp",
+      "source": "elevation-images/MikroTik/mikrotik-crs326-24g-2s-plus-rm.front.jpg",
+      "upstream_sha256": "e0d3c11036b0c9f689e23b55a08ce08b8d2b45550f59b475624f1378555d9f7a",
+      "size": [
+        1200,
+        109
+      ],
+      "derived_sha256": "dc52cceedc3cacd8bed62938b11e9611e18a65c6c66a8c95b609bd550ee16b02"
+    },
+    {
+      "file": "mikrotik-crs328-24p-4s-plus-rm.webp",
+      "source": "elevation-images/MikroTik/mikrotik-crs328-24p-4s-plus-rm.front.png",
+      "upstream_sha256": "42da17f4f34eacfacf22d460e878894c05563497375b34f05974cd844ca9b8f5",
+      "size": [
+        1200,
+        104
+      ],
+      "derived_sha256": "0f7bcac1b4877c361ce30683d14d20c5e8e48d760fb212ed391a313a35fa4907"
+    },
+    {
+      "file": "mikrotik-crs418-8p-8g-2s-plus-rm.webp",
+      "source": "elevation-images/MikroTik/mikrotik-crs418-8p-8g-2s-plus-rm.front.png",
+      "upstream_sha256": "136ba484835b2514e878cdbada1cae0bd9fb1abc9fc7c5e9be2d563d91c841be",
+      "size": [
+        1200,
+        137
+      ],
+      "derived_sha256": "5bb23c70e56fafc9b17b376dfb852ae2ef336e47e6fe5df3166b90a5a56b2e00"
+    },
+    {
+      "file": "mikrotik-css318-16g-2s-plus-in.webp",
+      "source": "elevation-images/MikroTik/mikrotik-css318-16g-2s-plus-in.front.png",
+      "upstream_sha256": "c77268b6d68cbf7d6a445cdb7ad5fa44452e7af831eff353e2ab524338a5a0d8",
+      "size": [
+        1200,
+        232
+      ],
+      "derived_sha256": "f7143538ba485a939c97618755334748ae50ad7c9ff0f2f2a327dd6ea4e2f03d"
+    },
+    {
+      "file": "mikrotik-hex-s.webp",
+      "source": "elevation-images/MikroTik/mikrotik-hex-s.front.jpg",
+      "upstream_sha256": "d311584f6d6f71258d563f0f9ef3b514b776f23e507beaad5ba6635856c6ef1c",
+      "size": [
+        1200,
+        261
+      ],
+      "derived_sha256": "6e1cf5a607b67f51c61101e1d305bcde0d4dd5709297199ca76358014b5632bf"
+    },
+    {
+      "file": "mikrotik-hex.webp",
+      "source": "elevation-images/MikroTik/mikrotik-hex.front.jpg",
+      "upstream_sha256": "71ed6585552680f7beb9af42c7735cb3e9bd0692fc9d0127d4ecebcc6a0899a8",
+      "size": [
+        1200,
+        250
+      ],
+      "derived_sha256": "9c977996070b9ec51224c93cd942a773b3598de9b8e8165535b53d4a62dc0d7d"
+    },
+    {
+      "file": "mikrotik-rb2011uias-2hnd.webp",
+      "source": "elevation-images/MikroTik/mikrotik-rb2011uias-2hnd.front.png",
+      "upstream_sha256": "257590f4a4a727505b0fd1fe2cb4a5458d35807962e9817a8d1af5a1f39080ae",
+      "size": [
+        649,
+        70
+      ],
+      "derived_sha256": "761c603986b44f8b33e5b39178f113afb6432f6d6ba05b7795417dbd9c6461f2"
+    },
+    {
+      "file": "mikrotik-rb4011igs-plus-rm.webp",
+      "source": "elevation-images/MikroTik/mikrotik-rb4011igs-plus-rm.front.png",
+      "upstream_sha256": "f0f0af50ac41c2563a218e633e5a8a22e8208c52d654ebaab98483f202d1a477",
+      "size": [
+        680,
+        60
+      ],
+      "derived_sha256": "2c65d2c96f54e83006752dff3f9948b206f0af5644924018eac737c93e2bca1a"
+    }
+  ]
+}
