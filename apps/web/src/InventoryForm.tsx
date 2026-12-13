@@ -1,5 +1,6 @@
 import { OltCatalogPicker } from './OltCatalogPicker';
 import { NetworkPanelPicker } from './NetworkPanelPicker';
+import { AutomaticPortFields, readPortPlan } from './AutomaticPortFields';
 import type { NetworkPanelProfile } from './networkPanelCatalog';
 import { hardwareColor, hardwareStyleLabel, hardwareStyles, isHardwareKind, type MarkerStyle } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerColors, markerHousingColor, type MarkerColor } from './assetMapSymbols';
@@ -78,6 +79,9 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
   const [templateId, setTemplateId] = useState('');
   const [oltVendor, setOltVendor] = useState('');
   const [networkReference, setNetworkReference] = useState<NetworkPanelProfile>();
+  const [manualIdentity,setManualIdentity]=useState<{vendor?:string;model?:string}>({});
+  const [equipmentCapacity,setEquipmentCapacity]=useState('');
+  const [ctoCapacityDraft,setCtoCapacityDraft]=useState(record && 'cto_capacity' in record ? String(record.cto_capacity??'') : '');
   const [manualRackHeight, setManualRackHeight] = useState(record && 'rack_height_u' in record ? String(record.rack_height_u ?? '') : '');
   const [strandCount, setStrandCount] = useState('12');
   const [mapColor, setMapColor] = useState<string | null>(() => cable?.map_color ?? null);
@@ -194,6 +198,11 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
           code: get('service'), pppoe_login: get('login'), ont_port_id: Number(ontPort),
         } });
       }
+      if (isAsset) {
+        const plan = readPortPlan(values);
+        if (plan) payload.port_plan = plan;
+        if (!record && ['dio','odf','server','patch_cord','optical_module'].includes(kind) && !equipmentTemplate && equipmentCapacity) payload.capacity = Number(equipmentCapacity);
+      }
       const saved = await requestInventory<{ code?: string }>(`/${table}${record ? `/${record.id}` : ''}`, {
         method: record ? 'PATCH' : 'POST', body: JSON.stringify(payload),
       });
@@ -257,19 +266,19 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         </div>
       )}
       {!record && kind === 'olt' && <OltCatalogPicker templates={equipmentTemplates} templateId={templateId}
-        onChoose={(id, vendor) => { setTemplateId(id); setOltVendor(vendor ?? ''); setManualRackHeight(''); }} />}
+        onChoose={(id, vendor) => { setTemplateId(id); setOltVendor(vendor ?? ''); setManualRackHeight(''); setManualIdentity({}); }} />}
       {!record && kind !== 'olt' && (equipmentTemplates.length > 0 || isCable) && <label>Buscar modelo
         <input value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder="Código, fabricante ou modelo" />
       </label>}
       {!record && kind !== 'olt' && (equipmentTemplates.length > 0 || isCable) && <label>Modelo do catálogo
-        <select value={templateId} onChange={(event) => {setTemplateId(event.target.value);setNetworkReference(undefined);setManualRackHeight('');}}>
+        <select value={templateId} onChange={(event) => {setTemplateId(event.target.value);setNetworkReference(undefined);setManualRackHeight('');setManualIdentity({});}}>
           <option value="">Cadastro manual</option>
           {equipmentTemplates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
           {isCable && data.cable_templates.filter(item => String(item.id) === templateId || matchesModel(item, modelQuery)).map(({ id, code, name }) => <option key={id} value={id}>{code ? `${code} · ` : ''}{name}</option>)}
         </select>
       </label>}
       {!record && (kind==='switch'||kind==='router') && !equipmentTemplate && <NetworkPanelPicker kind={kind} selected={networkReference}
-        onChoose={p=>{setNetworkReference(p);setManualRackHeight(p?.units?.toString()??'');}} />}
+        onChoose={p=>{setNetworkReference(p);setManualRackHeight(p?.units?.toString()??'');setManualIdentity({});}} />}
       <label>Código de catálogo<input readOnly value={catalogCode ?? ''} placeholder="Não definido" />
         <small>Herdado do modelo ou tipo. Não substitui o identificador da unidade.</small>
       </label>
@@ -333,8 +342,8 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       </>}
       {showSpecs && <>
         <div className="inv-grid" key={templateId + oltVendor + (networkReference?.model??'')}>
-          <label>Fabricante<input name="vendor" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : networkReference?.vendor ?? oltVendor)} /></label>
-          <label>Modelo<input name="model" maxLength={180} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : networkReference?.model ?? '')} /></label>
+          <label>Fabricante<input name="vendor" maxLength={180} onChange={e=>setManualIdentity(current=>({...current,vendor:e.target.value}))} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.vendor ?? (record && 'vendor' in record ? record.vendor ?? '' : networkReference?.vendor ?? oltVendor)} /></label>
+          <label>Modelo<input name="model" maxLength={180} onChange={e=>setManualIdentity(current=>({...current,model:e.target.value}))} readOnly={kind === 'olt' && Boolean(equipmentTemplate)} defaultValue={equipmentTemplate?.model ?? (record && 'model' in record ? record.model ?? '' : networkReference?.model ?? '')} /></label>
         </div>
         {['olt','switch','router'].includes(kind) && !isImportedMount && <label>Altura no rack (U)<input type="number" min={1} max={60}
           value={actualRackHeight} readOnly={Boolean(equipmentTemplate?.rack_height_u)}
@@ -363,8 +372,17 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         {equipmentTemplate
           ? <input value={equipmentTemplate.cto_capacity ?? ''} readOnly />
           : <input name="capacity" type="number" min={1} max={256} placeholder="Se conhecida"
-              defaultValue={record && 'cto_capacity' in record ? record.cto_capacity ?? '' : ''} />}
+              value={ctoCapacityDraft} onChange={e=>setCtoCapacityDraft(e.target.value)} />}
       </label>}
+      {!record && ['dio','odf','server','patch_cord','optical_module'].includes(kind) && !equipmentTemplate &&
+        <label>{kind === 'dio'||kind==='odf'?'Capacidade física (FO)':'Capacidade'}<input type="number" min={1} max={kind==='dio'||kind==='odf'?144:256}
+          required value={equipmentCapacity} onChange={e=>setEquipmentCapacity(e.target.value)}/></label>}
+      {isAsset && <AutomaticPortFields kind={kind}
+        vendor={manualIdentity.vendor??equipmentTemplate?.vendor??networkReference?.vendor??(record && 'vendor' in record ? record.vendor : oltVendor)}
+        model={manualIdentity.model??equipmentTemplate?.model??networkReference?.model??(record && 'model' in record ? record.model : null)}
+        template={equipmentTemplate??(record && 'template_id' in record?equipmentTemplates.find(t=>t.id===record.template_id):undefined)}
+        capacity={record && 'capacity' in record?record.capacity:Number(equipmentCapacity)||null}
+        ctoCapacity={Number(ctoCapacityDraft)||null} existingCount={record?data.ports.filter(p=>p.asset_id===record.id).length:0}/>}
       {isCable && !record && <>
         {!cableTemplate && <label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} required value={strandCount} onChange={event => setStrandCount(event.target.value)} /></label>}
         <label>Postes do traçado<select value="" onChange={(event) => {

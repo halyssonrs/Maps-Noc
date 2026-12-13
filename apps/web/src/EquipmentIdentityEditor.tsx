@@ -4,11 +4,12 @@ import { NetworkPanelPicker } from './NetworkPanelPicker';
 import { findNetworkPanel } from './networkPanelCatalog';
 import { findOltPanel, oltPanelCatalog } from './oltPanelCatalog';
 import { EquipmentPhoto } from './EquipmentPhoto';
-import { requestInventory, type Asset } from './inventory';
+import { AutomaticPortFields, readPortPlan } from './AutomaticPortFields';
+import { requestInventory, type Asset, type EquipmentTemplate } from './inventory';
 
 /** Editing an existing physical unit is never a second registration. */
-export function EquipmentIdentityEditor({ asset, onClose, onSaved }: {
-  asset: Asset; onClose: () => void; onSaved: () => Promise<void>;
+export function EquipmentIdentityEditor({ asset, template, existingCount = 0, onClose, onSaved }: {
+  asset: Asset; template?:EquipmentTemplate; existingCount?:number; onClose: () => void; onSaved: () => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(asset.name || asset.code);
@@ -36,6 +37,8 @@ export function EquipmentIdentityEditor({ asset, onClose, onSaved }: {
         payload.vendor = vendor.trim() || null;
         payload.model = model.trim() || null;
       }
+      const plan = readPortPlan(new FormData(event.currentTarget));
+      if (plan) payload.port_plan = plan;
       await requestInventory(`/assets/${asset.id}`, {method:'PATCH', body:JSON.stringify(payload)});
       await onSaved();
     } catch (error) {
@@ -75,7 +78,9 @@ export function EquipmentIdentityEditor({ asset, onClose, onSaved }: {
           <label>Modelo<input maxLength={180} readOnly={linked} value={model} onChange={event=>setModel(event.target.value)}/></label>
         </div>
         {linked ? <p className="pop-muted">Fabricante e modelo vinculados ao catálogo. Revise o vínculo antes de alterar a identidade física.</p> :
-          <p className="pop-muted">Selecione o modelo real para exibir a imagem frontal. Sem alterar código, portas, cabos, posição ou altura no rack.</p>}
+          <p className="pop-muted">Selecione o modelo real para exibir a imagem frontal. Preserva código, cabos, posição e altura; as portas existentes não são sobrescritas.</p>}
+        <AutomaticPortFields kind={asset.kind} vendor={vendor} model={model} template={template} capacity={asset.capacity}
+          ctoCapacity={asset.cto_capacity} existingCount={existingCount}/>
         {failure && <p className="pop-error" role="alert">{failure}</p>}
       </div>
       <div className="pop-form-actions">

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { EquipmentPhoto } from './EquipmentPhoto';
 import { networkPanelCatalog, type NetworkPanelProfile } from './networkPanelCatalog';
 
-/** The reference picker supplies metadata, not a template ID or fabricated ports. */
+/** The reference picker supplies metadata; the API generates confirmed port profiles. */
 export function NetworkPanelPicker({kind,onChoose,selected}:{kind:'router'|'switch';onChoose:(p:NetworkPanelProfile|undefined)=>void;selected?:NetworkPanelProfile}){
   const [query,setQuery]=useState('');
   const list=networkPanelCatalog.filter(p=>p.kind===kind || p===selected).filter(p=>
@@ -19,6 +19,6 @@ export function NetworkPanelPicker({kind,onChoose,selected}:{kind:'router'|'swit
       {list.map(p=><option key={key(p)} value={key(p)}>{p.vendor} · {p.model}{p.units?' · '+p.units+'U':''}</option>)}
     </select></label>
     {selected&&<EquipmentPhoto template={{networkPanel:selected}} className="olt-picker-photo" alt={selected.vendor+' '+selected.model} />}
-    <p className="inv-muted">A referência visual não cria portas. Cadastre as interfaces reais ou importe do NetBox.</p>
+    <p className="inv-muted">Selecione a referência física e confirme o perfil de portas antes de salvar.</p>
   </>;
 }

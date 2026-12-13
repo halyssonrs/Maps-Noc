@@ -73,7 +73,29 @@ def supports_marker_style(kind: str, style: MarkerStyle | None) -> bool:
     return style is None or kind == "olt" or (kind in ("router", "switch") and style != "modular")
 
 
+class InstalledPonBoard(InventoryModel):
+    slot: Annotated[int, Field(ge=0, le=63)]
+    ports: Literal[4, 8, 16]
+    technology: Literal["gpon", "xgs-pon", "pon"] = "gpon"
+
+
+class AutomaticPortPlan(InventoryModel):
+    boards: Annotated[list[InstalledPonBoard], Field(max_length=17)] = Field(default_factory=list)
+    variant_pon_count: Literal[8, 16] | None = None
+    uplinks: Annotated[dict[Literal["RJ45", "SFP", "SFP+", "SFP28", "QSFP+", "QSFP28", "XFP"], Annotated[int, Field(ge=0, le=32)]], Field(max_length=7)] = Field(default_factory=dict)
+    combo_copper: Annotated[list[Code], Field(max_length=8)] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def unique_positions(self):
+        if len({board.slot for board in self.boards}) != len(self.boards):
+            raise ValueError("Cada slot de placa deve ser informado uma única vez.")
+        if len(set(self.combo_copper)) != len(self.combo_copper):
+            raise ValueError("Escolha cada porta combo somente uma vez.")
+        return self
+
+
 class AssetCreate(InventoryModel):
+    port_plan: AutomaticPortPlan | None = None
     marker_color: MarkerColor | None = None
     marker_style: MarkerStyle | None = None
     project_id: Key | None = None
@@ -377,6 +399,7 @@ class LinkCreate(InventoryModel):
 
 
 class RecordEdit(CableDetails):
+    port_plan: AutomaticPortPlan | None = None
     marker_color: MarkerColor | None = None
     marker_style: MarkerStyle | None = None
     city: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None

@@ -413,3 +413,7 @@ Estimativa downstream por fibra, PON e CTO/CEO, a partir do TX explicitamente ca
 ## Correção de cadastro duplicado e edição no POP
 
 A edição de identificação física no POP usa PATCH do cadastro existente, com seleção visual de modelo para OLT/switch/roteador sem vínculo de catálogo. O código, as portas e a montagem são preservados. O cadastro detecta código já ativo na interface, sugere edição quando aplicável e mantém a restrição única no banco. Sem nova migração.
+
+## Portas físicas automáticas pelo modelo selecionado
+
+83 perfis de referência (45 de rede e 38 OLTs), variantes e placas PON instaladas selecionáveis, DIO/ODF com continuidade por posição, portas expressas nos modelos de catálogo preservadas. Criação/edição explícita no POP e criação no inventário, com preenchimento transacional sem inventar módulos, portas de placas vazias ou ligações externas. Sem nova migração; verificar modelos e revisão em campo.

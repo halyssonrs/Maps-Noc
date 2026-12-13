@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { oltPanelCatalog } from '../src/oltPanelCatalog';
+import { networkPanelCatalog } from '../src/networkPanelCatalog';
+
+test('catálogo físico cobre todas as referências visuais',()=>{
+  const data=JSON.parse(readFileSync('../api/app/hardware_port_profiles.json','utf8'));
+  for(const profile of [...oltPanelCatalog,...networkPanelCatalog]) {
+    expect(data.some((row:any)=>row.vendor===profile.vendor&&row.model===profile.model)).toBeTruthy();
+  }
+});
+
+test('seleção de SW, DIO e OLT modular envia perfil físico na operação de cadastro',async({page})=>{
+  const coords=[-46.64,-23.55];
+  const location={name:'POP teste',notes:'',geometry:{type:'Point',coordinates:coords}};
+  const rack={...location,id:2,code:'RK-TESTE',site_id:1,kind:'rack',capacity:24,slot_count:24};
+  const inventory={sites:[{...location,id:1,code:'POP-PORTAS'}],assets:[rack,{...location,id:3,site_id:1,code:'SW-SEM',kind:'switch',vendor:'Huawei',model:null,template_id:null,mount_id:2,slot:3,rack_height_u:1}],
+    ports:[],equipment_templates:[{id:51,kind:'olt',vendor:'Huawei',model:'MA5800-X2',name:'Huawei MA5800-X2',code:'OLT-T51',capacity:null,slot_count:null,rack_height_u:2,ports:[],has_image:false}],
+    cables:[],cable_templates:[],fibers:[],links:[],customers:[],services:[],ctos:[],backbone:[]};
+  const profiles=JSON.parse(readFileSync('../api/app/hardware_port_profiles.json','utf8'));
+  const submitted:any[]=[];
+  const edited:any[]=[];
+  await page.route('**/api/v1/inventory',r=>r.fulfill({json:inventory}));
+  await page.route('**/api/v1/inventory/port-catalog',r=>r.fulfill({json:profiles}));
+  await page.route('**/api/v1/inventory/assets',r=>{
+    submitted.push(r.request().postDataJSON());
+    return r.fulfill({status:201,json:{id:30+submitted.length,code:'TESTE-'+submitted.length}});
+  });
+  await page.route('**/api/v1/inventory/assets/3',r=>{
+    expect(r.request().method()).toBe('PATCH');edited.push(r.request().postDataJSON());
+    return r.fulfill({json:{id:3}});
+  });
+  await page.routeWebSocket('**/api/v1/noc/stream',s=>s.close());
+  await page.goto('/');
+  await page.getByRole('switch',{name:'Agrupar marcadores'}).uncheck();
+  const map=page.getByTestId('map-canvas');
+  await expect(map).toHaveAttribute('aria-busy','false');
+  await page.evaluate(center=>(window as any).__soulMap.jumpTo({center,zoom:17}),coords);
+  await expect.poll(()=>page.evaluate(p=>{
+    const m=(window as any).__soulMap;return m.queryRenderedFeatures(m.project(p),{layers:['noc-pop-site','noc-marker']})[0]?.properties.name==='POP-PORTAS';
+  },coords)).toBe(true);
+  await map.locator('canvas').click();
+  const pop=page.getByRole('region',{name:'Ambiente do POP POP-PORTAS'});
+  await pop.getByRole('button',{name:'Equipamentos',exact:true}).click();
+  await pop.getByRole('button',{name:'Editar equipamento SW-SEM'}).click();
+  const edit=page.getByRole('dialog',{name:'Editar equipamento'});
+  await edit.getByLabel('Modelos de referência').selectOption('Huawei/S6730-H48X6C');
+  await expect(edit.getByLabel('Gerar portas físicas ao salvar')).toBeChecked();
+  await edit.getByRole('button',{name:'Salvar equipamento'}).click();
+  await expect(edit).toHaveCount(0);
+  expect(edited[0]).toMatchObject({vendor:'Huawei',model:'S6730-H48X6C',port_plan:{boards:[]}});
+  await pop.getByRole('button',{name:'Switch',exact:true}).click();
+  let modal=page.getByRole('dialog',{name:'Novo equipamento'});
+  await modal.getByLabel('Nome',{exact:true}).fill('Switch de teste');
+  await modal.getByLabel('Modelos de referência').selectOption('Huawei/S6730-H48X6C');
+  await expect(modal.getByText(/48 SFP\+/)).toBeVisible();
+  await expect(modal.getByLabel('Gerar portas físicas ao salvar')).toBeChecked();
+  await modal.getByRole('button',{name:'Cadastrar equipamento'}).click();
+  await expect(modal).toHaveCount(0);
+  expect(submitted[0]).toMatchObject({kind:'switch',vendor:'Huawei',model:'S6730-H48X6C',port_plan:{boards:[],uplinks:{},combo_copper:[]}});
+  await pop.getByRole('button',{name:'DIO',exact:true}).click();
+  modal=page.getByRole('dialog',{name:'Novo equipamento'});
+  await modal.getByLabel('Código',{exact:true}).fill('DIO-TESTE');
+  await modal.getByLabel('Nome',{exact:true}).fill('DIO 12');
+  await modal.getByLabel('Capacidade física (FO)').fill('12');
+  await expect(modal.getByText(/12 posições, 24 pontas/)).toBeVisible();
+  await modal.getByRole('button',{name:'Cadastrar equipamento'}).click();
+  await expect(modal).toHaveCount(0);
+  expect(submitted[1]).toMatchObject({kind:'dio',capacity:12,port_plan:{boards:[]}});
+  await pop.getByRole('button',{name:'OLT',exact:true}).click();
+  modal=page.getByRole('dialog',{name:'Novo equipamento'});
+  await modal.getByLabel('Nome',{exact:true}).fill('OLT teste');
+  await modal.getByLabel('Modelo do catálogo').selectOption('51');
+  await modal.getByRole('button',{name:'Adicionar placa PON instalada'}).click();
+  await modal.getByLabel('Slot instalado').selectOption('1');
+  await modal.getByLabel('Portas da placa').selectOption('16');
+  await modal.getByText('Uplinks das placas instaladas').click();
+  await modal.getByLabel('SFP+', {exact:true}).fill('4');
+  await modal.getByRole('button',{name:'Cadastrar equipamento'}).click();
+  await expect(modal).toHaveCount(0);
+  expect(submitted[2]).toMatchObject({kind:'olt',template_id:51,port_plan:{boards:[{slot:1,ports:16,technology:'gpon'}],uplinks:{'SFP+':4}}});
+});

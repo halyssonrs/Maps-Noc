@@ -13,6 +13,7 @@ from .customer_locations import router as customer_locations_router
 from .deletion import router as deletion_router
 from .dio_panel import router as dio_router
 from .db import database, line_json, point_json
+from .hardware_ports import PROFILES, apply_port_plan
 from .gis import check_project
 from .gis import router as gis_router
 from .geogrid_import import router as geogrid_router
@@ -411,6 +412,11 @@ async def integrity_error(request: Request, exc: IntegrityError):
     )
 
 
+@inventory.get("/port-catalog")
+def hardware_port_catalog():
+    return PROFILES
+
+
 @inventory.post("/assets", status_code=201)
 def create_asset(data: AssetCreate, db: Database):
     project = (
@@ -598,6 +604,8 @@ def create_asset(data: AssetCreate, db: Database):
                    WHERE entrance.asset_id = %s AND entrance.direction = 'in'""",
                 (asset["id"],),
             )
+    if data.port_plan is not None:
+        apply_port_plan(db, asset["id"], data.port_plan, template_ports=template["ports"] if template else None)
     return asset
 
 
@@ -1098,6 +1106,13 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
         if "capacity" in data.model_fields_set:
             changes.append(sql.SQL("capacity = %s"))
             params.append(data.capacity)
+    if data.port_plan is not None:
+        if kind != "assets":
+            raise HTTPException(422, "O perfil de portas se aplica apenas a equipamentos.")
+        lock_topology(db)
+        if not changes:
+            apply_port_plan(db, record_id, data.port_plan)
+            return {"id": record_id}
     if not changes:
         raise HTTPException(422, "Informe ao menos um campo editável.")
     statement = sql.SQL("UPDATE noc.{} SET {} WHERE id = %s RETURNING id").format(
@@ -1106,6 +1121,8 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
     updated = db.execute(statement, (*params, record_id)).fetchone()
     if not updated:
         raise HTTPException(404, "Registro não encontrado.")
+    if data.port_plan is not None:
+        apply_port_plan(db, record_id, data.port_plan)
     return updated
 
 

@@ -1,6 +1,7 @@
 import { OltCatalogPicker } from './OltCatalogPicker';
 import { NetworkPanelPicker } from './NetworkPanelPicker';
 import { EquipmentIdentityEditor } from './EquipmentIdentityEditor';
+import { AutomaticPortFields, readPortPlan } from './AutomaticPortFields';
 import { findNetworkPanel } from './networkPanelCatalog';
 import { opticalOltOutput, PopOltPanel } from './PopOltPanel';
 import { OpticalSchematic } from './CtoSchematic';
@@ -266,7 +267,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
 
   function defaultCapacity(kind: AssetKind): string {
     if (kind === 'rack') return '24';
-    if (kind === 'dio' || kind === 'server' || kind === 'patch_cord' || kind === 'optical_module') return '1';
+    if (kind === 'server' || kind === 'patch_cord' || kind === 'optical_module') return '1';
     return '';
   }
 
@@ -360,6 +361,8 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
         mount_id: mountId, slot,
       };
       if (equipment.templateId) payload.template_id = Number(equipment.templateId);
+      const portPlan = readPortPlan(form);
+      if (portPlan) payload.port_plan = portPlan;
       if (equipment.kind !== 'rack' && equipment.rackHeight) payload.rack_height_u = Number(equipment.rackHeight);
       if (equipment.kind === 'rack') {
         const slots = Number(values('slotCount'));
@@ -779,7 +782,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
                   <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
                 </select></label>
               </> : <>
-                <label>Capacidade<input name="capacity" type="number" min={1} max={256} value={equipment.capacity} onChange={(event) => setEquipment({ ...equipment, capacity: event.target.value })} /></label>
+                <label>{equipment.kind==='dio'?'Capacidade física (FO)':'Capacidade'}<input name="capacity" type="number" min={1} max={equipment.kind==='dio'?144:256} value={equipment.capacity} onChange={(event) => setEquipment({ ...equipment, capacity: event.target.value })} /></label>
                 <label>Suporte<select name="mount" value={equipment.mountId} onChange={(event) => setEquipment({ ...equipment, mountId: event.target.value, slot: '' })}>
                   <option value="">Nenhum</option>{mountAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} ({asset.kind})</option>)}
                 </select></label>
@@ -793,6 +796,9 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
               </>}
             </div>
             {equipment.kind !== 'rack' && equipment.kind !== 'cto' && <p className="pop-muted">Escolha o suporte compatível com a categoria: rack, CTO ou poste.</p>}
+            <AutomaticPortFields kind={equipment.kind} vendor={equipment.vendor} model={equipment.model}
+              template={data.equipment_templates.find(t=>t.id===Number(equipment.templateId))}
+              capacity={Number(equipment.capacity)||null} ctoCapacity={Number(equipment.ctoCapacity)||null}/>
             <label>Documentação<textarea name="notes" rows={2} defaultValue={equipment.notes} /></label>
             {failure && <p className="pop-error" role="alert">{failure}</p>}
             {duplicateAsset && canEditEquipment && <button type="button" className="inv-secondary"
@@ -803,6 +809,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
         </form>
       </dialog>}
       {editingAsset && <EquipmentIdentityEditor key={editingAsset.id} asset={editingAsset}
+        template={data.equipment_templates.find(t=>t.id===editingAsset.template_id)} existingCount={portsOf(editingAsset.id).length}
         onClose={() => setEditingAsset(null)} onSaved={async () => {
           await reload();
           setEditingAsset(null);
