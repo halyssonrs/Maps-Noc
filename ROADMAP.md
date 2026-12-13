@@ -409,3 +409,7 @@ durante os testes. [Guia](README.md#sangria-seletiva-de-um-cabo-principal).
 ### Propagação de potência em cascata GPON
 
 Estimativa downstream por fibra, PON e CTO/CEO, a partir do TX explicitamente cadastrado e da topologia salva. Suporta splitters desbalanceados em cascata, perda total de inserção opcional por saída e passagem sem corte. Sem nova migração; a propriedade opcional do perfil JSON preserva registros antigos. Nenhuma estimativa é tratada como telemetria. [Guia](README.md#propagação-gpon-em-cascata-engenharia-óptica).
+
+## Correção de cadastro duplicado e edição no POP
+
+A edição de identificação física no POP usa PATCH do cadastro existente, com seleção visual de modelo para OLT/switch/roteador sem vínculo de catálogo. O código, as portas e a montagem são preservados. O cadastro detecta código já ativo na interface, sugere edição quando aplicável e mantém a restrição única no banco. Sem nova migração.

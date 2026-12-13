@@ -24,7 +24,11 @@ def database(request: Request):
                 )
             yield connection
     except (psycopg.errors.UniqueViolation, psycopg.errors.ExclusionViolation) as error:
-        raise HTTPException(409, "O código, modelo, porta, login ou fibra já está em uso.") from error
+        conflicts = {
+            "asset_code_key": "Este código de equipamento já está em uso, inclusive na lixeira. Edite o cadastro existente, restaure-o ou informe outro código. Para OLTs, switches, CTOs, ONUs e postes, é possível deixar o código em branco.",
+            "asset_mount_slot_idx": "A posição (U) escolhida já está ocupada neste rack. Escolha outra posição ou revise a montagem existente.",
+        }
+        raise HTTPException(409, conflicts.get(error.diag.constraint_name, "O código, modelo, porta, login ou fibra já está em uso.")) from error
     except psycopg.errors.ForeignKeyViolation as error:
         raise HTTPException(409, "Um dos registros vinculados não existe mais.") from error
     except psycopg.errors.CheckViolation as error:

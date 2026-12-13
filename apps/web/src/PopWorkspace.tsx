@@ -1,5 +1,6 @@
 import { OltCatalogPicker } from './OltCatalogPicker';
 import { NetworkPanelPicker } from './NetworkPanelPicker';
+import { EquipmentIdentityEditor } from './EquipmentIdentityEditor';
 import { findNetworkPanel } from './networkPanelCatalog';
 import { opticalOltOutput, PopOltPanel } from './PopOltPanel';
 import { OpticalSchematic } from './CtoSchematic';
@@ -14,7 +15,7 @@ import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import {
-  ArrowLeft, Box, Cable, Cpu, GitFork, HardDrive, Network, Plus, RefreshCw, Save, Server,
+  ArrowLeft, Box, Cable, Cpu, GitFork, HardDrive, Network, Pencil, Plus, RefreshCw, Save, Server,
   SquareTerminal, Trash2, X,
 } from 'lucide-react';
 import { portLabel, requestInventory, resolveCatalogCode, type Asset, type AssetKind, type Inventory, type InventoryLink, type Port } from './inventory';
@@ -23,6 +24,7 @@ interface Props {
   data: Inventory;
   siteId: number;
   canConfigurePorts?: boolean;
+  canEditEquipment?: boolean;
   onClose: () => void;
   onReload: () => Promise<void>;
 }
@@ -110,7 +112,7 @@ function portAsset(data: Inventory, portId: number): Asset | undefined {
   return port ? data.assets.find(({ id }) => id === port.asset_id) : undefined;
 }
 
-export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, onReload }: Props) {
+export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEquipment = true, onClose, onReload }: Props) {
   const leds = usePortLeds(data, siteId);
   const [detailPort, setDetailPort] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('visao');
@@ -119,6 +121,8 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
   const [activeRackId, setActiveRackId] = useState<number | null>(null);
   const [equipmentOpen, setEquipmentOpen] = useState(false);
+  const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
+  const [duplicateAsset, setDuplicateAsset] = useState<Asset | null>(null);
   const equipmentDialog = useRef<HTMLDialogElement>(null);
   const dialogOffset = useRef({ x: 0, y: 0 });
   const dialogDrag = useRef<{
@@ -267,6 +271,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
   }
 
   function openEquipment(kind: AssetKind = 'olt', rackId?: number) {
+    setDuplicateAsset(null);
     setModelQuery('');
     setFailure('');
     setNotice('');
@@ -279,6 +284,15 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
       templateId: '',
     });
     setEquipmentOpen(true);
+  }
+
+  function editEquipmentIdentity(asset: Asset) {
+    if (!canEditEquipment) return;
+    closeEquipment();
+    setDuplicateAsset(null);
+    setFailure('');
+    setSelectedAssetId(asset.id);
+    setEditingAsset(asset);
   }
 
   function chooseKind(kind: AssetKind) {
@@ -314,10 +328,18 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
     event.preventDefault();
     if (pending) return;
     setFailure('');
+    setDuplicateAsset(null);
     setPending(true);
     try {
       const form = new FormData(event.currentTarget);
       const values = (key: string) => String(form.get(key) ?? '').trim();
+      const enteredCode = values('code');
+      const duplicate = enteredCode && data.assets.find(asset => asset.code === enteredCode);
+      if (duplicate) {
+        if (duplicate.site_id === siteId && duplicate.kind === equipment.kind) setDuplicateAsset(duplicate);
+        throw new Error('Este código de equipamento já está em uso. ' +
+          (hasAutomaticCode(equipment.kind) ? 'Para uma nova unidade, deixe o código em branco ou use outro identificador.' : 'Para uma nova unidade, informe outro identificador.'));
+      }
       const mountId = values('mount') ? Number(values('mount')) : null;
       const slot = values('slot') ? Number(values('slot')) : null;
       if (equipment.kind === 'rack' && (!values('slotCount') || !values('code'))) throw new Error('Informe o código e o número de posições do rack.');
@@ -506,6 +528,10 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
                 {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt', activeRack.id)}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
+              {activeRack && selectedAsset && canEditEquipment && (selectedAsset.mount_id === activeRack.id ||
+                data.rack_placements?.some(placement => placement.rack_id === activeRack.id && placement.asset_id === selectedAsset.id)) &&
+                <button type="button" className="inv-secondary" onClick={() => editEquipmentIdentity(selectedAsset)}>
+                  <Pencil size={14} /> Editar equipamento · {selectedAsset.code}</button>}
               {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} leds={leds} onConfigureModule={canConfigurePorts ? setDetailPort : undefined}
                 key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
@@ -549,6 +575,8 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
                   <span className="pop-port-count">{portsOf(asset.id).length} portas</span>
                   <div className="pop-record-actions">
                     <button type="button" className="inv-secondary" onClick={() => { setSelectedAssetId(asset.id); setTab('portas'); }}>Ver portas</button>
+                    {canEditEquipment && <button type="button" className="inv-secondary" onClick={() => editEquipmentIdentity(asset)}
+                      aria-label={`Editar equipamento ${asset.code}`}><Pencil size={14} /> Editar</button>}
                     <button type="button" className="plain-button" title="Arquivar na lixeira" aria-label={`Excluir ${asset.code}`}
                       onClick={() => setArchiveTarget({ entity: 'assets', id: asset.id, code: asset.code, name: asset.name || asset.code })}>
                       <Trash2 size={16} />
@@ -568,6 +596,8 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
                 setPortForm({ asset_id: String(selectedAsset.id), label: '', kind: first, direction: selectedAsset.kind === 'ont' ? 'in' : first === 'pon' ? 'out' : 'in', notes: '' });
                 setPortOpen(true);
               }} disabled={!selectedAsset || allowedPortKinds.length === 0}><Plus size={16} /> Nova porta</button></div>
+            {selectedAsset && canEditEquipment && <button type="button" className="inv-secondary"
+              onClick={() => editEquipmentIdentity(selectedAsset)}><Pencil size={14} /> Editar equipamento</button>}
             {selectedAsset && <EquipmentPhoto template={photoFor(selectedAsset)}
               className="pop-equipment-photo-detail" alt={`Foto frontal · ${selectedAsset.vendor ?? ''} ${selectedAsset.model ?? selectedAsset.code}`} />}
             {selectedAsset && findNetworkPanel(selectedAsset) && <p className="pop-muted">Imagem frontal de referência. <NetworkPhotoReference panel={findNetworkPanel(selectedAsset)!} /></p>}
@@ -713,8 +743,9 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
         <form onSubmit={submitEquipment}>
           <div className="pop-modal-body">
             <div className="pop-form-grid">
-              <label>Código<input name="code" required={!hasAutomaticCode(equipment.kind)} maxLength={80} defaultValue={equipment.code}
-                placeholder={hasAutomaticCode(equipment.kind) ? 'Gerado ao salvar se ficar vazio' : 'Identificador único da unidade'} /></label>
+              <label>Código<input name="code" aria-label="Código" required={!hasAutomaticCode(equipment.kind)} maxLength={80} defaultValue={equipment.code}
+                placeholder={hasAutomaticCode(equipment.kind) ? 'Gerado ao salvar se ficar vazio' : 'Identificador único da unidade'} />
+                <small>Individual por equipamento; o código de catálogo pode se repetir.</small></label>
               <label>Nome<input name="name" required maxLength={180} defaultValue={equipment.name} placeholder="Descrição técnica" /></label>
               <label>Categoria<select value={equipment.kind} onChange={(event) => chooseKind(event.target.value as AssetKind)}>
                 {KINDS.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
@@ -764,11 +795,19 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, onClose, 
             {equipment.kind !== 'rack' && equipment.kind !== 'cto' && <p className="pop-muted">Escolha o suporte compatível com a categoria: rack, CTO ou poste.</p>}
             <label>Documentação<textarea name="notes" rows={2} defaultValue={equipment.notes} /></label>
             {failure && <p className="pop-error" role="alert">{failure}</p>}
+            {duplicateAsset && canEditEquipment && <button type="button" className="inv-secondary"
+              onClick={() => editEquipmentIdentity(duplicateAsset)}><Pencil size={14} /> Editar cadastro existente · {duplicateAsset.code}</button>}
           </div>
           <div className="pop-form-actions"><button type="button" className="inv-secondary" onClick={closeEquipment}>Cancelar</button>
             <button className="inv-primary" type="submit" disabled={pending}><Save size={16} /> {pending ? 'Salvando…' : 'Cadastrar equipamento'}</button></div>
         </form>
       </dialog>}
+      {editingAsset && <EquipmentIdentityEditor key={editingAsset.id} asset={editingAsset}
+        onClose={() => setEditingAsset(null)} onSaved={async () => {
+          await reload();
+          setEditingAsset(null);
+          setNotice('Dados do equipamento atualizados.');
+        }} />}
       {archiveTarget && <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)} onArchived={() => {
         const { id } = archiveTarget;
         setArchiveTarget(null);

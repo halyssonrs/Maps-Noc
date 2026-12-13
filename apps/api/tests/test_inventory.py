@@ -332,3 +332,23 @@ def test_catalog_creates_ports_and_fibers_without_modifying_previous_records():
         next(row for row in inventory()["cables"] if row["id"] == cable)["reserve_m"]
         == 21.5
     )
+
+
+def test_duplicate_equipment_code_remains_unique_and_model_can_be_edited():
+    suffix = uuid4().hex[:8]
+    code = f"SW-IDENTIDADE-{suffix}"
+    original = {"code": code, "name": "Switch de teste", "kind": "switch", "point": point, "vendor": "Huawei"}
+    asset_id = post("assets", **original)
+    port_id = post("ports", asset_id=asset_id, label="SFP1", kind="optical", direction="out")
+    conflict = client.post(f"{base}/assets", json=original)
+    assert conflict.status_code == 409
+    assert "código de equipamento" in conflict.json()["detail"]
+    edited = client.patch(f"{base}/assets/{asset_id}", json={"vendor":"Huawei","model":"S6730-H48X6C"})
+    assert edited.status_code == 200, edited.text
+    snapshot = inventory()
+    records = [a for a in snapshot["assets"] if a["code"] == code]
+    assert len(records) == 1 and records[0]["model"] == "S6730-H48X6C"
+    assert any(p["id"] == port_id and p["asset_id"] == asset_id for p in snapshot["ports"])
+    second = client.post(f"{base}/assets", json={**original, "code": None, "model": "S6730-H48X6C"})
+    assert second.status_code == 201, second.text
+    assert second.json()["id"] != asset_id
