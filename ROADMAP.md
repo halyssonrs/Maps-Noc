@@ -549,3 +549,13 @@ recuperação e texto de notificação do fluxo real, sem persistir eventos
 ou contatar fontes e Telegram. A recuperação incompleta permanece em
 espera. Sem migração. A homologação de uma PON real segue pendente.
 [Guia de uso](docs/laboratorio-incidentes.md).
+
+## Monitoramento óptico do backbone
+
+Leitura local de DOM e FEC por interface e canal nas pontas A/Z;
+mapeamento explícito e opcional de itens Zabbix, validade temporal
+e limites de potência/temperatura identificados pela origem.
+Sem inferência por classe de transceptor, soma de dBm ou cálculo de
+taxa a partir de contagem isolada. Sem migração ou coleta sob demanda.
+A confirmação dos itens e limites dos módulos reais é pendente.
+[Guia de uso](docs/monitoramento-optico-backbone.md).

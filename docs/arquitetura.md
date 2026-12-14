@@ -677,3 +677,13 @@ e formatação Telegram já utilizadas na operação. A interface apresenta
 apenas a topologia fictícia e agregados, não injeta feições no mapa real
 e não instancia adaptadores, persistência ou fila de envio.
 [Premissas e limites](laboratorio-incidentes.md).
+
+## Monitoramento óptico de enlace
+
+O painel lê o cache do Zabbix, não a fonte remota, em recortes de
+um enlace. A configuração opcional valida código, ponta, porta,
+host único, chave de item, canal, métrica e unidade. Os valores e
+limites remotos expiram; limites manuais têm indicação de origem.
+FEC acumulado preserva o inteiro e taxas são itens independentes.
+O modo demonstração não se mistura à coleta real. Sem nova migração.
+[Critérios e limites](monitoramento-optico-backbone.md).

@@ -979,3 +979,12 @@ fictícias de queda parcial, integral e falha de Accounting. Confira
 a hipótese e o impacto por CTO, compare o resultado esperado, percorra
 a recuperação e examine as prévias de Telegram. Nenhum incidente real,
 cadastro, fila ou envio é alterado. [Guia do laboratório](docs/laboratorio-incidentes.md).
+
+### Monitoramento óptico do backbone
+
+Em **Engenharia → Óptica do backbone**, selecione um enlace para
+consultar TX/RX por canal, temperatura, limites configurados ou vindos
+de itens Zabbix e FEC acumulado ou por taxa. Cada ponta tem vínculo
+explícito e dados vencidos/ausentes ficam desconhecidos. Configure
+opcionalmente o arquivo JSON de mapeamentos no ambiente da API.
+[Guia de configuração](docs/monitoramento-optico-backbone.md).
