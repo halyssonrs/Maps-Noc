@@ -619,3 +619,14 @@ em lotes. O histórico não impede a atualização principal do coletor,
 nem reinterpreta ausência de dados como offline. Séries por ONU/PON
 exigem identificação inequívoca. A camada preventiva projeta somente
 CTOs e expire quando a fonte perde validade. [Critérios](manutencao-preventiva.md).
+
+## Escala e recuperação operacional
+
+A projeção cartográfica omite GeoJSON de clientes quando a camada está
+oculta e durante o NOC, preservando os contadores de escopo. A saúde local
+usa prontidão da API, migração 041 e cache Zabbix sem chamar a fonte.
+O atualizador base confere o projeto e volume local, criptografa o backup
+antes de atualizar por fast-forward e aplica migrações e verificações de
+prontidão. O ensaio de restauração usa contêiner isolado sem rede, portas
+ou volumes nomeados. Agendamento é opção explícita do administrador.
+[Guia operacional](operacao-em-escala.md).

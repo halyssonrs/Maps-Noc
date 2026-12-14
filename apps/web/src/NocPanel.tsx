@@ -2,6 +2,7 @@ import type { RecordedIncident } from './noc';
 import { IncidentLocations } from './IncidentLocations';
 import { IncidentCard, IncidentHistory } from './IncidentHistory';
 import { TopologyAuditPanel } from './TopologyAuditPanel';
+import { ServiceHealthPanel } from './ServiceHealthPanel';
 import type { CableRecord } from './inventory';
 import { Activity, Settings2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -74,7 +75,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
   onOpenSplice?: (id: number) => void;
   cables: CableRecord[]; inventory: import('./inventory').Inventory | null; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
 }) {
-  const [tab, setTab] = useState<'live' | 'history' | 'audit'>('live');
+  const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health'>('live');
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
   const cities = [...new Map(data?.sites.flatMap(site => site.city ? [[site.city.trim().toLocaleLowerCase('pt-BR'), site.city.trim()] as const] : [])).values()]
@@ -103,6 +104,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
         <button className="inv-secondary" aria-pressed={tab === 'live'} onClick={() => setTab('live')}>Visão ao vivo</button>
         <button className="inv-secondary" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>Central de incidentes</button>
         <button className="inv-secondary" aria-pressed={tab === 'audit'} onClick={() => setTab('audit')}>Auditoria da rede</button>
+        <button className="inv-secondary" aria-pressed={tab === 'health'} onClick={() => setTab('health')}>Saúde do sistema</button>
       </div>
       {live === 'unavailable' && <p role="status" className="inv-error">
         {data ? 'Fluxo indisponível. Exibindo a última leitura recebida.' : 'Aguardando conexão com o fluxo NOC.'}
@@ -128,6 +130,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
         </> }
       {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} />}
       {tab === 'audit' && <TopologyAuditPanel />}
+      {tab === 'health' && <ServiceHealthPanel />}
       {tab === 'live' && data && view && <>
         <p className="inv-muted">Leitura {sampleTime(data.generated_at)} · {radiusState}</p>
         <section className="inv-stack" aria-label="Clientes e sessões PPPoE">

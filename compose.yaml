@@ -2,6 +2,7 @@ name: soul-maps-noc
 
 services:
   postgres:
+    restart: unless-stopped
     image: postgis/postgis:17-3.5
     environment:
       POSTGRES_DB: soul_maps_noc
@@ -31,6 +32,7 @@ services:
       start_period: 30s
 
   redis:
+    restart: unless-stopped
     image: redis:7.4-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
     networks:
@@ -63,6 +65,7 @@ services:
         -v load_demo="$$SOUL_INVENTORY_DEMO" -f /opt/soul/inventory-upgrade.sql
 
   api:
+    restart: unless-stopped
     profiles: [inventory]
     build: ./apps/api
     depends_on:
@@ -87,6 +90,12 @@ services:
       - ./.secrets/diagnostics:/run/soul-diagnostics:ro
       - ./.secrets/netbox:/run/soul-netbox:ro
     secrets: [inventory_db_password]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
     ports:
       - "127.0.0.1:8000:8000"
     networks: [data, api_ingress]

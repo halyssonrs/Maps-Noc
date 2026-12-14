@@ -168,7 +168,8 @@ def can_access(role, method, path):
     if role == "viewer":
         return False
     section = category(path)
-    if section == "noc" and method == "GET" and path.startswith("/api/v1/noc/incidents/"):
+    if section == "noc" and method == "GET" and (path.startswith("/api/v1/noc/incidents/") or
+            path == "/api/v1/noc/service-health"):
         return True
     if section == "integrations":
         return method == "GET" or (method == "POST" and path.endswith("/test"))

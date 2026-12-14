@@ -479,3 +479,32 @@ O histórico requer coleta válida e acumula após a implantação. [Guia](docs/
 Validação: 289 testes da API em PostgreSQL/PostGIS descartável, nove
 testes de interface, build, configuração Compose e reaplicação da migração
 041 verificadas em ambiente descartável.
+
+## Confiabilidade operacional — fase 3
+
+O mapa evita projetar clientes com camada oculta/abertura do NOC; o
+Painel NOC permite consulta à saúde da API, banco e cache Zabbix. Scripts
+base VM/Windows exigem commit revisado, backup e validações. Backup cifrado
+agendável por adesão e ensaio isolado de recuperação, com correção das
+permissões do código na imagem e política de reinício dos serviços.
+[Guia de operação em escala](docs/operacao-em-escala.md). Não altera a VM,
+não ativa serviços externos e não executa atualização automática.
+
+### Validação final da rodada
+
+- 295 testes da API em PostgreSQL 17/PostGIS descartável; os quatro
+  testes de guardas de scripts também foram repetidos após a proteção
+  contra sobreposições Compose não reconhecidas.
+- 87 testes de interface em modo padrão aprovados, 43 ignorados por
+  configuração externa/API real; build e quatro combinações Compose
+  (base/produção, com e sem sondas opcionais) aprovados.
+- A projeção sintética de 12.000 clientes e 2.500 ativos foi medida
+  novamente em 100 rodadas: mediana de 3,061 ms projetando todos e
+  0,877 ms omitindo a camada oculta. Não representa latência total.
+- Ensaio descartável de backup cifrado e recuperação com pg_dump,
+  age e pg_restore reais, transporte Docker simulado; contagens de
+  inventário e esquema do teste preservadas. Windows nativo, Docker
+  Engine e provedores reais ainda precisam de homologação.
+
+- Cinco testes adicionais com fonte raster simulada passaram (um
+  teste sem configuração foi ignorado nessa rodada).

@@ -43,6 +43,7 @@ def test_authentication_roles_csrf_private_responses_and_audit(accounts):
         private = "/api/v1/inventory"
         assert api.get(private).status_code == 401
         assert api.get("/api/v1/health").status_code == 200
+        assert api.get("/api/v1/noc/service-health").status_code == 401
         forged = api.post("/api/v1/auth/login", headers={"Origin": "https://foreign.example.test"},
                           json={"username": users["viewer"], "password": password})
         assert forged.status_code == 403
@@ -53,6 +54,7 @@ def test_authentication_roles_csrf_private_responses_and_audit(accounts):
         summary = api.get("/api/v1/auth/overview")
         assert set(summary.json()) == {"states", "collection_failed", "last_success"}
         assert api.get("/api/v1/monitoring/status").status_code == 403
+        assert api.get("/api/v1/noc/service-health").status_code == 403
         assert api.get(private).status_code == 403
         assert api.get("/api/v1/auth/audit").status_code == 403
         assert api.post("/api/v1/auth/logout").status_code == 204
@@ -61,6 +63,12 @@ def test_authentication_roles_csrf_private_responses_and_audit(accounts):
         assert login(api, users["operator"], password).status_code == 200
         assert api.get(private).status_code == 200
         assert api.get("/api/v1/correlation").status_code == 200
+        health = api.get("/api/v1/noc/service-health")
+        assert health.status_code == 200, health.text
+        assert health.json()["database"]["status"] == "ready"
+        assert health.json()["database"]["schema_version"] >= health.json()["database"]["required_version"]
+        assert set(health.json()["zabbix_cache"]) <= {"status", "last_success", "mode"}
+        assert health.headers["Cache-Control"] == "no-store"
         assert api.post("/api/v1/radius/sessions", json={"username": "demo01@example.test"}).status_code == 200
         assert api.post("/api/v1/monitoring/refresh").status_code == 403
         assert api.post("/api/v1/inventory/sites", headers={"Origin": "null"}, json={}).status_code == 403

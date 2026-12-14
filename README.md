@@ -929,3 +929,17 @@ Visualizações operacionais → Prevenção óptica**, destaque CTOs com
 indícios recorrentes; nenhuma localização individual de cliente é projetada.
 O histórico começa a partir das coletas válidas, não importa leituras
 antigas. [Configuração e critérios](docs/manutencao-preventiva.md).
+
+## Operação em escala e recuperação
+
+No Painel NOC, abra **Saúde do sistema** para conferir API, versão exigida
+do banco e validade da coleta Zabbix. O mapa evita montar coordenadas de
+assinantes quando a camada está oculta ou durante a operação NOC. O teste
+com 12.000 clientes é sintético, não uma homologação de capacidade da VM.
+
+Para a instalação VM + Windows, os scripts `scripts/update-vm.sh` e
+`scripts/update-windows.ps1` permitem conferir e aplicar o mesmo commit
+revisado, protegendo alterações locais e o banco. O backup cifrado exige
+destinatário age configurado; o timer diário é opt-in e a restauração de
+ensaio ocorre em banco descartável. Não são atualizações automáticas nem
+reinícios de produção. [Guia de operação](docs/operacao-em-escala.md).

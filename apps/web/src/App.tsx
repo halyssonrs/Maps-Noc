@@ -332,7 +332,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     const inventory = inventoryForMap;
     if (!inventory) return demoEnabled && !role ? undefined : { nodes: [], lines: [] };
     const status = new Map<number, MapState>([...operational].map(([id, item]) => [id, item.status]));
-    if (!nocData || !nocView) return networkFrom(inventory, status);
+    if (!nocData || !nocView) return networkFrom(inventory, status, undefined, visible.customer && !nocOpen);
     function visibleState(state: MapState): MapState {
       return noc.state === 'live' || state === 'unavailable' ? state : 'stale';
     }
@@ -345,12 +345,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       ...inventory,
       sites: inventory.sites.filter(row => nocView.sites.has(row.id)),
       assets: inventory.assets.filter(row => nocView.assets.has(row.id)),
-      customers: inventory.customers.filter(row => nocView.customers.has(row.id)),
+      customers: visible.customer && !nocOpen ? inventory.customers.filter(row => nocView.customers.has(row.id)) : [],
       cables: inventory.cables.filter(row => nocView.cables.has(row.id)),
       backbone: inventory.backbone.filter(row => linkStates.has(row.id)),
     } : inventory;
-    return networkFrom(visibleInventory, status, linkStates);
-  }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
+    return networkFrom(visibleInventory, status, linkStates, visible.customer && !nocOpen);
+  }, [inventoryForMap, operational, role, nocData, nocView, noc.state, visible.customer, nocOpen]);
   const trafficGeometry = useMemo(() => {
     if (!inventoryForMap) return [];
     const inScope = new Set(nocView?.backbone.map(link => link.id));
@@ -389,8 +389,15 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     for (const { properties } of [...(network?.nodes ?? assets), ...(network?.lines ?? connections)]) {
       counts.set(properties.kind, (counts.get(properties.kind) ?? 0) + 1);
     }
+    if (inventoryForMap && (!visible.customer || nocOpen)) {
+      // Counts use the same scope without constructing GeoJSON or reading coordinates.
+      const customers = nocView?.scoped
+        ? inventoryForMap.customers.reduce((total, row) => total + Number(nocView.customers.has(row.id)), 0)
+        : inventoryForMap.customers.length;
+      counts.set('customer', customers);
+    }
     return counts;
-  }, [network]);
+  }, [network, inventoryForMap, nocView, visible.customer, nocOpen]);
 
   useEffect(() => {
     if (!notice || notice.error) return;
@@ -775,7 +782,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
                   <span className="layer-icon" style={{ '--layer-color': color } as CSSProperties}><Icon size={16} strokeWidth={1.9} /></span>
                   <span className="layer-name">{name}</span>
                   <span className="layer-count" aria-hidden="true">{layerCounts.get(id) ?? 0}</span>
-                  <input className="switch" type="checkbox" role="switch" checked={visible[id]} onChange={() => toggle(id)} />
+                  <input className="switch" type="checkbox" role="switch" checked={visible[id] && !(id === 'customer' && nocOpen)} disabled={id === 'customer' && nocOpen} onChange={() => toggle(id)} />
                 </label>
               );
             })}
