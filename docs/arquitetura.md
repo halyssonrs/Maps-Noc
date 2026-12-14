@@ -700,3 +700,15 @@ e o retrato remoto e revalida o estado local. A prontidão exige 043.
 A prévia ou a aplicação bloqueada não avança referências. Não há
 escrita externa ou sincronização autônoma.
 [Critérios e limites](revisao-netbox.md).
+
+## Importação em lote de registros de ONU
+
+A migração 044 mantém o relatório normalizado e a prévia paginada
+de revisão, sem persistir colunas de assinante nem o arquivo bruto.
+A correspondência usa OLT e PON selecionadas, posição e serial
+inequívocos; uma consulta recursiva em lote confirma o caminho
+óptico cadastrado. O operador confirma um lote revisado; a API
+revalida sob bloqueio e só insere registros novos compatíveis.
+Incompatibilidades e ativos ausentes ficam pendentes para revisão,
+sem criar geometria ou serviço PPPoE. A prontidão exige 044.
+[Critérios e limites](importacao-onus.md).

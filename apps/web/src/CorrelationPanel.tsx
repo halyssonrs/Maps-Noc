@@ -1,3 +1,4 @@
+import { OnuReportImport } from './OnuReportImport';
 import { CustomerLocations } from './CustomerLocations';
 import { demoEnabled } from './demoMode';
 import { GitMerge, MapPin, X } from 'lucide-react';
@@ -50,7 +51,7 @@ function message(error: unknown) {
 const empty = Object.fromEntries(fields.map(([key]) => [key, ''])) as Form;
 
 export function CorrelationPanel({ onClose, onLocate, onLocationsSaved }: { onClose: () => void; onLocate: (point: Coordinate) => void; onLocationsSaved: () => void }) {
-  const [view, setView] = useState<'list' | 'manual' | 'import' | 'locations'>('list');
+  const [view, setView] = useState<'list' | 'manual' | 'import' | 'locations' | 'onu-import'>('list');
   const [form, setForm] = useState<Form>(empty);
   const [filter, setFilter] = useState('');
   const [offset, setOffset] = useState(0);
@@ -167,11 +168,13 @@ export function CorrelationPanel({ onClose, onLocate, onLocationsSaved }: { onCl
       <button aria-pressed={view === 'list'} disabled={busy} onClick={() => switchView('list')}>Vínculos</button>
       <button aria-pressed={view === 'manual'} disabled={busy} onClick={() => { setForm(empty); switchView('manual'); }}>Associação manual</button>
       <button aria-pressed={view === 'import'} disabled={busy} onClick={() => switchView('import')}>Importar</button>
+      <button aria-pressed={view === 'onu-import'} disabled={busy} onClick={() => switchView('onu-import')}>Importar ONUs</button>
       <button aria-pressed={view === 'locations'} disabled={busy} onClick={() => switchView('locations')}>Coordenadas</button>
     </nav>
     <div className="inventory-body inv-stack">
       {error && <p className="inv-error" role="alert">{error}</p>}
       {notice && <p className="inv-success" role="status">{notice}</p>}
+      {view === 'onu-import' && <OnuReportImport onSaved={onLocationsSaved} />}
       {view === 'locations' && <CustomerLocations onSaved={onLocationsSaved} />}
       {view === 'list' && <>
         <div className="inv-form"><label>Cliente, login ou serial<input maxLength={253} value={filter}

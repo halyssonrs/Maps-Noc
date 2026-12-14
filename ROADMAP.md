@@ -571,3 +571,19 @@ ou remover montagens. Registros legados não ganham histórico fictício.
 Integração externa usa GET com TLS e token somente leitura.
 A homologação com a instância NetBox do provedor segue pendente.
 [Guia de uso](docs/revisao-netbox.md).
+
+## Importação em massa de ONUs
+
+Migração 044: lotes locais de revisão de relatórios CSV/TSV normalizados,
+com quatro perfis de cabeçalho e mapeamento explícito de colunas.
+O recorte por OLT/PON, serial, slot, ONU ID e caminho documentado
+evita associações imprecisas. Pendências persistentes e reprocessamento;
+aplicação transacional apenas de registros locais elegíveis, sem
+duplicar ou alterar equipamentos e clientes. Nenhuma consulta à OLT.
+A homologação com os relatórios reais de cada fabricante segue pendente.
+[Guia de uso](docs/importacao-onus.md).
+
+## Futuro — versionamento de projetos de rede
+
+Adiado: cenários de planejamento separados do inventário operacional,
+comparação de mudanças e aprovação antes de aplicar. Não implementado nesta etapa.

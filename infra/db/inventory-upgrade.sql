@@ -275,6 +275,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 43) AS netbox_re
     \ir /opt/soul/migrations/043_netbox_review_baseline.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 44) AS onu_import_upgraded \gset
+\if :onu_import_upgraded
+\else
+    \ir /opt/soul/migrations/044_onu_import_batch.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -305,6 +311,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON noc.preventive_sample TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.preventive_capture TO soul_api;
 GRANT SELECT, INSERT ON noc.optical_field_measurement TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.onu_registration, noc.service_correlation TO soul_api;
+GRANT SELECT, INSERT, UPDATE ON noc.onu_import_batch TO soul_api;
 GRANT SELECT, INSERT ON noc.port_history TO soul_api;
 GRANT SELECT ON noc.schema_migration, noc.operator_account TO soul_api;
 GRANT EXECUTE ON FUNCTION noc.create_web_account(text, text, text, text, uuid) TO soul_api;

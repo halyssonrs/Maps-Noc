@@ -999,3 +999,15 @@ retornado e objeto fora do recorte. A aplicação exige confirmação,
 reconfirma a fonte e preserva os cadastros e vínculos existentes.
 A migração 043 adiciona as referências locais e exige atualização
 da API e da interface. [Guia de revisão](docs/revisao-netbox.md).
+
+### Importar relatórios de ONUs
+
+Em **Correlação → Importar ONUs**, selecione a OLT e portas PON do
+recorte. Importe CSV/TSV normalizado com perfil Huawei, Parks, ZTE
+ou Intelbras; variações de cabeçalhos podem ser mapeadas manualmente.
+Revise a prévia de até 10.000 registros por lote. Apenas ONUs
+existentes, de identidade inequívoca e caminho óptico documentado,
+podem receber o registro local de posição PON após confirmação.
+As pendências permitem nova revisão, sem inventar clientes,
+coordenadas ou conexões. A migração 044 cria a fila de revisão.
+[Guia do importador](docs/importacao-onus.md).

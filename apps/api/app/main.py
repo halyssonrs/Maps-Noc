@@ -11,6 +11,7 @@ from .backbone_optics import router as backbone_optics_router
 from .backbone_topology import router as backbone_topology_router
 from .cable_details import DETAILS, edit_cable_details, validate_cable_details, validate_fiber_endpoints, validate_uniform_tubes
 from .correlation import router as correlation_router
+from .onu_import import router as onu_import_router
 from .customer_locations import router as customer_locations_router
 from .deletion import router as deletion_router
 from .dio_panel import router as dio_router
@@ -81,7 +82,7 @@ app.middleware("http")(observe)
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request: Request, error: RequestValidationError):
-    if enabled():
+    if enabled() or request.url.path.startswith("/api/v1/correlation/onu-imports"):
         return JSONResponse(
             {"detail": "Dados da solicitação inválidos."}, status_code=422
         )
@@ -1149,6 +1150,7 @@ app.include_router(netbox_router)
 app.include_router(integration_center_router)
 app.include_router(radius_router)
 app.include_router(correlation_router)
+app.include_router(onu_import_router)
 app.include_router(customer_locations_router)
 app.include_router(operations_router)
 app.include_router(auth_router)
