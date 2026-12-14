@@ -653,3 +653,18 @@ escolhida explicitamente. A assinatura estrutural impede reabrir um
 cenário incompatível com os enlaces atuais. A simulação não deduz
 encaminhamento, convergência ou disponibilidade real.
 [Premissas e limites](engenharia-backbone.md).
+
+## Engenharia óptica bidirecional e evidência de campo
+
+O cálculo novo lê o caminho orientado de uma única ONU até a PON sob
+snapshot consistente. Inverte a ordem no upstream e exige tecnologia
+coerente nas duas pontas, coeficiente no comprimento de onda específico
+e perdas explícitas ou hipóteses passivas declaradas. Não altera a
+propagação GPON downstream existente, nem deduz potência de uma classe
+comercial. A migração 042 cria um registro append-only, com identidade
+do caminho, premissas, instante UTC e ator; a API de operação recebe
+somente SELECT/INSERT, sem UPDATE/DELETE. A prontidão passa a exigir
+042. A gravação valida novamente o token do cálculo e aceita repetição
+idempotente. As comparações preservam direção, λ e par de portas, sem
+associar registros históricos a topologia diferente.
+[Critérios e limites](orcamento-bidirecional.md).

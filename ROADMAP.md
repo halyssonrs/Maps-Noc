@@ -529,3 +529,14 @@ sentido; cenários locais recuperáveis passam pela revalidação da topologia.
 Sem migração ou alteração nos equipamentos. A homologação do roteamento
 real e das cargas operacionais permanece pendente.
 [Guia de uso](docs/engenharia-backbone.md).
+
+## Engenharia óptica bidirecional
+
+Migração 042: log de medições de campo auditável; cálculo sobre caminho
+documentado de uma ONU, GPON (1490/1310 nm) e XGS-PON conjunto básico
+(1577/1270 nm), sem somar potências de transmissores. Perdas por trecho,
+splitters balanceados/desbalanceados, sangria e parâmetros explícitos
+de recepção/TX. A estimativa separa referências de campo e diferenças
+do cenário atual. O cálculo downstream existente permanece compatível.
+A análise de medições reais e sua calibração permanecem pendentes.
+[Guia de uso](docs/orcamento-bidirecional.md).

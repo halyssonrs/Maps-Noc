@@ -1,0 +1,12 @@
+.bidir-optics fieldset { min-width: 0; border: 1px solid currentColor; padding: .65rem; border-color: color-mix(in srgb,currentColor 25%,transparent); }
+.bidir-optics fieldset > button { margin-top: .65rem; }
+.bidir-optics .bidir-check { display: flex; align-items: flex-start; gap: .5rem; margin: .65rem 0; }
+.bidir-optics .bidir-check input { width: auto; margin-top: .22rem; }
+.bidir-optics .bidir-steps, .bidir-optics .bidir-measurements { margin: .6rem 0; padding-left: 1.15rem; }
+.bidir-optics li > span { display: block; }
+.bidir-optics .bidir-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap: .5rem; }
+.bidir-optics dt { opacity: .82; }
+.bidir-optics dd { margin: 0; font-weight: 650; }
+.bidir-optics h3, .bidir-optics h4 { margin: 0; }
+.bidir-optics .bidir-fields { grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr)); }
+.bidir-optics .bidir-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }

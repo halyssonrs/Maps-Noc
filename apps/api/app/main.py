@@ -32,6 +32,7 @@ from .operations import observe
 from .operations import router as operations_router
 from .optical_port import router as optical_port_router
 from .optical_sandbox import router as optical_sandbox_router
+from .bidirectional_budget import router as bidirectional_budget_router
 from .radius import router as radius_router
 from .schemas import (
     AssetCreate,
@@ -1153,6 +1154,7 @@ app.include_router(user_admin_router)
 app.include_router(incident_heatmap_router)
 app.include_router(noc_router)
 app.include_router(optical_sandbox_router)
+app.include_router(bidirectional_budget_router)
 app.include_router(gis_router)
 app.include_router(geogrid_router)
 app.include_router(splice_editor_router)

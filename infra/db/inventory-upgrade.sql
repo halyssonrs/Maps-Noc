@@ -263,6 +263,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 41) AS preventiv
     \ir /opt/soul/migrations/041_preventive_optics.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 42) AS optical_field_measurement_upgraded \gset
+\if :optical_field_measurement_upgraded
+\else
+    \ir /opt/soul/migrations/042_optical_field_measurement.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -291,6 +297,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON noc.external_reference, noc.zabbix_mappi
 GRANT SELECT, UPDATE ON noc.zabbix_sync TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.preventive_sample TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.preventive_capture TO soul_api;
+GRANT SELECT, INSERT ON noc.optical_field_measurement TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.onu_registration, noc.service_correlation TO soul_api;
 GRANT SELECT, INSERT ON noc.port_history TO soul_api;
 GRANT SELECT ON noc.schema_migration, noc.operator_account TO soul_api;

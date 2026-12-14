@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import secrets
 import time
 from typing import Annotated
@@ -152,7 +153,7 @@ def audit_log(db: Database, before: Annotated[int, Query(gt=0)] = 2**63 - 1):
 
 
 def category(path):
-    for name in ("inventory", "monitoring", "radius", "correlation", "noc", "optical-sandbox", "netbox", "integrations", "auth"):
+    for name in ("inventory", "ports", "monitoring", "radius", "correlation", "noc", "optical-sandbox", "netbox", "integrations", "auth"):
         root = "/api/v1/" + name
         if path == root or path.startswith(root + "/"):
             return name
@@ -171,6 +172,9 @@ def can_access(role, method, path):
     if section == "noc" and method == "GET" and (path.startswith("/api/v1/noc/incidents/") or
             path == "/api/v1/noc/service-health"):
         return True
+    if section == "ports":
+        return (method=="GET" and bool(re.fullmatch(r"/api/v1/ports/[1-9][0-9]*/detail",path))) or (
+            method=="PATCH" and bool(re.fullmatch(r"/api/v1/ports/[1-9][0-9]*/optical",path)))
     if section == "integrations":
         return method == "GET" or (method == "POST" and path.endswith("/test"))
     if section in ("inventory", "radius", "correlation", "optical-sandbox", "netbox"):

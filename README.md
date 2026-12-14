@@ -961,3 +961,13 @@ enlace, circuito ou membro. Escolha uma rota de contingência documentada
 e informe a carga base e a demanda redirecionada por sentido; dados
 ausentes ficam desconhecidos. Cenários JSON podem ser salvos e reabertos
 localmente. [Guia de backbone](docs/engenharia-backbone.md).
+
+### Orçamento óptico bidirecional
+
+Em **Engenharia → Orçamento bidirecional**, escolha a entrada óptica
+da ONU, GPON ou XGS-PON e o sentido OLT → ONU ou ONU → OLT. Calcule a
+perda por componente no comprimento de onda nominal, potência estimada
+e margens; informe as referências ausentes, sem inferir TX da classe
+do módulo. Registre medições de campo no mesmo caminho e compare com
+a estimativa. A migração 042 cria o log de medições. Atualize VM/banco,
+API e interface juntos. [Guia óptico](docs/orcamento-bidirecional.md).
