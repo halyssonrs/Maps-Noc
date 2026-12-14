@@ -17,7 +17,7 @@ from app.zabbix_worker import sync_once
 
 
 @contextmanager
-def fake_zabbix(version="7.4.0"):
+def fake_zabbix(version="7.4.0", *, tls=None):
     calls = []
     groups_property = "groups" if version.startswith("6.0") else "hostgroups"
 
@@ -49,16 +49,18 @@ def fake_zabbix(version="7.4.0"):
             pass
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        if tls is not None:
+            server.socket = tls.wrap_socket(server.socket, server_side=True)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}/zabbix", calls
+            yield f"{'https' if tls is not None else 'http'}://127.0.0.1:{server.server_port}/zabbix", calls
         finally:
             server.shutdown()
             thread.join()
 
 
-@pytest.mark.parametrize("version", ["6.0.40", "7.4.0"])
+@pytest.mark.parametrize("version", ["6.0.40", "7.4.0", "8.0.0"])
 def test_rpc_collects_vendors_read_only_compatible_with_legacy_and_bearer(version):
     with fake_zabbix(version) as (url, calls):
         client = ZabbixClient(url, "fictitious-test-token")

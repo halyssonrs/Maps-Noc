@@ -36,9 +36,10 @@ def sync_once(mode, connection=connect_database, clock=time.time):
         if mode == "demo":
             snapshot = demo_snapshot(started)
         else:
-            groups = group_ids_from_env(required=os.getenv("SOUL_ZABBIX_REQUIRE_GROUPS") == "true")
+            scoped = os.getenv("SOUL_ZABBIX_REQUIRE_GROUPS") == "true"
+            groups = group_ids_from_env(required=scoped)
             client = ZabbixClient.from_env()
-            snapshot = namespace(collect(client, started, groups), client.endpoint)
+            snapshot = namespace(collect(client, started, groups, require_scope=scoped), client.endpoint)
         with connection() as db:
             save_snapshot(db, snapshot, mode, started, int(clock()))
             if mode == "demo":

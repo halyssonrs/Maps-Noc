@@ -19,7 +19,7 @@ def require_https(variable):
         raise CheckError(f"Defina {variable} com a URL HTTPS, sem credenciais, parâmetros ou fragmento.")
 
 
-def check_zabbix():
+def check_zabbix(*, require_enabled_item=False):
     if os.getenv("SOUL_ZABBIX_MODE", "live") != "live":
         raise CheckError("Defina SOUL_ZABBIX_MODE=live para validar o piloto real.")
     require_https("ZABBIX_URL")
@@ -28,11 +28,15 @@ def check_zabbix():
     visible_groups = client.call("hostgroup.get", {"groupids": groups, "output": ["groupid"]})
     if {str(group.get("groupid")) for group in visible_groups} != set(groups):
         raise CheckError("Nem todos os grupos piloto estão visíveis. Confira IDs e permissões.")
-    hosts = client.call("host.get", {"groupids": groups, "output": ["hostid"], "limit": 1})
+    host_filter = {"monitored_hosts": True, "with_monitored_items": True} if require_enabled_item else {}
+    hosts = client.call("host.get", {"groupids": groups, "output": ["hostid"], "limit": 1, **host_filter})
     if not hosts or not hosts[0].get("hostid"):
-        raise CheckError("Nenhum host visível no grupo piloto. Confira permissões e vínculos.")
+        raise CheckError("Nenhum host monitorado com itens habilitados visível no grupo piloto." if require_enabled_item
+                         else "Nenhum host visível no grupo piloto. Confira permissões e vínculos.")
     scope = {"hostids": [hosts[0]["hostid"]], "limit": 1}
-    client.call("item.get", {**scope, "output": ["itemid"]})
+    items = client.call("item.get", {**scope, "output": ["itemid"], **({"monitored": True} if require_enabled_item else {})})
+    if require_enabled_item and (not items or not items[0].get("itemid")):
+        raise CheckError("Nenhum item habilitado visível no host piloto.")
     client.call("problem.get", {**scope, "output": ["eventid"], "source": 0, "object": 0})
     client.call("trigger.get", {**scope, "output": ["triggerid"]})
     return "Zabbix OK: API, grupo piloto, host e permissões dos métodos de coleta."

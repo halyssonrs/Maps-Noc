@@ -124,7 +124,7 @@ npm test -- inventory.spec.ts
 
 ## Integração Zabbix
 
-Para habilitar **Zabbix e NetBox em uma VM Linux nova**, siga o [guia integrado de preparação e testes](docs/piloto-zabbix-netbox.md).
+Para habilitar **Zabbix e NetBox em uma VM Linux nova**, siga o [guia integrado de preparação e testes](docs/piloto-zabbix-netbox.md). Para uma instalação existente com frontend Windows e acesso VPN, use o [roteiro de ativação isolada do Zabbix](docs/zabbix-vpn.md).
 
 O perfil `inventory` aplica a migração 004. Na instalação local, o coletor só sobe com o perfil `zabbix`; sem configuração, não há coleta simulada. Na interface, abra **Zabbix** para consultar grupos, hosts, itens, problemas ativos e telemetria. Vincule um host a um equipamento do inventário para exibir a disponibilidade no mapa. **Sincronizar** solicita uma nova coleta ao processo em segundo plano.
 

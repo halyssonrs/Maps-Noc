@@ -1,0 +1,15 @@
+# Opt-in, for activating the existing base stack through a direct provider VPN.
+# Never start the other services with this overlay: use scripts/zabbix-pilot.sh.
+services:
+  zabbix-poller:
+    environment:
+      SOUL_ZABBIX_MODE: live
+      SOUL_ZABBIX_REQUIRE_GROUPS: "true"
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      all_proxy: ""
+      NO_PROXY: "*"
+      no_proxy: "*"

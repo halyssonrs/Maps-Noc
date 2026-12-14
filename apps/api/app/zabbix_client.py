@@ -4,7 +4,7 @@ import json
 import os
 import ssl
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_opener
 
@@ -92,10 +92,20 @@ class ZabbixClient:
             if len(raw) > MAX_RESPONSE:
                 raise ZabbixError("Resposta do Zabbix excedeu o limite de coleta.")
             data = json.loads(raw)
+        except HTTPError as error:
+            if error.code in (401, 403):
+                raise ZabbixError("Acesso HTTP recusado pelo Zabbix/reverse proxy. Confira autenticação e permissões.") from error
+            if error.code == 404 or 300 <= error.code < 400:
+                raise ZabbixError("Endpoint JSON-RPC não encontrado ou redirecionado. Confira a URL HTTPS do frontend.") from error
+            raise ZabbixError(f"Endpoint do Zabbix retornou HTTP {error.code}. Confira o serviço.") from error
         except URLError as error:
             if isinstance(error.reason, ssl.SSLCertVerificationError):
                 raise ZabbixError("Certificado HTTPS do Zabbix inválido. Confira o nome e a CA.") from error
+            if isinstance(error.reason, ssl.SSLError):
+                raise ZabbixError("Não foi possível negociar HTTPS com o Zabbix. Confira TLS e porta (não use HTTP com token).") from error
             raise ZabbixError("Falha de conexão com o Zabbix. Confira URL, porta e rede.") from error
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise ZabbixError("Resposta JSON-RPC vazia ou inválida. Confira o frontend/API do Zabbix.") from error
         except (OSError, ValueError) as error:
             raise ZabbixError("Falha de conexão ou de resposta do Zabbix.") from error
         if not isinstance(data, dict) or data.get("id") != request_id or "result" not in data or data.get("error"):

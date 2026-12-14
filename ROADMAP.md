@@ -598,3 +598,7 @@ O comportamento em fontes e avisos reais precisa de homologação.
 
 Adiado: cenários de planejamento separados do inventário operacional,
 comparação de mudanças e aprovação antes de aplicar. Não implementado nesta etapa.
+
+### Preparação do piloto Zabbix via VPN
+
+Roteiro dedicado à instalação base, com configuração local preservada, pré-testes HTTPS sem token e de leitura autenticada, validação de migrações e ativação exclusiva do coletor. Verificação de uma coleta live nova, recusa de escopo obrigatório indisponível e preservação do cache. Sem migração nova; a VPN do provedor, a conectividade real e os itens/hosts de uma PON ainda precisam ser homologados na VM. [Guia](docs/zabbix-vpn.md).

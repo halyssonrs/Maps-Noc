@@ -40,9 +40,11 @@ def host_availability(interfaces):
     return {"1": "online", "2": "offline"}.get(known, "unavailable")
 
 
-def collect(client, now, group_ids=None):
+def collect(client, now, group_ids=None, *, require_scope=False):
     try:
         groups = client.call("hostgroup.get", {"output": ["groupid", "name"], **({"groupids": group_ids} if group_ids else {})})
+        if require_scope and (not group_ids or {str(group["groupid"]) for group in groups} != set(group_ids)):
+            raise ZabbixError("Escopo Zabbix não está integralmente visível; coleta anterior preservada.")
         hosts = client.call("host.get", {
             "output": ["hostid", "host", "name", "status"],
             "selectHostGroups" if client.version >= (6, 4) else "selectGroups": ["groupid"],
@@ -57,6 +59,8 @@ def collect(client, now, group_ids=None):
             "group_ids": [item["groupid"] for item in host.get("hostgroups", host.get("groups", []))],
             "templates": sorted({name for item in host["parentTemplates"] for name in (item.get("name"), item.get("host")) if name}),
         } for host in hosts]
+        if require_scope and (not hosts or any(not set(host["group_ids"]).intersection(group_ids) for host in hosts)):
+            raise ZabbixError("Hosts do grupo piloto indisponíveis ou fora do escopo; coleta anterior preservada.")
         ids = [host["id"] for host in hosts]
         allowed = set(ids)
         items, events = [], {}

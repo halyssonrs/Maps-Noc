@@ -726,3 +726,7 @@ enviada. Após o fim ou cancelamento, nova evidência ativa é exigida.
 Backbone e modo local sem autenticação recebem somente anotação.
 A prontidão exige 045.
 [Critérios e limites](manutencao-programada.md).
+
+### Ativação do coletor por VPN na instalação base
+
+A sobreposição opt-in `compose.zabbix-pilot.yaml` restringe o coletor a modo live com grupo(s) obrigatório(s) e conexão direta pela rede da VM, sem proxy. A sonda temporária tem a mesma configuração do coletor e valida primeiro versão HTTPS sem credencial, depois banco atualizado e métodos de leitura limitados. O script verifica checkout/projeto/volume existentes e usa o lock do atualizador. Não inicia dependências, não altera migrações nem ativa incidentes. A validação do cache verifica a origem namespace, grupos e timestamp de uma nova coleta; perda de visibilidade de grupos/hosts rejeita o snapshot completo e preserva o cache anterior. Não configura VPN nem TLS de origem. [Roteiro e aceitação](zabbix-vpn.md).
