@@ -15,7 +15,7 @@ from typing import Any
 
 from psycopg import Connection
 
-from .netbox_plan import LocalState, Plan, reconcile_stamp
+from .netbox_plan import LocalState, Plan, reconcile_stamp, _site_coordinates
 from .netbox_rack_plan import overlaps
 from .netbox_review import VERSION, project_local
 from .topology import lock_topology
@@ -509,6 +509,8 @@ def apply_preview(db: Connection, preview_id: int, token: str, *, remote_recheck
         found = get_preview(db, preview_id)
         validate_confirmation(found, token)
         parameters = json_value(found.get("parameters")) or {}
+        if parameters.get("review", {}).get("location_blocked"):
+            raise RuntimeError("Informe latitude e longitude dos POPs no NetBox e gere nova análise.")
         if parameters.get("review", {}).get("blocked"):
             raise RuntimeError("Há divergência entre cadastros. Revise os vínculos e gere um novo lote.")
         remote_recheck(parameters)
@@ -520,6 +522,13 @@ def apply_preview(db: Connection, preview_id: int, token: str, *, remote_recheck
     if not isinstance(items, list):
         raise RuntimeError("A prévia armazenada tem conteúdo inválido.")
     params = json_value(preview.get("parameters")) or {}
+    if params.get("review", {}).get("location_blocked") or any(
+        item.get("object_type") == "site" and "sem_coordenadas" in item.get("conflicts", [])
+        or item.get("object_type") in {"site", "rack", "device"} and item.get("action") == "create"
+        and _site_coordinates(item.get("payload") or {}) is None
+        for item in items
+    ):
+        raise RuntimeError("Informe latitude e longitude dos POPs no NetBox e gere nova análise.")
     if params.get("review", {}).get("blocked"):
         raise RuntimeError("Há divergência entre cadastros. Revise os vínculos e gere um novo lote sem conflito de identidade.")
     if params.get("remote_stamp") and remote_recheck is None:

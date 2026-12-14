@@ -932,6 +932,7 @@ h3.inv-section-title { justify-content: flex-start; }
 .netbox-site-row.is-checked { border-color: #33627a; background: #173042; }
 .netbox-site-row input { accent-color: #65d9ee; }
 .netbox-site-name { overflow: hidden; color: #cfe0ee; text-overflow: ellipsis; white-space: nowrap; }
+.netbox-site-warning { display: block; font-size: 10px; color: #f4bf79; white-space: normal; }
 .netbox-site-counts { color: #8299ae; font-size: 10px; white-space: nowrap; }
 .netbox-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .netbox-toggle { display: flex; align-items: center; gap: 6px; padding: 6px 7px; border: 1px solid #33465b; border-radius: 5px; color: #c2d2e0; font-size: 11.5px; cursor: pointer; }

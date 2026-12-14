@@ -23,21 +23,22 @@ lado, e os valores atuais do NetBox e do Maps NOC.
   importação. Um cabo que cruza POPs só é elegível quando as duas interfaces
   fazem parte do recorte. **Local ausente ou arquivado** exige revisão manual.
 
-## Importação de registros novos e pendências cadastrais (046–047)
+## Importação de registros novos com localização obrigatória (046–047)
 
-Após atualizar a API e o banco, gere uma **nova prévia**. Não reutilize
-uma prévia antiga. POPs novos sem latitude/longitude válida (inclusive 0,0)
-entram como registros reais do inventário, com geometria nula. Os racks,
-equipamentos e montagens válidas não dependem de uma coordenada para serem
-cadastrados. Abra **Inventário → Cadastro → POP → Abrir POP** para acessar
-o ambiente interno sem precisar de um marcador no mapa. O aviso
-**Localização pendente** indica o que ainda precisa ser preenchido.
+Após atualizar a API e o banco, gere uma **nova prévia**. A importação só
+pode ser aplicada quando **todos os POPs selecionados têm latitude e longitude
+válidas no próprio NetBox** (0,0 não é aceito). A localização local existente
+não substitui essa exigência. A lista de POPs indica os sites sem localização.
+Preencha as coordenadas reais no NetBox e gere outra prévia, ou selecione
+apenas os POPs válidos. O bloqueio vale para o lote inteiro, incluindo racks,
+equipamentos, interfaces e catálogo; a API reconfirma a localização e rejeita
+prévias antigas. Nenhum registro existente é apagado.
 
-Preencha as coordenadas reais em **Editar** no inventário ou corrija o
-site na origem e gere/aplique nova prévia. A primeira localização do POP
-é atribuída aos equipamentos importados ainda sem geometria; não altera
-uma localização já registrada. A falta de coordenadas na origem não
-apaga uma localização local. Não são inventados pontos nem trajetos.
+Registros legados eventualmente sem geometria permanecem acessíveis em
+**Inventário → Cadastro → POP → Abrir POP**, sem marcador fictício. Com a
+localização válida na origem, uma nova prévia pode preencher a localização
+pendente, incluindo os equipamentos que ainda não têm geometria, sem mover
+posições já registradas.
 
 Fontes, baterias, conversores, nobreaks e papéis sem categoria especializada
 entram como **Equipamento genérico**. Quando fabricante, modelo e categoria

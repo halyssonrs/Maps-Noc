@@ -4,7 +4,7 @@ Regras deliberadas:
 
 - nunca remove registros locais;
 - nunca sobrescreve campo local já preenchido;
-- permite inventário sem coordenadas, sem publicar ponto fictício no GIS;
+- exige localização válida no próprio NetBox antes de importar qualquer POP;
 - usa IDs do NetBox como chave de idempotência;
 - separa criação, atualização de campos vazios, preservação e conflito.
 """
@@ -259,7 +259,7 @@ def _assigned_device_id(ip: dict[str, Any]) -> int | None:
 def _site_coordinates(site: dict[str, Any]) -> tuple[float, float] | None:
     latitude = site.get("latitude")
     longitude = site.get("longitude")
-    if latitude is None or longitude is None:
+    if latitude is None or longitude is None or isinstance(latitude, bool) or isinstance(longitude, bool):
         return None
     try:
         lat, lon = float(latitude), float(longitude)
@@ -381,6 +381,12 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         site_id = _number(site.get("id"))
         existing = mapped("site", site_id)
         name = _site_name(site) or f"Site {site_id}"
+        coords = _site_coordinates(site)
+        if coords is None:
+            add("site", site_id, "conflict", name,
+                detail="Latitude/longitude obrigatórias no NetBox. Corrija o site na origem e gere nova prévia.",
+                conflicts=["sem_coordenadas"])
+            continue
         if existing:
             if existing[1] not in local_sites or site_claims[existing[1]] > 1:
                 add("site", site_id, "conflict", name, detail="POP local arquivado, ausente ou com vínculo duplicado.",
@@ -416,10 +422,7 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 add("site", site_id, "skip", name, local_id=local_id,
                     detail="Vincular ao POP local sem alterar o cadastro.", adopt_link=True)
             continue
-        coords = _site_coordinates(site)
-        add("site", site_id, "create", name,
-            detail="Cadastrar POP com localização pendente; visível no inventário, não no mapa." if coords is None else "",
-            payload={"code": unique_code(_slug(name, f"nb-{site_id}"), site_id),
+        add("site", site_id, "create", name, payload={"code": unique_code(_slug(name, f"nb-{site_id}"), site_id),
                      "name": name, **coordinate_payload(coords)})
 
     # Locais e racks (registro / GIS)
@@ -437,13 +440,15 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
             payload={"name": _text(location.get("name"))})
 
     site_items = {item.netbox_id: item for item in items if item.object_type == "site"}
+    source_sites = {_number(site.get("id")): site for site in selected_site_records}
     def site_coords(site_id):
         item = site_items.get(site_id)
-        if not item:
+        if not item or item.action == "conflict":
             return None
         if item.action in ("create", "update"):
             return _site_coordinates(item.payload)
-        return _site_coordinates(local_sites.get(item.local_id, {}))
+        return (_site_coordinates(local_sites.get(item.local_id, {}))
+                or _site_coordinates(source_sites.get(site_id, {})))
 
     local_racks = {asset["id"]: asset for asset in local.assets if asset["kind"] == "rack"}
     claimed_racks = {record[1] for (kind, _), record in local.objects.items()
@@ -499,7 +504,6 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 local_id=linked, detail="Rack local preservado; desenho da elevação lido do NetBox.", payload=payload)
         else:
             add("rack", rack_id, "create", name,
-                detail="Cadastrar rack no POP; localização pendente." if coords is None else "",
                 payload={**payload, "code": unique_code(f"RK-{name}", rack_id), **coordinate_payload(coords)})
 
     for manufacturer in dump.manufacturers:
@@ -744,7 +748,7 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
             continue
         code = unique_code(name, device_id)
         add("device", device_id, "create", name,
-            detail="Cadastrar equipamento no POP; localização pendente." if coords is None else "", payload={
+            payload={
             "code": code, "kind": kind, "site_netbox_id": site_id, "name": name,
             "vendor": vendor or None, "model": model or None, "serial_number": serial or None,
             "ip_address": _primary_ip(device),

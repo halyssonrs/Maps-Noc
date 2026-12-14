@@ -319,9 +319,8 @@ def test_plan_classifies_ftth_objects_without_duplicates(netbox_payloads):
     by_key = {(item.object_type, item.netbox_id): item for item in plan.items}
 
     assert by_key[("site", 1)].action == "create"
-    assert by_key[("site", 2)].action == "create"
-    assert by_key[("site", 2)].payload["longitude"] is None
-    assert by_key[("site", 2)].payload["latitude"] is None
+    assert by_key[("site", 2)].action == "conflict"
+    assert by_key[("site", 2)].conflicts == ["sem_coordenadas"]
     assert by_key[("rack", 20)].action == "create"
     assert by_key[("rack", 21)].action == "conflict"
     assert "sem_altura" in by_key[("rack", 21)].conflicts
@@ -339,8 +338,8 @@ def test_plan_classifies_ftth_objects_without_duplicates(netbox_payloads):
     assert by_key[("prefix", 200)].action == "create"
     assert by_key[("vlan", 10)].action == "create"
     assert by_key[("connection", 300)].action == "create"
-    assert plan.counts["create"] == 19
-    assert plan.counts["conflict"] == 1
+    assert plan.counts["create"] == 18
+    assert plan.counts["conflict"] == 2
 
 
 def test_plan_second_pass_has_no_creates(netbox_payloads):
@@ -380,8 +379,8 @@ def test_plan_second_pass_has_no_creates(netbox_payloads):
     local.rack_layouts[rack_id] = {"start_unit": 1, "descending": False}
     second = build_plan(dump, local, SyncOptions(selected_site_ids={1, 2}))
     assert second.counts["create"] == 0
-    assert second.counts["skip"] == 19
-    assert second.counts["conflict"] == 1
+    assert second.counts["skip"] == 18
+    assert second.counts["conflict"] == 2
 
 
 def test_plan_reuses_existing_site_device_and_port(netbox_payloads):

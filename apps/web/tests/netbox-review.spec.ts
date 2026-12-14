@@ -71,3 +71,29 @@ test('registra referência antiga somente com confirmação e escopo vigente', a
   await expect(page.getByText('Importação aplicada:', {exact:false})).toBeVisible();
   expect(apply).toBe(1);
 });
+
+test('bloqueia importação enquanto o POP não tiver coordenadas no NetBox', async ({ page }, testInfo) => {
+  let applies = 0;
+  const review = { counts: { new: 1 }, blocked: true, location_blocked: true, pending: 0 };
+  const row = { ...item, object_type: 'site', title: 'POP SEM LOCALIZAÇÃO', action: 'conflict',
+    detail: 'Latitude/longitude obrigatórias no NetBox.', conflicts: ['sem_coordenadas'] };
+  const blockedCounts = { create: 0, update: 0, skip: 0, conflict: 1 };
+  await page.route('**/api/v1/netbox/**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/sites')) return route.fulfill({ json: { items: [{
+      id: 1, name: row.title, slug: 'pop-teste', devices: 2, racks: 1, prefixes: 0, vlans: 0, has_valid_location: false,
+    }] } });
+    if (url.pathname.endsWith('/status')) return route.fulfill({ json: { configured: true, reachable: true, read_only: true, tls_verified: true } });
+    if (url.pathname.endsWith('/preview')) return route.fulfill({ json: { preview_id: 1, token: 'synthetic-token', parameters, counts: blockedCounts, review, total: 1 } });
+    if (url.pathname.endsWith('/apply')) applies++;
+    return route.fulfill({ json: { id: 1, token: 'synthetic-token', parameters, counts: blockedCounts, review, total: 1, items: [row] } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'NetBox', exact: true }).click();
+  await expect(page.getByText('Sem localização no NetBox')).toBeVisible();
+  await page.getByRole('button', { name: 'Analisar e criar prévia' }).click();
+  await expect(page.getByText('Lote bloqueado: informe latitude e longitude dos POPs no NetBox', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aplicar importação' })).toBeDisabled();
+  expect(applies).toBe(0);
+  await page.screenshot({path: testInfo.outputPath('localizacao-obrigatoria.png')});
+});

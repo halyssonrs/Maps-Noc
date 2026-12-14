@@ -738,9 +738,11 @@ A migração 046 admite geometria nula em POP e ativo associado a POP; APIs de
 cadastro manual continuam exigindo ponto. O gatilho de primeira localização
 propaga apenas para ativos ativos ainda sem geometria e preserva coordenadas
 existentes. Inventário e elevação de rack não dependem de geometria; mapa,
-busca geográfica, trilhas e sobreposições omitem pontos desconhecidos. Uma
-prévia com POP pendente pode receber localização válida da origem, sem
-tratar a ausência de coordenadas como divergência física.
+busca geográfica, trilhas e sobreposições omitem pontos desconhecidos. A
+política de importação exige coordenadas válidas para todos os POPs selecionados
+no próprio NetBox e bloqueia integralmente o lote caso contrário. A aplicação
+reconfirma a origem e rejeita prévias criadas antes dessa política. Registros
+legados sem localização não são excluídos; uma prévia válida pode completá-los.
 
 A migração 047 adiciona a categoria de equipamento genérico ao catálogo e
 inventário; o planejador vincula tipos NetBox a `equipment_template` somente

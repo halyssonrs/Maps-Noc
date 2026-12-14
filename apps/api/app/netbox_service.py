@@ -22,9 +22,9 @@ from .netbox_client import (
     token_from_environment,
 )
 from .netbox_collector import fetch_dump
-from .netbox_plan import SyncOptions, build_plan, _object_id
+from .netbox_plan import SyncOptions, build_plan, _object_id, _site_coordinates
 from .netbox_sync import fingerprint, load_local, preview_token, save_preview
-from .netbox_review import assess, dump_stamp, scoped_dump
+from .netbox_review import assess, dump_stamp, scoped_dump, location_blocked
 
 MAX_SITES = 2000
 
@@ -120,6 +120,7 @@ def create_preview(
     review = assess(plan, dump, local, options)
     parameters: dict[str, Any] = {
         "site_ids": selected or None,
+        "location_policy": "source_required_v1",
         "remote_stamp": dump_stamp(dump, fingerprint),
         "origin": origin,
         "review": review,
@@ -147,7 +148,12 @@ def check_remote_preview(client: NetBoxClient, parameters: dict[str, Any]) -> No
     origin = fingerprint({"url": client.base_url})
     if not parameters.get("remote_stamp") or origin != parameters.get("origin"):
         raise RuntimeError("A fonte da prévia não pode ser reconfirmada. Gere nova análise.")
-    if dump_stamp(complete_dump(client), fingerprint) != parameters["remote_stamp"]:
+    if parameters.get("location_policy") != "source_required_v1":
+        raise RuntimeError("Prévia anterior à exigência de localização. Gere uma nova análise.")
+    dump = complete_dump(client)
+    if location_blocked(dump, parameters.get("site_ids")):
+        raise RuntimeError("Informe latitude e longitude dos POPs no NetBox e gere nova análise.")
+    if dump_stamp(dump, fingerprint) != parameters["remote_stamp"]:
         raise RuntimeError("O NetBox mudou depois da prévia. Gere nova análise.")
 
 
@@ -198,6 +204,7 @@ def site_overview(client: NetBoxClient) -> list[dict[str, Any]]:
             "id": site_id_value,
             "name": site.get("name") or f"Site {site_id_value}",
             "slug": site.get("slug") or "",
+            "has_valid_location": _site_coordinates(site) is not None,
             "devices": device_counts.get(site_id_value, 0),
             "racks": rack_counts.get(site_id_value, 0),
             "prefixes": prefix_counts.get(site_id_value, 0),

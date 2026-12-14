@@ -10,6 +10,7 @@ export interface NetBoxReview {
 export interface NetBoxReviewSummary {
   counts: Record<string, number>;
   blocked: boolean;
+  location_blocked?: boolean;
   pending: number;
 }
 
@@ -63,6 +64,7 @@ export interface NetBoxSite {
   id: number;
   name: string;
   slug: string;
+  has_valid_location?: boolean;
   devices: number;
   racks: number;
   prefixes: number;

@@ -29,22 +29,40 @@ def sample(seed=540001):
                                    "name": "eth1", "type": {"value": "1000base-t"}}])
 
 
-def test_missing_coordinates_does_not_block_rack_device_or_ports():
+def test_missing_coordinates_blocks_pop_and_dependents():
     dump = sample()
     plan = build_plan(dump, LocalState(), SyncOptions())
+    assert assess(plan, dump, LocalState(), SyncOptions())["location_blocked"]
+    assert {i.object_type: i.action for i in plan.items if i.object_type in ("site", "rack", "device", "interface")} == {
+        "site": "conflict", "rack": "conflict", "device": "conflict", "interface": "skip",
+    }
+    assert not any(i.object_type == "rack_placement" for i in plan.items)
+    dump.sites[0].update(latitude=-4, longitude=-39)
+    plan = build_plan(dump, LocalState(), SyncOptions())
+    assert not assess(plan, dump, LocalState(), SyncOptions())["location_blocked"]
     assert plan.counts["conflict"] == 0
-    for item in plan.items:
-        if item.object_type in ("site", "rack", "device"):
-            assert item.action == "create"
-            assert item.payload["longitude"] is None and item.payload["latitude"] is None
-    assert next(item for item in plan.items if item.object_type == "device_type").payload["catalog_kind"] == "equipment"
-    assert next(item for item in plan.items if item.object_type == "interface").action == "create"
-    assert next(item for item in plan.items if item.object_type == "rack_placement").action == "create"
+    assert next(i for i in plan.items if i.object_type == "device_type").payload["catalog_kind"] == "equipment"
+    assert next(i for i in plan.items if i.object_type == "interface").action == "create"
+    assert next(i for i in plan.items if i.object_type == "rack_placement").action == "create"
+
+
+@pytest.mark.parametrize("bad", [{"latitude":0,"longitude":0}, {"latitude":91,"longitude":1},
+                                  {"latitude":True,"longitude":1}, {"latitude":None,"longitude":-39}])
+def test_netbox_location_required_even_if_local_pop_is_located(bad):
+    dump = sample()
+    dump.sites[0].update(bad)
+    site = dump.sites[0]
+    state = LocalState(sites=[{"id":1, "name":site["name"], "code":"LOCAL", "latitude":-4, "longitude":-39}],
+                       objects={("site", site["id"]):("site",1)})
+    plan = build_plan(dump, state, SyncOptions())
+    assert next(i for i in plan.items if i.object_type == "site").conflicts == ["sem_coordenadas"]
+    assert assess(plan, dump, state, SyncOptions())["blocked"]
 
 
 def test_new_port_requires_all_existing_local_ports_to_match():
     dump = sample()
     s, d = dump.sites[0], dump.devices[0]
+    s.update(latitude=-4, longitude=-39)
     state = LocalState(sites=[{"id": 1, "name": s["name"], "code": s["name"], "longitude": None, "latitude": None}],
                        assets=[{"id": 2, "name": d["name"], "code": d["name"], "kind": "equipment", "site_id": 1}],
                        ports=[{"id": 3, "asset_id": 2, "label": "eth1", "kind": "ethernet"}],
@@ -60,7 +78,7 @@ def test_new_port_requires_all_existing_local_ports_to_match():
 
 
 @pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Requer PostgreSQL descartável com migrações 046/047.")
-def test_apply_pending_location_catalog_and_later_coordinates():
+def test_apply_requires_location_and_preserves_catalog_and_coordinates():
     seed = 7_000_000 + int(uuid4().hex[:6], 16)
     dump = sample(seed)
     with connect(os.environ["SOUL_DATABASE_URL"], row_factory=dict_row) as db:
@@ -74,7 +92,12 @@ def test_apply_pending_location_catalog_and_later_coordinates():
             token = preview_token(params, plan)
             pid = save_preview(db, params, plan, token)
             return apply_preview(db, pid, token, remote_recheck=lambda _: None)
-        first = apply(dump)
+        with pytest.raises(RuntimeError, match="latitude e longitude"):
+            apply(dump)
+        assert ("site", seed) not in load_local(db).objects
+        located = deepcopy(dump)
+        located.sites[0].update(latitude=-4, longitude=-39)
+        first = apply(located)
         assert first["counts"]["conflict"] == 0
         local = load_local(db)
         sid = local.objects["site", seed][1]
@@ -86,13 +109,16 @@ def test_apply_pending_location_catalog_and_later_coordinates():
         assert db.execute("SELECT address::text AS ip FROM noc.netbox_ip_address WHERE asset_id=%s", (aid,)).fetchone()["ip"] == "192.0.2.17/24"
         assert db.execute("SELECT rack_height_u FROM noc.equipment_template WHERE id=%s", (template[1],)).fetchone()["rack_height_u"] == 1
         assert db.execute("SELECT template_id FROM noc.asset WHERE id=%s", (aid,)).fetchone()["template_id"] == template[1]
-        assert db.execute("SELECT count(*) AS n FROM noc.asset WHERE site_id=%s AND geom IS NULL", (sid,)).fetchone()["n"] == 2
+        assert db.execute("SELECT count(*) AS n FROM noc.asset WHERE site_id=%s AND geom IS NULL", (sid,)).fetchone()["n"] == 0
         assert local.rack_placements and any(p["rack_id"] == rid and p["asset_id"] == aid for p in local.rack_placements)
-        assert apply(dump)["counts"]["create"] == 0
-        # A surveyed asset position must never be moved when the POP location arrives.
+        assert apply(located)["counts"]["create"] == 0
+        # Losing source coordinates blocks even an already imported POP.
+        with pytest.raises(RuntimeError, match="latitude e longitude"):
+            apply(dump)
+        # Preserve surveyed coordinates on legacy pending records.
         db.execute("UPDATE noc.asset SET geom=ST_SetSRID(ST_MakePoint(-38,-2),4326) WHERE id=%s", (aid,))
-        located = deepcopy(dump)
-        located.sites[0].update(latitude=-4, longitude=-39)
+        db.execute("UPDATE noc.asset SET geom=NULL WHERE id=%s", (rid,))
+        db.execute("UPDATE noc.site SET geom=NULL WHERE id=%s", (sid,))
         assert apply(located)["counts"]["update"] >= 1
         assert db.execute("SELECT ST_X(geom) AS x FROM noc.site WHERE id=%s", (sid,)).fetchone()["x"] == -39
         assert db.execute("SELECT ST_X(geom) AS x FROM noc.asset WHERE id=%s", (rid,)).fetchone()["x"] == -39
@@ -104,3 +130,22 @@ def test_apply_pending_location_catalog_and_later_coordinates():
             apply(moved)
         assert db.execute("SELECT ST_X(geom) AS x FROM noc.site WHERE id=%s", (sid,)).fetchone()["x"] == -39
         db.rollback()
+
+
+def test_recheck_rejects_old_preview_and_invalid_selected_sites(monkeypatch):
+    from types import SimpleNamespace
+    from app import netbox_service
+    dump = sample()
+    dump.sites.append({"id": 999, "name": "Outro POP", "latitude": -5, "longitude": -39})
+    client = SimpleNamespace(base_url="https://netbox.invalid")
+    monkeypatch.setattr(netbox_service, "complete_dump", lambda _: dump)
+    params = {"origin": fingerprint({"url": client.base_url}),
+              "remote_stamp": dump_stamp(dump, fingerprint), "site_ids": [999]}
+    with pytest.raises(RuntimeError, match="anterior à exigência"):
+        netbox_service.check_remote_preview(client, params)
+    params["location_policy"] = "source_required_v1"
+    # Unselected missing locations do not block a valid selection.
+    netbox_service.check_remote_preview(client, params)
+    for selection in ([dump.sites[0]["id"], 999], [123456], None):
+        with pytest.raises(RuntimeError, match="latitude e longitude"):
+            netbox_service.check_remote_preview(client, {**params, "site_ids": selection})

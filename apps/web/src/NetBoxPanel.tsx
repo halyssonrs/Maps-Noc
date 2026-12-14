@@ -108,11 +108,15 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
     }
   }
 
-  useEffect(() => {
-    void loadStatus();
-    netboxRequest<{ items: NetBoxSite[] }>('/sites')
+  function loadSites() {
+    return netboxRequest<{ items: NetBoxSite[] }>('/sites')
       .then((data) => setSites(data.items))
       .catch(() => setSites([]));
+  }
+
+  useEffect(() => {
+    void loadStatus();
+    void loadSites();
   }, []);
 
   useEffect(() => {
@@ -327,7 +331,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
             </div>
             {status && !status.reachable && <p className="inv-error">{status.error}</p>}
             {statusLoading && <p className="inv-muted">Verificando a fonte…</p>}
-            <button type="button" className="inv-secondary netbox-block" onClick={() => void loadStatus()} disabled={statusLoading}>
+            <button type="button" className="inv-secondary netbox-block" onClick={() => { void loadStatus(); void loadSites(); }} disabled={statusLoading}>
               <RefreshCw size={14} /> Verificar conexão
             </button>
           </section>
@@ -350,7 +354,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
                 return (
                   <label key={site.id} className={`netbox-site-row ${checked ? 'is-checked' : ''}`}>
                     <input type="checkbox" checked={checked} onChange={() => toggleSite(site.id)} />
-                    <span className="netbox-site-name">{site.name}</span>
+                    <span className="netbox-site-name">{site.name}{site.has_valid_location === false && <small className="netbox-site-warning">Sem localização no NetBox</small>}</span>
                     <span className="netbox-site-counts">{site.devices} eq · {site.racks} racks · {site.prefixes} pref</span>
                   </label>
                 );
@@ -405,7 +409,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
                 <span key={state}>{netBoxReviewLabels[state] ?? state}: {count}</span>)}
             </div>
             {review.pending > 0 && <p className="inv-muted">{review.pending} referência(s) podem ser registradas sem substituir cadastros.</p>}
-            {review.blocked && <p className="inv-error" role="alert">Lote bloqueado: confira a divergência entre os cadastros. Nada será alterado.</p>}
+            {review.blocked && <p className="inv-error" role="alert">{review.location_blocked ? "Lote bloqueado: informe latitude e longitude dos POPs no NetBox ou selecione somente POPs com localização. Gere nova prévia. Nada será alterado." : "Lote bloqueado: confira a divergência entre os cadastros. Nada será alterado."}</p>}
           </section>}
 
           {newLinks > 0 && <p className="inv-muted">Vínculos com registros locais existentes: {newLinks}. Nenhum desses registros será duplicado.</p>}

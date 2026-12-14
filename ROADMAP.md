@@ -604,13 +604,12 @@ comparação de mudanças e aprovação antes de aplicar. Não implementado nest
 Roteiro dedicado à instalação base, com configuração local preservada, pré-testes HTTPS sem token e de leitura autenticada, validação de migrações e ativação exclusiva do coletor. Verificação de uma coleta live nova, recusa de escopo obrigatório indisponível e preservação do cache. Sem migração nova; a VPN do provedor, a conectividade real e os itens/hosts de uma PON ainda precisam ser homologados na VM. [Guia](docs/zabbix-vpn.md).
 
 
-## Importação de inventário com pendências NetBox (046–047)
+## Importação de inventário NetBox (046–047)
 
-POPs com coordenadas desconhecidas entram com geometria nula, permitem
-abrir o ambiente interno pelo inventário e recebem a primeira localização
-confirmada sem deslocar ativos já localizados. Equipamentos auxiliares
-genéricos e modelos inequívocos do NetBox são materializados no catálogo;
-portas adicionais só entram quando a identidade local é inequívoca.
-Endereços de host mantêm a máscara. Conflitos físicos reais continuam
-exigindo revisão. Requer nova prévia após atualização.
+A política posterior exige localização válida na origem para **todos os POPs
+selecionados**: lote bloqueado sem ela, mesmo quando o POP já tem coordenadas
+locais. Corrija o NetBox ou restrinja a seleção, e gere nova prévia. A migração
+046 permanece compatível com registros legados sem geometria, sem excluir
+ou deslocar ativos. Equipamentos auxiliares genéricos, modelos inequívocos,
+portas adicionais reconciliadas e endereços de host continuam suportados.
 [Guia](docs/revisao-netbox.md).

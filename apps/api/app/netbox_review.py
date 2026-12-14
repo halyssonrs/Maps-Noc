@@ -159,7 +159,8 @@ def assess(plan: Plan, dump: NetBoxDump, local, options: SyncOptions):
     review_items = {(item.object_type, item.netbox_id): item for item in plan.items if item.object_type in TYPES}
     selected = options.selected_site_ids
     counts = dict.fromkeys(STATES, 0)
-    blocked = False
+    missing_location = location_blocked(dump, selected)
+    blocked = missing_location
 
     def selected_here(sites):
         return selected is None or bool(selected.intersection(sites))
@@ -270,8 +271,15 @@ def assess(plan: Plan, dump: NetBoxDump, local, options: SyncOptions):
             item.action = "conflict"
             item.detail = "Montagem anterior preservada. Revise a remoção informada no NetBox."
             item.conflicts = ["montagem_removida_remotamente"]
-    return {"counts": counts, "blocked": blocked,
+    return {"counts": counts, "blocked": blocked, "location_blocked": missing_location,
             "pending": sum(bool(item.review and item.review["pending"]) for item in plan.items)}
+
+
+def location_blocked(dump, site_ids):
+    """A selected POP must have an explicit valid location at the source."""
+    source = {_object_id(row.get("id")): row for row in dump.sites if _object_id(row.get("id")) is not None}
+    selected = set(site_ids) if site_ids else set(source)
+    return not selected or any(_site_coordinates(source.get(site, {})) is None for site in selected)
 
 
 def scoped_dump(dump, site_ids):

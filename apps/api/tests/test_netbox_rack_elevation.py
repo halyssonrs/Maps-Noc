@@ -55,7 +55,6 @@ def test_preview_understands_two_faces_half_u_depth_and_no_u():
 
 def test_preview_adopts_existing_rack_respects_manual_slots_and_pop_coordinates():
     dump = example()
-    dump.sites[0].update(latitude=None, longitude=None)
     state = LocalState(
         sites=[{"id": 1, "name": dump.sites[0]["name"], "code": "LOCAL", "latitude": -23.5, "longitude": -46.6}],
         assets=[{"id": 2, "kind": "rack", "name": dump.racks[0]["name"], "code": "RACK-LOCAL", "site_id": 1,
@@ -65,6 +64,10 @@ def test_preview_adopts_existing_rack_respects_manual_slots_and_pop_coordinates(
     rack = next(i for i in plan.items if i.object_type == "rack")
     assert rack.action == "update" and rack.local_id == 2
     assert [i.action for i in mount_plan(plan)[:2]] == ["conflict", "conflict"]
+    dump.sites[0].update(latitude=None, longitude=None)
+    restricted = build_plan(dump, state, SyncOptions())
+    assert next(i for i in restricted.items if i.object_type == "site").conflicts == ["sem_coordenadas"]
+    assert next(i for i in restricted.items if i.object_type == "rack").action == "conflict"
 
 
 @pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Requer PostgreSQL descartável com migração 033.")
