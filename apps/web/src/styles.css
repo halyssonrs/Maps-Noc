@@ -1258,3 +1258,22 @@ h3.inv-section-title { justify-content: flex-start; }
 .optical-power-card table { width: 100%; font-size: .74rem; text-align: left; border-collapse: collapse; }
 .optical-power-card td, .optical-power-card th { padding: .4rem; border-bottom: 1px solid #78949a55; font-variant-numeric: tabular-nums; }
 .cto-sheet .optical-power-card { margin: 0 1rem .8rem; color: #173d4b; background: #f0f7f7; border-color: #a6c6ca; }
+
+/* Engineering previews are separate from live incident overlays. */
+.engineering-map-key {
+  position: absolute; z-index: 2; top: 12px; left: 12px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 8px 12px; color: #e9f3ff; background: #2a204af2;
+  border: 1px solid #b590ff; border-radius: 8px; max-width: calc(100% - 24px);
+  font-size: 12px;
+}
+.engineering-marker-key {
+  position: absolute; z-index: 2; bottom: 48px; left: 12px;
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  border: 1px solid #ffcc74; border-radius: 7px; color: #ffe2a7;
+  background: #352917ee; max-width: calc(100% - 24px); font-size: 12px;
+}
+@media (max-width: 480px) {
+  .header-actions { max-width: 100%; overflow-x: auto; padding-block: 2px; }
+  .header-actions > button { flex-shrink: 0; }
+}

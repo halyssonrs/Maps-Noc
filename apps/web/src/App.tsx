@@ -62,6 +62,7 @@ const baseLabels: Record<BaseStatus, string> = {
   loading: 'Carregando cartografia', online: 'OpenFreeMap', offline: demoEnabled ? 'Base esquemática local' : 'Sem cartografia externa', unavailable: 'Mapa indisponível',
 };
 const emptySelection: Selection | null = null;
+const EngineeringPanel = lazy(() => import('./EngineeringPanel').then(module => ({ default: module.EngineeringPanel })));
 const CableDiagram = lazy(() => import('./CableDiagram').then(module => ({ default: module.CableDiagram })));
 const SpliceEditor = lazy(() => import('./SpliceEditor').then(module => ({ default: module.SpliceEditor })));
 
@@ -83,6 +84,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
   const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [engineeringOpen, setEngineeringOpen] = useState(false);
+  const [engineeringMinimized, setEngineeringMinimized] = useState(false);
+  const [engineeringMarker, setEngineeringMarker] = useState<{ point: Coordinate; label: string } | null>(null);
+  const [simulationPreview, setSimulationPreview] = useState<{ cableIds: number[]; ctoIds: number[] } | null>(null);
   const [nocOpen, setNocOpen] = useState(false);
   const [nocFilters, setNocFilters] = useState(noFilters);
   const [projectId, setProjectId] = useState<number | null>(null);
@@ -110,14 +115,32 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const pendingCtos = inventory?.pending_ctos;
   const mapImports = useMemo<ImportLayer[]>(() => {
-    if (geogridPreview) return [...imports, { id: 'geogrid-preview', name: 'Prévia GeoGrid', data: geogridPreview, visible: true }];
-    if (!pendingCtos?.length || !visible.cto) return imports;
-    return [...imports, { id: 'geogrid-pending', name: 'CTO pendente de poste', visible: true,
+    const layers: ImportLayer[] = [...imports];
+    if (geogridPreview) layers.push({ id: 'geogrid-preview', name: 'Prévia GeoGrid', data: geogridPreview, visible: true });
+    else if (pendingCtos?.length && visible.cto) layers.push({ id: 'geogrid-pending', name: 'CTO pendente de poste', visible: true,
       data: { type: 'FeatureCollection', features: pendingCtos.map(row => ({
         type: 'Feature', geometry: row.geometry, properties: { name: row.code, preview_status: 'pending' },
       })) },
-    }];
-  }, [geogridPreview, imports, pendingCtos, visible.cto]);
+    });
+    if (engineeringOpen && engineeringMarker) layers.push({
+      id: 'engineering-marker', name: engineeringMarker.label, visible: true,
+      data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: {type: 'Point', coordinates: engineeringMarker.point},
+        properties: { name: engineeringMarker.label } }] }
+    });
+    if (engineeringOpen && simulationPreview && inventory && !geogridPreview) {
+      const cableIds = new Set(simulationPreview.cableIds);
+      const ctoIds = new Set(simulationPreview.ctoIds);
+      layers.push({ id: 'engineering-simulation', name: 'SIMULAÇÃO de rompimento', visible: true,
+        data: { type: 'FeatureCollection', features: [
+          ...inventory.cables.filter(cable => cableIds.has(cable.id)).map(cable => ({
+            type: 'Feature' as const, geometry: cable.geometry, properties: { name: 'SIMULAÇÃO · ' + cable.code } })),
+          ...inventory.assets.filter(asset => asset.kind === 'cto' && ctoIds.has(asset.id) && asset.geometry?.coordinates &&
+            !(asset.geometry.coordinates[0] === 0 && asset.geometry.coordinates[1] === 0)).map(asset => ({
+            type: 'Feature' as const, geometry: asset.geometry, properties: { name: 'SIMULAÇÃO · ' + asset.code } })),
+        ] } });
+    }
+    return layers;
+  }, [geogridPreview, imports, pendingCtos, visible.cto, engineeringOpen, simulationPreview, engineeringMarker, inventory]);
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [inventoryError, setInventoryError] = useState('');
   const [portDetailId, setPortDetailId] = useState<number | null>(null);
@@ -216,7 +239,41 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }, [savedSuspects]);
   const mapSuspects = useMemo(() => role === 'viewer' ? null : savedSuspects ??
     (noc.state === 'live' ? suspectFeatures(faultPon) : null), [savedSuspects, noc.state, role, suspectFeatures, faultPon]);
-  function locateFault(ponId: number) {
+  function closeEngineering() {
+    setEngineeringOpen(false); setEngineeringMinimized(false); setSimulationPreview(null); setEngineeringMarker(null);
+  }
+  useEffect(() => {
+    if (engineeringOpen && (inventoryOpen || nocOpen || monitoringOpen || radiusOpen || correlationOpen || sandboxOpen || netboxOpen || popWorkspaceId !== null || spliceEditorId !== null || cableView !== null || picker || editLocation)) {
+      closeEngineering();
+    }
+  }, [engineeringOpen, inventoryOpen, nocOpen, monitoringOpen, radiusOpen, correlationOpen, sandboxOpen, netboxOpen, popWorkspaceId, spliceEditorId, cableView, picker, editLocation]);
+  function revealEngineeringMap() {
+    setDrawer(false);
+    if (!window.matchMedia('(min-width: 1120px)').matches) setEngineeringMinimized(true);
+  }
+  function locateEngineeringPoint(point: Coordinate, label = "Ponto selecionado de engenharia") {
+    if (!point.every(Number.isFinite) || Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90 ||
+      (point[0] === 0 && point[1] === 0)) {
+      setNotice({ text: 'Coordenada de engenharia indisponível; confira o cadastro.', error: true });
+      return;
+    }
+    setEngineeringMarker({ point, label }); setSelection(null); revealEngineeringMap(); map.current?.locate(point);
+  }
+  function locateEngineeringCable(id: number) {
+    const cable = inventory?.cables.find(row => row.id === id);
+    if (!cable) return;
+    revealEngineeringMap();
+    map.current?.fit({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: cable.geometry, properties: { name: cable.code } }] });
+  }
+  function locateEngineeringAsset(id: number) {
+    const asset = inventory?.assets.find(row => row.id === id && row.kind !== 'ont');
+    if (asset?.geometry?.coordinates) locateEngineeringPoint(asset.geometry.coordinates);
+  }
+  const engineeringLayer = mapImports.find(layer => layer.id === 'engineering-simulation');
+  useEffect(() => {
+    if (simulationPreview && engineeringLayer?.data.features.length) map.current?.fit(engineeringLayer.data);
+  }, [simulationPreview, engineeringLayer]);
+    function locateFault(ponId: number) {
     setIncidentFocus(null);
     setFaultPon(ponId);
     setVisible(current => ({ ...current, customer: false }));
@@ -308,6 +365,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         setEditLocation(false);
         setContextMenu(null);
         setGeogridPreview(null);
+        setEngineeringOpen(false); setEngineeringMinimized(false); setSimulationPreview(null); setEngineeringMarker(null);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -640,6 +698,13 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
             setCorrelationOpen(false); setNocOpen(false); setNocFilters(noFilters); setSandboxOpen(!sandboxOpen);
           }}><FlaskConical size={16} /><span>Sandbox</span></button>
+          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Engenharia" title="Engenharia" aria-expanded={engineeringOpen && !engineeringMinimized} onClick={() => {
+            if (engineeringOpen && !engineeringMinimized) { closeEngineering(); return; }
+            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
+            setCorrelationOpen(false); setNocOpen(false); setSandboxOpen(false); setNetboxOpen(false); setNocFilters(noFilters);
+            setPopWorkspaceId(null); setSpliceEditorId(null); setCableView(null); setEditLocation(false); setDraft(null);
+            setEngineeringOpen(true); setEngineeringMinimized(false);
+          }}><Route size={16} /><span>Engenharia</span></button>
           {showingDemo && <div className="environment"><span />Dados fictícios</div>}
         </div>
       </header>
@@ -814,6 +879,14 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </div>}
             {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
+            {engineeringMarker && engineeringOpen && <div className="engineering-marker-key" role="region" aria-label="Ponto de engenharia no mapa">
+              <strong>{engineeringMarker.label}</strong>
+              <button type="button" className="plain-button" aria-label="Limpar ponto de engenharia" onClick={() => setEngineeringMarker(null)}><X size={16} /></button>
+            </div>}
+            {engineeringLayer && engineeringLayer.data.features.length > 0 && <div className="engineering-map-key" role="region" aria-label="Simulação no mapa">
+              <strong>SIMULAÇÃO · {engineeringLayer.data.features.length} elementos</strong><span>Sem alteração da rede real</span>
+              <button type="button" className="plain-button" aria-label="Limpar simulação no mapa" onClick={() => setSimulationPreview(null)}><X size={16} /></button>
+            </div>}
             {Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
               <i aria-hidden="true" /><span>{incidentFocus ? `Incidente #${incidentFocus.id} · ${incidentFocus.resolved_at ? 'recuperado' : 'em aberto'}` :
                 faultPon === null ? 'CTOs e trechos suspeitos' : 'CTOs e trechos desta PON'}</span>
@@ -926,6 +999,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           setCorrelationOpen(false);
           map.current?.locate(point);
         }} />}
+        {engineeringOpen && <Suspense fallback={<aside className="inventory-panel"><p role="status">Carregando ferramentas de engenharia…</p></aside>}>
+          <EngineeringPanel inventory={inventory} minimized={engineeringMinimized} onClose={closeEngineering} onReload={() => void reloadInventory()}
+            onLocate={locateEngineeringPoint} onLocateCable={locateEngineeringCable} onLocateAsset={locateEngineeringAsset}
+            onClearMarker={() => setEngineeringMarker(null)}
+            onPreview={value => { setSimulationPreview(value); if (value) revealEngineeringMap(); }} />
+        </Suspense>}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
           canConfigure={role !== 'operator'} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}

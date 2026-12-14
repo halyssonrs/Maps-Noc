@@ -555,3 +555,22 @@ O catálogo estático de referências por identidade exata é exposto em GET /ap
   e a potência estimada na entrada da mesma ONU. Requer mapeamento válido,
   revisão da PON para consultas via OLT, validade temporal e modo real para
   aviso. Não infere potência de catálogo, ruptura ou tendência histórica.
+
+## Evolução de engenharia — fase 2
+
+- O simulador percorre o snapshot de portas e ligações orientadas. A
+  interrupção hipotética remove a passagem do segmento/fibra selecionado;
+  ramais unívocos e clientes distintos vinculados são contabilizados
+  separadamente das lacunas. O diagrama usa os mesmos caminhos e exibe
+  portas/ramais paginados; não modifica a topologia.
+- A prévia usa uma camada de simulação temporária com cor roxa, independente
+  de alarmes e traçados reais. Encerrar o painel ou reconfigurar cenário
+  remove a prévia. O planejador distingue ocupação, ausência de vínculo,
+  reserva, manutenção, e capacidades declaradas vs limites informados.
+  O snapshot inclui IDs das portas de backbone mesmo sem geometria para
+  eliminar falsos saldos de portas; nenhuma migração.
+- SOR: parser independente no browser para subset 2.x documentado, com
+  limites, CRC, validação de regiões binárias, versão e parâmetros físicos.
+  O tempo de propagação dos eventos e o IOR fornecem distâncias; a projeção
+  ao longo da geometria é calibrada explicitamente pelo início da medição,
+  comprimento físico e sentido. Arquivo e eventos não são transmitidos.

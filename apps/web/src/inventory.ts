@@ -320,6 +320,7 @@ export interface Inventory {
   ctos: CTOOccupancy[];
   equipment_templates: EquipmentTemplate[];
   cable_templates: CableTemplate[];
+  backbone_ports?: { id: number }[];
   backbone: { catalog_code?: string | null; id: number; code: string; capacity_bps: number; geometry: LineGeometry }[];
 }
 

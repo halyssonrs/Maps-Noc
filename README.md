@@ -828,3 +828,31 @@ revisada via OLT. Uma leitura real fresca pelo menos 3 dB abaixo da estimativa
 ou abaixo do limite RX cadastrado recebe um aviso visual. Leituras vencidas,
 simuladas ou de outro caminho não produzem alerta de discrepância real.
 O resultado não é uma medição de campo nem prova de ruptura.
+
+### Engenharia de rede
+
+Abra **Engenharia → Simulador e diagrama**. Escolha um cabo ou uma fibra
+para simular a perda de continuidade. O sistema percorre somente o grafo
+óptico registrado, conta clientes distintos dos serviços ativos vinculados,
+separa caminhos incompletos/ambíguos e permite mostrar cabos e CTOs no mapa
+com uma camada roxa explicitamente simulada. O diagrama da PON permite
+examinar cada ramal e passo do caminho, inclusive splitters e cabos. Nada
+é enviado ao Zabbix, RADIUS ou Telegram.
+
+Em **Planejamento de ampliação**, selecione POP, OLT/PON, CTO e cabo para
+consultar portas e fibras documentadas, reservas, manutenção e ocupação.
+Informe quantos clientes e fibras deseja planejar; a capacidade licenciada
+da PON e as hipóteses de tráfego do backbone são parâmetros manuais, não
+inferências. Nenhum recurso fica reservado por essa simulação.
+
+Em **Importar OTDR**, selecione um arquivo Telcordia SOR 2.x compatível
+(com diretório Map, blocos FxdParams, KeyEvents e Cksum v200, largura de
+pulso única e CRC válido; até 5 MiB e 2048 eventos). A leitura da tabela de
+eventos ocorre no navegador, sem upload. Escolha o cabo, a direção A/Z,
+a leitura de distância no início do cabo (compensando bobina/offset conforme
+a medição) e comprimento físico. Confirme a projeção antes de localizar
+um evento por interpolação sobre a geometria. Reservas e diferenças de
+metragem limitam a precisão; o marcador é estimado, não confirma ruptura.
+Traços sem eventos, outros formatos/revisões ou a curva DataPts não são
+interpretados. Compatibilidade com arquivos reais de cada OTDR precisa
+ser homologada. [Referência do formato](https://otdrmaster.github.io/sor-format/docs/sor-format.html).

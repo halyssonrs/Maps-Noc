@@ -170,11 +170,20 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-import-fill', type: 'fill', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Polygon'],
     paint: { 'fill-color': '#55a6ff', 'fill-opacity': 0.21 } });
   map.addLayer({ id: 'noc-import-line', type: 'line', source: 'noc-imports',
-    filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']]],
+    filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']], ['!', ['has', 'engineering_simulation']], ['!', ['has', 'engineering_marker']]],
     paint: { 'line-color': '#70adff', 'line-width': 3 } });
   map.addLayer({ id: 'noc-import-point', type: 'circle', source: 'noc-imports',
-    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']]],
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']], ['!', ['has', 'engineering_simulation']], ['!', ['has', 'engineering_marker']]],
     paint: { 'circle-color': '#70adff', 'circle-radius': 7, 'circle-stroke-width': 2, 'circle-stroke-color': '#102338' } });
+  map.addLayer({ id: 'noc-engineering-line', type: 'line', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'], 'LineString'], ['has', 'engineering_simulation']],
+    paint: { 'line-color': '#b590ff', 'line-width': 7, 'line-dasharray': [2, 2], 'line-opacity': .9 } });
+  map.addLayer({ id: 'noc-engineering-point', type: 'circle', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'engineering_simulation']],
+    paint: { 'circle-color': '#b590ff', 'circle-opacity': .35, 'circle-radius': 14, 'circle-stroke-width': 3, 'circle-stroke-color': '#b590ff' } });
+  map.addLayer({ id: 'noc-engineering-marker', type: 'circle', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'engineering_marker']],
+    paint: { 'circle-color': '#ffcc74', 'circle-opacity': .85, 'circle-radius': 10, 'circle-stroke-width': 3, 'circle-stroke-color': '#402a15' } });
   map.addLayer({
     id: groupLayer, type: 'circle', source: nodes, filter: ['has', 'point_count'],
     paint: { 'circle-color': '#164153', 'circle-radius': ['step', ['get', 'point_count'], 15, 5, 19],
@@ -263,7 +272,9 @@ export function syncImports(map: Map, imports: ImportLayer[]): void {
     data.features.map(({ geometry, properties }): Feature => ({
       type: 'Feature', geometry,
       properties: { name: typeof properties?.name === 'string' ? properties.name : name, detail: name,
-        ...(id === 'geogrid-preview' || id === 'geogrid-pending' ? { preview_status: properties?.preview_status } : {}) },
+        ...(id === 'geogrid-preview' || id === 'geogrid-pending' ? { preview_status: properties?.preview_status } : {}),
+        ...(id === 'engineering-simulation' ? { engineering_simulation: true } : {}),
+        ...(id === 'engineering-marker' ? { engineering_marker: true } : {}) },
     })));
   updateSource(map, 'noc-imports', { type: 'FeatureCollection', features });
 }

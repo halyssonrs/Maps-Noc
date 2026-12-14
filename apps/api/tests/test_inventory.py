@@ -352,3 +352,11 @@ def test_duplicate_equipment_code_remains_unique_and_model_can_be_edited():
     second = client.post(f"{base}/assets", json={**original, "code": None, "model": "S6730-H48X6C"})
     assert second.status_code == 201, second.text
     assert second.json()["id"] != asset_id
+
+
+def test_backbone_ports_are_exposed_for_capacity_review():
+    from app.db import connect_database
+    with connect_database() as db:
+        expected = {row["id"] for row in db.execute("SELECT port_a_id AS id FROM noc.backbone_link UNION SELECT port_z_id AS id FROM noc.backbone_link").fetchall()}
+    assert expected
+    assert {row["id"] for row in inventory()["backbone_ports"]} == expected

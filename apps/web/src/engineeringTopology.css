@@ -1,0 +1,11 @@
+.engineering-topology h3 { display: flex; align-items: center; gap: .45rem; margin: 0; }
+.engineering-path { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+.engineering-path li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: .45rem; align-items: start; padding: .5rem; border-inline-start: 2px solid #528f9c; background: #3b758313; border-radius: 0 .4rem .4rem 0; overflow-wrap: anywhere; }
+.engineering-path li[data-impacted="true"] { border-inline-start-color: #eaa845; background: #eaa84526; }
+.engineering-node-depth { color: inherit; font-size: .73rem; line-height: 1.5rem; text-align: center; background: #528f9c33; border-radius: 50%; }
+.engineering-node-edge { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-size: .75rem; opacity: .9; }
+.engineering-tag { display: inline-block; padding: .1rem .35rem; border: 1px solid #78949a66; border-radius: .4rem; margin: .1rem .3rem; font-size: .72rem; }
+.engineering-gaps { padding: .6rem; border: 1px solid #78949a55; border-radius: .45rem; }
+.engineering-gaps summary { cursor: pointer; }
+.engineering-gaps ul, .engineering-impact-list { padding-inline-start: 1.3rem; display: grid; gap: .35rem; }
+.engineering-topology .inv-secondary { margin-inline: .2rem; }

@@ -132,6 +132,7 @@ SNAPSHOT_QUERIES = {
                               WHEN e.id IS NOT NULL THEN 'occupied' ELSE f.inventory_state END AS status
                   FROM layout f LEFT JOIN noc.optical_edge e ON e.fiber_id = f.id
                   ORDER BY f.cable_id, f.strand""",
+    "backbone_ports": "SELECT port_a_id AS id FROM noc.backbone_link UNION SELECT port_z_id AS id FROM noc.backbone_link ORDER BY id",
     "backbone": """SELECT b.id, b.code, b.capacity_bps, ST_AsGeoJSON(b.geom, 9)::jsonb AS geometry, t.code AS catalog_code
                    FROM noc.backbone_link b LEFT JOIN noc.catalog_type_code t ON t.kind = 'backbone'
                    WHERE b.geom IS NOT NULL ORDER BY b.code""",

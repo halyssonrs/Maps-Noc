@@ -425,3 +425,12 @@ auditoria de topologia somente leitura e comparação GPON estimada/RX real
 na mesma entrada de ONU. Preserva os estados desconhecidos, a segregação de
 fontes e a privacidade do assinante. Sem nova migração. Validação em fontes
 sintéticas; homologação operacional após integração autorizada.
+
+## Evolução do NOC — fase 2
+
+Painel Engenharia: simulação de corte por fibra ou segmento com diagrama
+da árvore óptica da PON, planejamento de ampliação por capacidade
+documentada e leitor local de eventos OTDR SOR 2.x com projeção estimada
+A/Z. Camadas temporárias distintas de incidentes reais; nenhum cadastro,
+reserva ou aviso operacional gerado. Sem nova migração. Leitura de arquivos
+SOR reais e carga de inventários maiores requerem homologação adicional.
