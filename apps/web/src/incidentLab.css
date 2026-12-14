@@ -1,0 +1,11 @@
+.lab-topology { margin: 0; padding: .65rem; border: 1px dashed currentColor; border-radius: .5rem; text-align: center; }
+.lab-topology figcaption { margin-bottom: .45rem; font-size: .8rem; }
+.lab-topology ul { margin: .3rem 0 0; padding: .4rem 0 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; border-top: 1px dashed currentColor; }
+.lab-topology li { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .15rem; font-size: .75rem; }
+.lab-topology li span, .lab-topology li strong, .lab-topology li small { overflow-wrap: anywhere; }
+.lab-topology li span { border-bottom: 1px dotted currentColor; margin-bottom: .15rem; }
+.lab-topology small { display: block; }
+.lab-trunk { font-size: .8rem; padding: .2rem; }
+.lab-suspect, .lab-affected { color: inherit; font-weight: 700; text-decoration: underline; text-decoration-style: dashed; }
+.lab-compare section { min-width: 0; overflow-wrap: anywhere; }
+.lab-preview { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: .9rem; }

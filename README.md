@@ -971,3 +971,11 @@ e margens; informe as referências ausentes, sem inferir TX da classe
 do módulo. Registre medições de campo no mesmo caminho e compare com
 a estimativa. A migração 042 cria o log de medições. Atualize VM/banco,
 API e interface juntos. [Guia óptico](docs/orcamento-bidirecional.md).
+
+### Laboratório de incidentes PON
+
+Em **Painel NOC → Laboratório de incidentes**, execute as reproduções
+fictícias de queda parcial, integral e falha de Accounting. Confira
+a hipótese e o impacto por CTO, compare o resultado esperado, percorra
+a recuperação e examine as prévias de Telegram. Nenhum incidente real,
+cadastro, fila ou envio é alterado. [Guia do laboratório](docs/laboratorio-incidentes.md).

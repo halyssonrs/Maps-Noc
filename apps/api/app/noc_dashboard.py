@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .db import connect_database, database
 from .monitoring import BINDINGS, checkpoint
+from .incident_lab import Scenario, replay
 from .incident_store import incident_history, read_incidents
 from .noc_locator import source_mode
 from .noc_snapshot import collect
@@ -49,6 +50,11 @@ def history(db: Database, status: Literal["all", "open", "resolved"] = "all",
     return incident_history(db, mode, status=status, before=before, site_id=site_id,
                             olt_id=olt_id, pon_id=pon_id, city=city, cto=cto, cable=cable,
                             opened_from=opened_from, opened_to=opened_to, limit=limit)
+
+
+@router.get("/incidents/lab")
+def incident_lab(scenario: Scenario = "partial"):
+    return replay(scenario)
 
 
 @router.get("/incidents/{incident_id}")

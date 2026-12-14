@@ -668,3 +668,12 @@ somente SELECT/INSERT, sem UPDATE/DELETE. A prontidão passa a exigir
 idempotente. As comparações preservam direção, λ e par de portas, sem
 associar registros históricos a topologia diferente.
 [Critérios e limites](orcamento-bidirecional.md).
+
+## Laboratório de incidentes isolado
+
+A consulta NOC de laboratório executa cenários fixos e determinísticos
+com funções de localização, impacto PON, decisão pura de recuperação
+e formatação Telegram já utilizadas na operação. A interface apresenta
+apenas a topologia fictícia e agregados, não injeta feições no mapa real
+e não instancia adaptadores, persistência ou fila de envio.
+[Premissas e limites](laboratorio-incidentes.md).

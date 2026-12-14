@@ -1,4 +1,5 @@
 import type { RecordedIncident } from './noc';
+import { IncidentLab } from './IncidentLab';
 import { IncidentLocations } from './IncidentLocations';
 import { IncidentCard, IncidentHistory } from './IncidentHistory';
 import { TopologyAuditPanel } from './TopologyAuditPanel';
@@ -75,7 +76,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
   onOpenSplice?: (id: number) => void;
   cables: CableRecord[]; inventory: import('./inventory').Inventory | null; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
 }) {
-  const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health'>('live');
+  const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health' | 'lab'>('live');
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
   const cities = [...new Map(data?.sites.flatMap(site => site.city ? [[site.city.trim().toLocaleLowerCase('pt-BR'), site.city.trim()] as const] : [])).values()]
@@ -96,7 +97,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
   return <aside className="inventory-panel" aria-label="Painel NOC">
     <div className="inventory-head">
       <div className="inventory-heading-icon"><Activity size={20} /></div>
-      <div><h2>Painel NOC</h2><p>{live === 'live' ? 'Ao vivo' : live === 'connecting' ? 'Conectando…' : 'Reconectando…'}</p></div>
+      <div><h2>Painel NOC</h2><p>{tab === 'lab' ? 'Simulação isolada' : live === 'live' ? 'Ao vivo' : live === 'connecting' ? 'Conectando…' : 'Reconectando…'}</p></div>
       <button type="button" className="plain-button" aria-label="Fechar painel NOC" onClick={onClose}><X size={20} /></button>
     </div>
     <div className="inventory-body inv-stack">
@@ -104,12 +105,13 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
         <button className="inv-secondary" aria-pressed={tab === 'live'} onClick={() => setTab('live')}>Visão ao vivo</button>
         <button className="inv-secondary" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>Central de incidentes</button>
         <button className="inv-secondary" aria-pressed={tab === 'audit'} onClick={() => setTab('audit')}>Auditoria da rede</button>
+        <button className="inv-secondary" aria-pressed={tab === 'lab'} onClick={() => setTab('lab')}>Laboratório de incidentes</button>
         <button className="inv-secondary" aria-pressed={tab === 'health'} onClick={() => setTab('health')}>Saúde do sistema</button>
       </div>
-      {live === 'unavailable' && <p role="status" className="inv-error">
+      {tab !== 'lab' && live === 'unavailable' && <p role="status" className="inv-error">
         {data ? 'Fluxo indisponível. Exibindo a última leitura recebida.' : 'Aguardando conexão com o fluxo NOC.'}
       </p>}
-      {data && view && <>
+      {tab !== 'lab' && data && view && <>
         <form className="inv-form" aria-label="Filtros do painel NOC" onSubmit={event => event.preventDefault()}>
           <div className="inv-grid">
             <label>Cidade<select value={filters.city} onChange={event => onFilters({ ...noFilters, city: event.target.value })}>
@@ -128,6 +130,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           {view.scoped && <button type="button" className="inv-secondary" onClick={() => onFilters(noFilters)}>Limpar filtros</button>}
         </form>
         </> }
+      {tab === 'lab' && <IncidentLab />}
       {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} />}
       {tab === 'audit' && <TopologyAuditPanel />}
       {tab === 'health' && <ServiceHealthPanel />}

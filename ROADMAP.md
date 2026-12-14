@@ -540,3 +540,12 @@ de recepção/TX. A estimativa separa referências de campo e diferenças
 do cenário atual. O cálculo downstream existente permanece compatível.
 A análise de medições reais e sua calibração permanecem pendentes.
 [Guia de uso](docs/orcamento-bidirecional.md).
+
+## Laboratório de incidentes PON
+
+Reprodução local determinística, com três cenários sintéticos e comparação
+esperado/observado. São reutilizados localização, agregação, decisão de
+recuperação e texto de notificação do fluxo real, sem persistir eventos
+ou contatar fontes e Telegram. A recuperação incompleta permanece em
+espera. Sem migração. A homologação de uma PON real segue pendente.
+[Guia de uso](docs/laboratorio-incidentes.md).

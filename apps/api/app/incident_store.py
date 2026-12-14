@@ -48,6 +48,30 @@ def _recoverable_by_scope(paths, readings, now):
     }
 
 
+def impact_recovery_blocker(opened, impact, scope, recovered, alarms, *, captured, zabbix_fresh, quality):
+    """Shared recovery decision for alarm-scoped incidents, with no I/O."""
+    if not (impact and zabbix_fresh and quality == "ok" and impact["radius_available"]):
+        return "sources"
+    stop = opened["last_stop_at"]
+    if not (impact["total"] > 0 and impact["online"] == impact["total"]
+            and impact["total"] >= opened["details"].get("max_total", 0)
+            and (impact.get("oldest_online_at") or 0) > stop):
+        return "sessions"
+    old_kinds = opened["details"].get("alarm_kinds", [opened["details"]["impact"]["kind"]])
+    clear_kinds = {alarm.kind for alarm in alarms
+                   if not alarm.active and (alarm.olt_id, alarm.pon_id) == scope
+                   and stop < alarm.observed_at <= captured}
+    if not set(old_kinds).issubset(clear_kinds):
+        return "clear"
+    online = recovered.get(scope, {})
+    if not all(online.get(onu, 0) > stop for onu in opened["affected_onu_ids"]):
+        return "paths"
+    if any(a.active and a.kind in BLOCKING and a.olt_id == scope[0] and a.pon_id in (None, scope[1])
+           for a in alarms):
+        return "alarm"
+    return None
+
+
 def keep_history_codes(details, opened):
     prior = opened["details"] if opened else {}
     details["historical_ctos"] = sorted(set(prior.get("historical_ctos", prior.get("ctos", []))) |
@@ -157,24 +181,8 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
         if opened and opened["details"].get("impact"):
             # A stale or disappearing sensor is not a clear signal. Require an
             # explicitly normal sample for every previously active alarm kind.
-            if not (impact and zabbix_fresh and report["quality"] == "ok"
-                    and impact["radius_available"] and impact["total"] > 0
-                    and impact["online"] == impact["total"]
-                    and impact["total"] >= opened["details"].get("max_total", 0)
-                    and (impact.get("oldest_online_at") or 0) > opened["last_stop_at"]):
-                continue
-            old_kinds = opened["details"].get("alarm_kinds", [opened["details"]["impact"]["kind"]])
-            clear_kinds = {alarm.kind for alarm in alarms
-                           if not alarm.active and (alarm.olt_id, alarm.pon_id) == scope
-                           and opened["last_stop_at"] < alarm.observed_at <= captured}
-            if not set(old_kinds).issubset(clear_kinds):
-                continue
-            affected = set(opened["affected_onu_ids"])
-            online = recovered.get(scope, {})
-            if not all(online.get(onu, 0) > opened["last_stop_at"] for onu in affected):
-                continue
-            if any(a.active and a.kind in BLOCKING and a.olt_id == scope[0] and a.pon_id in (None, scope[1])
-                   for a in alarms):
+            if impact_recovery_blocker(opened, impact, scope, recovered, alarms, captured=captured,
+                                       zabbix_fresh=zabbix_fresh, quality=report["quality"]):
                 continue
             # Keep original incident geography in history; use verified current
             # counts for recovery notification instead of the opening totals.
