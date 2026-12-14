@@ -48,6 +48,15 @@ def _recoverable_by_scope(paths, readings, now):
     }
 
 
+def keep_history_codes(details, opened):
+    prior = opened["details"] if opened else {}
+    details["historical_ctos"] = sorted(set(prior.get("historical_ctos", prior.get("ctos", []))) |
+                                       set(prior.get("cto_labels", {}).values()) | set(details["ctos"]) |
+                                       set(details.get("cto_labels", {}).values()))
+    details["historical_cables"] = sorted(set(prior.get("historical_cables", [c["code"] for c in prior.get("candidates", [])])) |
+                                         {c["code"] for c in details["candidates"]})
+
+
 def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
     report = frame["localization"]
     captured = frame.get("localization_at", frame["generated_at"])
@@ -94,11 +103,14 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
             site = site_by_id.get(olt_sites.get(scope[0]), {})
             details = {
                 "olt": olts.get(scope[0], f"OLT {scope[0]}"), "pon": ports.get(scope[1], f"PON {scope[1]}"),
+                "site_id": olt_sites.get(scope[0]), "site_code": site.get("code"), "city": site.get("city"),
+                "area": " / ".join(str(site[k]) for k in ("city", "name") if site.get(k)),
                 "ctos": sorted({ctos[i] for i in result["affected_cto_ids"] if i in ctos}),
                 "candidates": candidates, "confidence": result["confidence"],
-                "area": " / ".join(str(site[k]) for k in ("city", "name") if site.get(k)),
                 "impact": impact,
+                "cto_labels": {str(box["id"]): ctos[box["id"]] for box in impact["ctos"] if box["id"] in ctos},
             }
+            keep_history_codes(details, opened)
             # If the kind changes, all previously active alarm kinds still require
             # positive clearing before recording recovery.
             kinds = set(opened["details"].get("alarm_kinds", ())) if opened else set()
@@ -173,11 +185,15 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
             if opened:
                 affected.update(opened["affected_onu_ids"])
                 last_stop = max(last_stop, opened["last_stop_at"])
+            site = site_by_id.get(olt_sites.get(scope[0]), {})
             details = {
                 "olt": olts.get(scope[0], f"OLT {scope[0]}"), "pon": ports.get(scope[1], f"PON {scope[1]}"),
+                "site_id": olt_sites.get(scope[0]), "site_code": site.get("code"), "city": site.get("city"),
+                "area": " / ".join(str(site[k]) for k in ("city", "name") if site.get(k)),
                 "ctos": sorted({ctos[i] for i in result["affected_cto_ids"] if i in ctos}),
                 "candidates": candidates, "confidence": result["confidence"],
             }
+            keep_history_codes(details, opened)
             if not opened:
                 current = db.execute(
                     """INSERT INTO noc.optical_incident
@@ -232,3 +248,52 @@ def read_incidents(db, mode, *, incident_id=None):
         {"mode": mode, "id": incident_id},
     ).fetchall()
     return [public_row(row) for row in rows]
+
+
+def incident_history(db, mode, *, status="all", before=None, site_id=None, olt_id=None,
+                     pon_id=None, city=None, cto=None, cable=None, opened_from=None,
+                     opened_to=None, limit=30):
+    """Read persisted incidents (not transient alarms), stable keyset pagination.
+    Historical site snapshots take precedence; legacy rows fall back to current
+    OLT membership. No customer records or coordinates are returned.
+    """
+    if mode not in ("demo", "live") or db.execute(
+        "SELECT to_regclass('noc.optical_incident') AS incidents"
+    ).fetchone()["incidents"] is None:
+        return {"mode": mode, "incidents": [], "next_before": None}
+    args = dict(mode=mode, status=status, before=before, site_id=site_id, olt_id=olt_id,
+                pon_id=pon_id, city=city, cto=cto, cable=cable, opened_from=opened_from,
+                opened_to=opened_to, limit=limit + 1)
+    rows = db.execute(
+        """SELECT i.*,
+        (SELECT state FROM noc.incident_telegram_outbox WHERE incident_id=i.id AND event_kind='opening') AS opening_state,
+        (SELECT state FROM noc.incident_telegram_outbox WHERE incident_id=i.id AND event_kind='recovery') AS recovery_state
+        FROM noc.optical_incident i
+        LEFT JOIN noc.asset a ON a.id=i.olt_id
+        LEFT JOIN noc.site s ON s.id=a.site_id
+        WHERE i.source_mode=%(mode)s
+        AND (%(status)s='all' OR (%(status)s='open' AND i.resolved_at IS NULL)
+             OR (%(status)s='resolved' AND i.resolved_at IS NOT NULL))
+        AND (%(before)s::bigint IS NULL OR i.id < %(before)s)
+        AND (%(site_id)s::bigint IS NULL OR coalesce((i.details->>'site_id')::bigint,a.site_id)=%(site_id)s)
+        AND (%(olt_id)s::bigint IS NULL OR i.olt_id=%(olt_id)s)
+        AND (%(pon_id)s::bigint IS NULL OR i.pon_id=%(pon_id)s)
+        AND (%(city)s::text IS NULL OR lower(coalesce(i.details->>'city',s.city))=lower(%(city)s))
+        AND (%(opened_from)s::bigint IS NULL OR i.opened_at >= %(opened_from)s)
+        AND (%(opened_to)s::bigint IS NULL OR i.opened_at < %(opened_to)s)
+        AND (%(cto)s::text IS NULL OR EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(coalesce(i.details->'ctos','[]'::jsonb)) AS label
+            WHERE lower(label)=lower(%(cto)s))
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(i.details->'historical_ctos','[]'::jsonb)) AS label
+                       WHERE lower(label)=lower(%(cto)s))
+            OR EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(i.details->'cto_labels','{}'::jsonb)) AS box
+                       WHERE lower(box.value)=lower(%(cto)s)))
+        AND (%(cable)s::text IS NULL OR EXISTS (
+            SELECT 1 FROM jsonb_array_elements(coalesce(i.details->'candidates','[]'::jsonb)) AS c
+            WHERE lower(c->>'code')=lower(%(cable)s))
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(i.details->'historical_cables','[]'::jsonb)) AS label
+                       WHERE lower(label)=lower(%(cable)s)))
+        ORDER BY i.id DESC LIMIT %(limit)s""", args
+    ).fetchall()
+    return {"mode": mode, "incidents": [public_row(row) for row in rows[:limit]],
+            "next_before": rows[limit-1]["id"] if len(rows) > limit else None}

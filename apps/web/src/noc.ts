@@ -37,6 +37,7 @@ export type RecordedIncident = {
   id: number; olt_id: number; pon_id: number; opened_at: number; resolved_at: number | null;
   mode: 'demo' | 'live'; affected_onus: number; olt: string; pon: string; ctos: string[];
   confidence: 'none' | 'low' | 'medium';
+  site_id?: number; site_code?: string; city?: string; cto_labels?: Record<number, string>; historical_ctos?: string[]; historical_cables?: string[];
   impact?: PonImpact; recovery_impact?: PonImpact; area?: string;
   candidates: (Localization['candidates'][number] & { code: string })[];
   telegram: { opening: string | null; recovery: string | null };

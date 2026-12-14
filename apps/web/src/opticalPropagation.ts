@@ -1,6 +1,6 @@
 // Downstream engineering estimate over saved, directed inventory links.
 // Never interprets a cable, a module class or an estimate as live telemetry.
-import type { Inventory, InventoryLink, Port } from './inventory';
+import type { Inventory, InventoryLink, Port, OnuRxSample } from './inventory';
 
 export type OpticalLevel = {
   sourceId: number;
@@ -104,4 +104,21 @@ export function propagateOptical(data: Inventory) {
     }
   }
   return { levels, fiberLevels };
+}
+
+// A single RX sample can show a discrepancy, never a trend or a rupture.
+export const OPTICAL_SHORTFALL_REFERENCE_DB = 3;
+export function compareOnuRx(level: OpticalLevel | undefined, sample: OnuRxSample | null | undefined,
+  minRxDbm: number | null, now: number) {
+  if (!sample || !['live', 'demo'].includes(sample.mode ?? '') || !validNumber(sample.dbm) ||
+      sample.dbm < -100 || sample.dbm > 40 || !validNumber(sample.sample_at) ||
+      sample.sample_at <= 0 || sample.sample_at > now + 60 || sample.quality === 'unavailable') return { quality: 'unavailable' as const };
+  if (sample.quality !== 'fresh' || !validNumber(sample.expires_at) || sample.expires_at <= now)
+    return { quality: 'stale' as const, dbm: sample.dbm };
+  if (sample.origin === 'olt' && (!level || sample.pon_port_id !== level.sourceId))
+    return { quality: 'mismatch' as const, dbm: sample.dbm };
+  const difference = validNumber(level?.dbm) ? sample.dbm - level.dbm : null;
+  return { quality: 'fresh' as const, dbm: sample.dbm, difference,
+    shortfall: difference !== null && difference <= -OPTICAL_SHORTFALL_REFERENCE_DB,
+    belowMinimum: validNumber(minRxDbm) && sample.dbm < minRxDbm };
 }

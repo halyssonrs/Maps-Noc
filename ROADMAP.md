@@ -417,3 +417,11 @@ A edição de identificação física no POP usa PATCH do cadastro existente, co
 ## Portas físicas automáticas pelo modelo selecionado
 
 83 perfis de referência (45 de rede e 38 OLTs), variantes e placas PON instaladas selecionáveis, DIO/ODF com continuidade por posição, portas expressas nos modelos de catálogo preservadas. Criação/edição explícita no POP e criação no inventário, com preenchimento transacional sem inventar módulos, portas de placas vazias ou ligações externas. Sem nova migração; verificar modelos e revisão em campo.
+
+## Evolução do NOC — fase 1
+
+Central de incidentes com histórico persistente, filtros e paginação por ID;
+auditoria de topologia somente leitura e comparação GPON estimada/RX real
+na mesma entrada de ONU. Preserva os estados desconhecidos, a segregação de
+fontes e a privacidade do assinante. Sem nova migração. Validação em fontes
+sintéticas; homologação operacional após integração autorizada.

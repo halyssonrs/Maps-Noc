@@ -1,4 +1,4 @@
-import { PonPowerOverview } from './OpticalPowerPanel';
+import { OnuPowerComparison, PonPowerOverview } from './OpticalPowerPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { History, Loader2, Save, Signal, X, Cpu } from 'lucide-react';
 import { requestPortDetail, updatePortOptical, type PortDetail, type PortOpticalUpdate, type Inventory } from './inventory';
@@ -30,6 +30,7 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [refreshingRx, setRefreshingRx] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -85,6 +86,25 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
     }
   }
 
+  async function refreshRx() {
+    if (!detail || refreshingRx) return;
+    const { id, revision } = detail.port;
+    setRefreshingRx(true);
+    setError('');
+    try {
+      const next = await requestPortDetail(id);
+      setDetail(current => current?.port.id === id && current.port.revision === revision ? { ...current,
+        onu_rx: current.port.revision === next.port.revision ? next.onu_rx : null,
+        zabbix: current.port.revision === next.port.revision ? next.zabbix : null,
+      } : current);
+    } catch {
+      setDetail(current => current?.port.id === id && current.port.revision === revision ? { ...current, onu_rx: null } : current);
+      setError('Não foi possível atualizar a leitura RX.');
+    } finally {
+      setRefreshingRx(false);
+    }
+  }
+
   const powerInventory = useMemo(() => inventory && detail ? {
     ...inventory, ports: inventory.ports.map(port => port.id === detail.port.id ? detail.port : port)
   } : null, [inventory, detail]);
@@ -133,9 +153,12 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
 
       {powerInventory && port.kind === 'pon' && asset?.kind === 'olt' &&
         <PonPowerOverview data={powerInventory} portId={port.id} />}
+      {powerInventory && asset?.kind === 'ont' && port.kind === 'optical' && port.direction === 'in' &&
+        <OnuPowerComparison data={powerInventory} port={port} sample={detail.onu_rx}
+          onRefresh={() => void refreshRx()} refreshing={busy || refreshingRx} />}
       <section className="inv-record" aria-label="Leitura do Zabbix">
         <div className="inv-record-title"><strong>Zabbix</strong>
-          {zabbix && <span className={`state-dot ${zabbix.quality}`}>{zabbix.available ? 'fresh' : zabbix.quality}</span>}
+          {zabbix && <span className={`state-dot ${zabbix.quality}`}>{zabbix.quality}</span>}
         </div>
         {!zabbix && <p className="inv-muted">Nenhuma chave do Zabbix configurada para esta porta.</p>}
         {zabbix && !zabbix.available && <p className="inv-muted">{zabbix.reason ?? 'Leitura indisponível.'}</p>}

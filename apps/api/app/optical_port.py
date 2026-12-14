@@ -1,6 +1,7 @@
 import time
 from datetime import date, datetime
 from decimal import Decimal
+from math import isfinite
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from .db import database
 from .monitoring import BINDINGS
+from .onu_rx import read_onu_rx
 from .zabbix_metrics import quality
 
 router = APIRouter(prefix="/api/v1/ports", tags=["Portas ópticas"])
@@ -105,6 +107,8 @@ def port_zabbix(db: Connection, port):
         state = "unavailable"
     if value is None or not -100 <= value <= 40:
         state = "unavailable"
+    if value is not None and not isfinite(value):
+        value = None
     return {"available": state != "unavailable", "quality": state, "mode": "live",
             "host": host["name"], "host_id": host["id"], "item_key": item["key"],
             "role": port["zabbix_metric_role"], "value": value, "units": item["units"],
@@ -146,6 +150,7 @@ def port_detail(db: Connection, port_id: int):
         "site": dict(site) if site else None,
         "service": dict(service) if service else None,
         "zabbix": port_zabbix(db, port),
+        "onu_rx": read_onu_rx(db, port, asset, service),
         "history": history_for(db, port_id),
     }
 

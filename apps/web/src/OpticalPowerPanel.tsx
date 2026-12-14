@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
-import type { Inventory, Asset } from './inventory';
-import { propagateOptical, type OpticalLevel } from './opticalPropagation';
+import { useEffect, useMemo, useState } from 'react';
+import type { Inventory, Asset, OnuRxSample, Port } from './inventory';
+import { compareOnuRx, OPTICAL_SHORTFALL_REFERENCE_DB, propagateOptical, type OpticalLevel } from './opticalPropagation';
+import { sampleTime } from "./monitoring";
 
 const fmt = (value: number) => value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const opticalDbm = (level?: OpticalLevel) => level?.dbm == null ? '—' : `${fmt(level.dbm)} dBm`;
@@ -86,5 +87,46 @@ export function PonPowerOverview({ data, portId }: { data: Inventory; portId: nu
           {level.txDbm === null && <small> (TX não cadastrado)</small>}</td><td>{fmt(level.lossDb)} dB{level.usesDefaults ? '*' : ''}</td></tr>)}</tbody>
       </table></div>}
     <small>* Inclui valores de referência / traçado. Não é leitura de campo; somente os caminhos cadastrados são considerados.</small>
+  </section>;
+}
+
+export function OnuPowerComparison({ data, port, sample, onRefresh, refreshing }: {
+  data: Inventory; port: Port; sample?: OnuRxSample | null; onRefresh: () => void; refreshing: boolean;
+}) {
+  const level = useMemo(() => propagateOptical(data).levels.get(port.id), [data, port.id]);
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    setNow(Date.now() / 1000);
+    if (sample?.quality !== 'fresh' || !Number.isFinite(sample.expires_at)) return;
+    const wait = Math.max(0, sample.expires_at! * 1000 - Date.now());
+    const timer = window.setTimeout(() => setNow(Date.now() / 1000), wait + 25);
+    return () => window.clearTimeout(timer);
+  }, [sample]);
+  const result = compareOnuRx(level, sample, port.min_rx_dbm, now);
+  const pon = data.ports.find(row => row.id === level?.sourceId);
+  const olt = data.assets.find(row => row.id === pon?.asset_id);
+  return <section className="optical-power-card" aria-label="Comparação RX da ONU">
+    <h3>Recepção na ONU · GPON 1490 nm</h3>
+    <p>{olt && pon ? `${olt.code} · ${pon.label} → ${port.label}` : 'Sem caminho GPON válido documentado até esta entrada.'}</p>
+    <dl>
+      <div><dt>RX estimado na ONU</dt><dd>{opticalDbm(level)}</dd></div>
+      <div><dt>{sample?.mode === 'demo' ? 'RX simulado' : 'RX medido'}</dt>
+        <dd>{typeof result.dbm === 'number' ? `${fmt(result.dbm)} dBm` : 'Indisponível'}</dd></div>
+      <div><dt>Medido menos estimado</dt><dd>{result.quality === 'fresh' && result.difference !== null
+        ? `${fmt(result.difference)} dB` : '—'}</dd></div>
+    </dl>
+    {level?.txDbm === null && <p>Cadastre o TX da PON para calcular a estimativa.</p>}
+    {level?.usesDefaults && <p>O cálculo inclui perdas de referência ou distância pelo traçado.</p>}
+    {result.quality !== 'unavailable' && <p>{sample?.host} · {sampleTime(sample?.sample_at ?? null)}{sample?.item_key && <> · <code>{sample.item_key}</code></>}</p>}
+    {result.quality === 'unavailable' && <p>Sem leitura RX em dBm válida para esta entrada. Confira o vínculo e o item Zabbix da ONU ou o mapeamento revisado via OLT.</p>}
+    {result.quality === 'stale' && <p>Leitura desatualizada ou coleta interrompida. Não usada para avaliação.</p>}
+    {result.quality === 'mismatch' && <p>A PON da leitura não corresponde ao caminho calculado. Confira a correlação antes de comparar.</p>}
+    {sample?.mode === 'demo' && <p>Dados simulados. Nenhum aviso operacional é emitido.</p>}
+    {sample?.mode === 'live' && result.quality === 'fresh' && result.shortfall &&
+      <p role="status">Atenção: RX medido pelo menos {OPTICAL_SHORTFALL_REFERENCE_DB} dB abaixo da estimativa. Confira a topologia e meça em campo.</p>}
+    {sample?.mode === 'live' && result.quality === 'fresh' && result.belowMinimum &&
+      <p role="status">Atenção: RX medido abaixo do mínimo de {fmt(port.min_rx_dbm!)} dBm cadastrado para esta porta.</p>}
+    <small>A diferença é uma referência de engenharia. Uma amostra não confirma tendência, rompimento nem o estado da porta.</small>
+    <button className="inv-secondary" type="button" disabled={refreshing} onClick={onRefresh}>Atualizar leitura RX</button>
   </section>;
 }

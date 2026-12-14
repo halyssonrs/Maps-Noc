@@ -805,3 +805,26 @@ Ao cadastrar equipamento no POP ou em **Inventário → Cadastro**, escolha fabr
 Para uma unidade existente, **POP → Editar equipamento** oferece o mesmo perfil. Se estiver sem portas, a geração fica marcada; se já houver portas, fica desmarcada por padrão. Ao marcar, apenas posições faltantes com rótulos compatíveis são criadas. Não é feita renomeação automática, sobrescrita de interfaces, fusões, vínculo de cabo, atribuição de transceptor ou alteração no dispositivo. Divergências em portas já registradas bloqueiam a transação para revisão. Não altere o inventário importado do NetBox sem comparar com a fonte.
 
 Os dados de referência de hardware ficam em `apps/api/app/hardware_port_profiles.json` com fontes por modelo. Parte das interfaces de Huawei/MikroTik foi derivada da [NetBox Community Device Type Library (CC0)](https://github.com/netbox-community/devicetype-library/tree/b94591e4d788b348ad3dfe972a8cbc88b223e74a/device-types). A documentação dos fabricantes inclui [Huawei MA5800](https://e.huawei.com/en/products/optical-access/ma5800), [Huawei MA5801](https://e.huawei.com/br/products/optical-access/ma5801), [Parks Fiberlink 30028](https://www.parks.com.br/_files/ugd/77cdd2_398b1a9728f546aaa026800080818594.pdf), [MikroTik CCR2116](https://mikrotik.com/product/ccr2116_12g_4splus) e outras fontes registradas. Sem nova migração; atualize API e frontend juntos.
+
+### Central de incidentes e auditoria de topologia
+
+Em **Painel NOC → Central de incidentes**, consulte registros persistidos por
+situação, período de abertura, cidade, POP, OLT, PON e códigos exatos de CTO
+ou cabo (inclusive candidatos anteriores de um incidente). O mapa mostra
+as geometrias atualmente cadastradas, não o ponto medido de rompimento.
+Dados reais e de demonstração permanecem segregados. Quando o RADIUS não
+confirma o estado, o total vinculado não se transforma em contagem offline.
+
+Em **Painel NOC → Auditoria da rede**, o inventário é analisado em leitura:
+origens PON ausentes/conflitantes em CTOs, cabos sem pontas ou fibras,
+terminações sem continuidade documentada e serviços sem ligação. Recursos
+sem vínculo, em reserva e manutenção aparecem em categorias separadas, não
+como falhas físicas. A consulta é paginada e pode ser reexecutada.
+
+Em **Inventário → ONU → Ficha de equipamento → Detalhes da entrada óptica**,
+a estimativa GPON da mesma porta pode ser comparada com RX em dBm do cache
+Zabbix. Configure TX da PON e a chave explícita RX ou regra diagnóstica
+revisada via OLT. Uma leitura real fresca pelo menos 3 dB abaixo da estimativa
+ou abaixo do limite RX cadastrado recebe um aviso visual. Leituras vencidas,
+simuladas ou de outro caminho não produzem alerta de discrepância real.
+O resultado não é uma medição de campo nem prova de ruptura.

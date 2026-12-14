@@ -7,13 +7,13 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from pydantic import Field, StringConstraints, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from .db import connect_database, database
 from .monitoring import BINDINGS, checkpoint
-from .incident_store import read_incidents
+from .incident_store import incident_history, read_incidents
 from .noc_locator import source_mode
 from .noc_snapshot import collect
 from .schemas import InventoryModel, Key
@@ -32,6 +32,23 @@ def dashboard_frame():
     with connect_database() as db:
         data["incidents"] = read_incidents(db, mode)
     return data
+
+
+@router.get("/incidents/history")
+def history(db: Database, status: Literal["all", "open", "resolved"] = "all",
+            before: Key | None = None, site_id: Key | None = None, olt_id: Key | None = None,
+            pon_id: Key | None = None, city: Annotated[str | None, Query(max_length=150)] = None,
+            cto: Annotated[str | None, Query(max_length=150)] = None,
+            cable: Annotated[str | None, Query(max_length=150)] = None,
+            opened_from: Annotated[int | None, Query(ge=0)] = None,
+            opened_to: Annotated[int | None, Query(ge=0)] = None,
+            limit: Annotated[int, Query(ge=1, le=100)] = 30):
+    if opened_from is not None and opened_to is not None and opened_from >= opened_to:
+        raise HTTPException(422, "Período de abertura inválido.")
+    mode = source_mode(checkpoint(db)["mode"], os.getenv("SOUL_RADIUS_SOURCE", "disabled"))
+    return incident_history(db, mode, status=status, before=before, site_id=site_id,
+                            olt_id=olt_id, pon_id=pon_id, city=city, cto=cto, cable=cable,
+                            opened_from=opened_from, opened_to=opened_to, limit=limit)
 
 
 @router.get("/incidents/{incident_id}")

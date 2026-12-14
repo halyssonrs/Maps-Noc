@@ -71,7 +71,7 @@ test('POP representa somente terminações e jumpers registrados, sem inventar p
   await expect(sheet.locator('[data-component="c:10:A"]')).toContainText('Ponta A');
   await expect(sheet.locator('[data-component="c:10:Z"]')).toHaveCount(0);
   await expect(sheet.locator('path[data-edge]')).toHaveCount(2);
-  await expect(sheet.locator('[data-terminal="Porta livre"]')).toHaveAttribute('data-status', 'Livre');
+  await expect(sheet.locator('[data-terminal="Traseira · Porta livre"]')).toHaveAttribute('data-status', 'Livre');
   await expect(sheet.locator('path[data-wire="pon"]')).toHaveCount(1);
   await sheet.getByRole('combobox', { name: 'Realçar ligação' }).selectOption('edge:11');
   await expect(sheet).toContainText('Jumper fictício A');

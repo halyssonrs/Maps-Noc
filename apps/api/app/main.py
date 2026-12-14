@@ -14,6 +14,7 @@ from .deletion import router as deletion_router
 from .dio_panel import router as dio_router
 from .db import database, line_json, point_json
 from .hardware_ports import PROFILES, apply_port_plan
+from .topology_audit import router as topology_audit_router
 from .gis import check_project
 from .gis import router as gis_router
 from .geogrid_import import router as geogrid_router
@@ -1128,6 +1129,7 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
 
 app.include_router(optical_port_router)
 app.include_router(inventory)
+app.include_router(topology_audit_router)
 app.include_router(dio_router)
 app.include_router(deletion_router)
 app.include_router(monitoring_router)

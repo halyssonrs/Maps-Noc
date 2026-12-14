@@ -142,3 +142,49 @@ test('PON details list the estimated inputs of every reached CTO and update afte
   await expect(overview.getByRole('row',{name:/CTO-PILOTO-1/})).toContainText('-5,75 dBm');
   await expect(overview.getByRole('row',{name:/CTO-PILOTO-2/})).toContainText('-3,74 dBm');
 });
+
+test('compares the same ONU endpoint, distinguishes stale, simulator and mismatched PON', async ({ page }) => {
+  const data = inventory();
+  data.assets.push(asset(97, 'ONT-PILOTO', 'ont') as Inventory['assets'][number]);
+  const onuPort = port(97, 97, 'PON-IN', 'in', {media:'smf', connector:null, tx_class:null,
+    tx_power_dbm:null, rx_power_dbm:null, min_rx_dbm:-26, max_loss_db:null, zabbix_item_key:'rx.ficticio',
+    zabbix_metric_role:'rx_power', zabbix_max_age_seconds:300, revision:1, notes:''}) as Inventory['ports'][number];
+  data.ports.push(onuPort);
+  // CTO input is not the ONU endpoint: 2 km of additional drop follows.
+  data.links.push(link(98, 10, 98, 'patch') as Inventory['links'][number],
+    link(97, 98, 97, 'fiber', 97) as Inventory['links'][number]);
+  data.ports.push(port(98, 7, 'DROP', 'out') as Inventory['ports'][number]);
+  data.cables.push(cable(97,'DROP-PILOTO',7,97,2000) as unknown as Inventory['cables'][number]);
+  data.fibers.push({id:97,cable_id:97,strand:1,inventory_state:'free'} as unknown as Inventory['fibers'][number]);
+  const now = Math.floor(Date.now() / 1000);
+  let sample = {quality:'fresh',mode:'live',origin:'onu',pon_port_id:null as number|null,
+    dbm:-27,sample_at:now-15,expires_at:now+120,host:'ONT-PILOTO',item_key:'rx.ficticio'};
+  const detail = () => ({port:onuPort,asset:data.assets.at(-1),site:null,service:null,zabbix:null,history:[],onu_rx:sample});
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
+  await page.route('**/api/v1/monitoring/status', route => route.fulfill({status:503,json:{}}));
+  await page.route('**/api/v1/inventory', route => route.fulfill({json:data}));
+  await page.route('**/api/v1/ports/97/detail',route=>route.fulfill({json:detail()}));
+  await page.goto('/');
+  await page.getByRole('button',{name:'Inventário',exact:true}).click();
+  const panel=page.getByRole('complementary',{name:'Inventário georreferenciado'});
+  await panel.getByRole('combobox',{name:'Categoria'}).selectOption('ont');
+  await panel.getByText('Ficha de equipamento',{exact:true}).click();
+  await panel.getByRole('button',{name:'Detalhes',exact:true}).click();
+  const compare=page.getByRole('region',{name:'Comparação RX da ONU'});
+  await expect(compare).toContainText('-7,55 dBm');
+  await expect(compare).toContainText('-19,45 dB');
+  await expect(compare.getByRole('status')).toHaveCount(2);
+  sample = {...sample, quality:'stale'};
+  await compare.getByRole('button',{name:'Atualizar leitura RX'}).click();
+  await expect(compare).toContainText('Leitura desatualizada');
+  await expect(compare).not.toContainText('-19,45 dB');
+  await expect(compare.getByRole('status')).toHaveCount(0);
+  sample = {...sample,quality:'fresh',mode:'demo'};
+  await compare.getByRole('button',{name:'Atualizar leitura RX'}).click();
+  await expect(compare).toContainText('RX simulado');
+  await expect(compare.getByRole('status')).toHaveCount(0);
+  sample = {...sample,mode:'live',origin:'olt',pon_port_id:182};
+  await compare.getByRole('button',{name:'Atualizar leitura RX'}).click();
+  await expect(compare).toContainText('A PON da leitura não corresponde');
+  await expect(compare).not.toContainText('-19,45 dB');
+});

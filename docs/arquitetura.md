@@ -539,3 +539,19 @@ A edição rápida da unidade física no POP utiliza o identificador imutável d
 ## Geração transacional de portas físicas
 
 O catálogo estático de referências por identidade exata é exposto em GET /api/v1/inventory/port-catalog. O parâmetro opcional port_plan em POST /assets e PATCH /assets/{id} mantém a compatibilidade com clientes anteriores. A API resolve o modelo e a variante, impõe limites de slots, quantidade e rótulos, adquire o mesmo bloqueio topológico e gera portas na transação de criação/edição. Dados explicitamente registrados no catálogo próprio têm prioridade; a preparação de DIO reutiliza a rotina que valida par físico e continuidade. Ao completar uma unidade já cadastrada, interfaces incompatíveis impedem a transação, e as correspondentes mantêm IDs, estado, módulos e conexões. Não há atualização em massa, migração de hardware ou coleta de rede. Portas bidirecionais ativas usam a orientação documental 'out', já aceita pelo editor de cabeamento; não são dois registros por conector. Portas combo usam um único registro e escolha da mídia. Em placas modulares e variantes, a seleção real é obrigação do operador, não uma dedução pela imagem. Os rótulos da biblioteca comunitária são referência, não garantia de correspondência com CLI ou NetBox de cada revisão.
+
+## Evolução operacional — fase 1
+
+- `GET /api/v1/noc/incidents/history` usa o modo configurado, consultas
+  parametrizadas e paginação por cursor; o histórico conserva códigos de
+  CTO/cabo associados durante avaliações e metadados do POP sem novas
+  tabelas. Registros antigos sem POP persistido usam o vínculo atual da
+  OLT no filtro. A visualização não transforma candidatos em fatos.
+- `GET /api/v1/inventory/topology-audit` lê um snapshot consistente;
+  propaga origens PON através de ligações documentadas, separa conflitos,
+  pendências e recursos não vinculados. Não modifica estados, não expõe
+  dados de clientes e não interpreta itens livres como problemas de rede.
+- A comparação óptica consulta a leitura explícita em dBm do Zabbix local
+  e a potência estimada na entrada da mesma ONU. Requer mapeamento válido,
+  revisão da PON para consultas via OLT, validade temporal e modo real para
+  aviso. Não infere potência de catálogo, ruptura ou tendência histórica.

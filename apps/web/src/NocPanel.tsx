@@ -1,5 +1,7 @@
 import type { RecordedIncident } from './noc';
 import { IncidentLocations } from './IncidentLocations';
+import { IncidentCard, IncidentHistory } from './IncidentHistory';
+import { TopologyAuditPanel } from './TopologyAuditPanel';
 import type { CableRecord } from './inventory';
 import { Activity, Settings2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -72,6 +74,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
   onOpenSplice?: (id: number) => void;
   cables: CableRecord[]; inventory: import('./inventory').Inventory | null; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
 }) {
+  const [tab, setTab] = useState<'live' | 'history' | 'audit'>('live');
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
   const cities = [...new Map(data?.sites.flatMap(site => site.city ? [[site.city.trim().toLocaleLowerCase('pt-BR'), site.city.trim()] as const] : [])).values()]
@@ -96,6 +99,11 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
       <button type="button" className="plain-button" aria-label="Fechar painel NOC" onClick={onClose}><X size={20} /></button>
     </div>
     <div className="inventory-body inv-stack">
+      <div className="inv-grid" aria-label="Áreas do NOC">
+        <button className="inv-secondary" aria-pressed={tab === 'live'} onClick={() => setTab('live')}>Visão ao vivo</button>
+        <button className="inv-secondary" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>Central de incidentes</button>
+        <button className="inv-secondary" aria-pressed={tab === 'audit'} onClick={() => setTab('audit')}>Auditoria da rede</button>
+      </div>
       {live === 'unavailable' && <p role="status" className="inv-error">
         {data ? 'Fluxo indisponível. Exibindo a última leitura recebida.' : 'Aguardando conexão com o fluxo NOC.'}
       </p>}
@@ -117,6 +125,10 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           </div>
           {view.scoped && <button type="button" className="inv-secondary" onClick={() => onFilters(noFilters)}>Limpar filtros</button>}
         </form>
+        </> }
+      {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} />}
+      {tab === 'audit' && <TopologyAuditPanel />}
+      {tab === 'live' && data && view && <>
         <p className="inv-muted">Leitura {sampleTime(data.generated_at)} · {radiusState}</p>
         <section className="inv-stack" aria-label="Clientes e sessões PPPoE">
           <h3>Clientes e sessões PPPoE</h3>
@@ -133,16 +145,8 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
         <section className="inv-stack" aria-label="Histórico de incidentes">
           <h3>Histórico de incidentes</h3>
           {!view.incidents.length && <p className="inv-muted">Nenhum incidente registrado neste recorte.</p>}
-          {view.incidents.slice(0, 15).map(incident => <article className="inv-record" key={incident.id}>
-            <strong>#{incident.id} · {incident.resolved_at ? 'Recuperado' : 'Em aberto'} · {incident.olt} / {incident.pon}</strong>
-            <small>{incident.impact ? (incident.impact.radius_available ? `${incident.impact.offline} de ${incident.impact.total} clientes vinculados offline observados` :
-              'Quantidade offline não confirmada') : `${incident.affected_onus} ONUs no incidente`} · {sampleTime(incident.resolved_at ?? incident.opened_at)}</small>
-            <p>{incident.candidates.map(candidate => candidate.code).join(' · ') || (incident.impact ? 'Causa não confirmada' : '')}</p>
-            {incident.mode === 'demo' && <small>Incidente de demonstração</small>}
-            {Object.values(incident.telegram).some(state => state === 'failed' || state === 'uncertain' || state === 'skipped') &&
-              <small className="inv-error">Aviso Telegram não confirmado ou não enviado.</small>}
-            <button type="button" className="inv-secondary" onClick={() => onOpenIncident(incident)}>Ver incidente no mapa</button>
-          </article>)}
+          {view.incidents.slice(0, 15).map(incident => <IncidentCard key={incident.id} incident={incident} onOpen={onOpenIncident} />)}
+          <button type="button" className="inv-secondary" onClick={() => setTab('history')}>Consultar histórico completo</button>
         </section>
         <section className="inv-stack" aria-label="Impacto na rede óptica">
           <h3>Impacto na rede óptica</h3>

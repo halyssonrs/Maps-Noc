@@ -143,6 +143,18 @@ export interface TransceiverProfile {
   commercial: boolean;
 }
 
+export interface OnuRxSample {
+  quality: 'fresh' | 'stale' | 'unavailable';
+  mode: 'live' | 'demo' | null;
+  origin: 'olt' | 'onu';
+  pon_port_id: number | null;
+  expires_at?: number;
+  sample_at?: number;
+  dbm?: number;
+  host?: string;
+  item_key?: string;
+}
+
 export interface PortDetail {
   module_profiles?: TransceiverProfile[];
   port: Port;
@@ -150,6 +162,7 @@ export interface PortDetail {
   site: PortSite | null;
   service: PortService | null;
   zabbix: PortZabbix | null;
+  onu_rx?: OnuRxSample | null;
   history: PortHistoryItem[];
 }
 
