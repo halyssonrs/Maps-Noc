@@ -630,3 +630,15 @@ antes de atualizar por fast-forward e aplica migrações e verificações de
 prontidão. O ensaio de restauração usa contêiner isolado sem rede, portas
 ou volumes nomeados. Agendamento é opção explícita do administrador.
 [Guia operacional](operacao-em-escala.md).
+
+## Configuração assistida de vínculos
+
+O assistente usa recorte por POP e paginação de equipamentos locais,
+cache Zabbix recente e correspondência inequívoca de identidade e itens.
+A revisão identifica conflitos no NetBox local e na correlação de OLT;
+a consulta RADIUS é explícita, limitada e retorna somente contagens.
+A aplicação administrativa recompõe a prévia sob bloqueios existentes,
+verifica revisões das portas e insere apenas vínculos novos. A proposta
+de regra óptica é um fragmento JSON para revisão humana, sem alteração
+de arquivos de configuração ou consultas de escrita externas.
+[Critérios e limites](assistente-monitoramento.md).

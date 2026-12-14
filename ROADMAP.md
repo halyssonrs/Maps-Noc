@@ -508,3 +508,13 @@ não ativa serviços externos e não executa atualização automática.
 
 - Cinco testes adicionais com fonte raster simulada passaram (um
   teste sem configuração foi ignorado nessa rodada).
+
+## Configuração assistida do monitoramento
+
+Assistente de vínculos por POP com identidade exata, revisão de templates,
+unidades, chaves e amostras recentes, conferência de vínculos NetBox e
+RADIUS Accounting opcional. A prévia exige confirmação administrativa e é
+revalidada antes da gravação exclusivamente local; regras ópticas via OLT
+podem ser exportadas para revisão, sem instalar configurações.
+[Guia de uso](docs/assistente-monitoramento.md).
+A homologação com as fontes reais permanece pendente; não há migração.

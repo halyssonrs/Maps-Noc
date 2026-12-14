@@ -1,5 +1,5 @@
 import { Activity, ListFilter, RefreshCw, Settings2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { InventoryPages } from './InventoryPages';
 import { ZabbixMappings } from './ZabbixMappings';
 import type { Asset, Inventory } from './inventory';
@@ -8,6 +8,7 @@ import {
   type HostDetails, type Sample, type Status, type ZabbixConfig,
 } from './monitoring';
 
+const MonitoringAssistant = lazy(() => import('./MonitoringAssistant'));
 const pageSize = 50;
 const severities = ['Sem classificação', 'Informação', 'Aviso', 'Média', 'Alta', 'Desastre'];
 
@@ -34,7 +35,7 @@ export function ZabbixPanel({ status, available, inventory, initialHost, onClose
   onClose: () => void;
   onRefresh: () => void;
 }) {
-  const [tab, setTab] = useState<'hosts' | 'mappings'>('hosts');
+  const [tab, setTab] = useState<'hosts' | 'mappings' | 'assistant'>('hosts');
   const [config, setConfig] = useState<ZabbixConfig | null>(null);
   const [hosts, setHosts] = useState<Host[]>([]);
   const [hostId, setHostId] = useState(initialHost ?? '');
@@ -130,6 +131,7 @@ export function ZabbixPanel({ status, available, inventory, initialHost, onClose
     <nav className="inv-tabs" aria-label="Seções do Zabbix">
       <button type="button" aria-pressed={tab === 'hosts'} onClick={() => setTab('hosts')}><ListFilter size={15} /> Hosts e itens</button>
       {canConfigure && <button type="button" aria-pressed={tab === 'mappings'} onClick={() => setTab('mappings')}><Settings2 size={15} /> Mapeamentos</button>}
+      {canConfigure && <button type="button" aria-pressed={tab === 'assistant'} onClick={() => setTab('assistant')}>Assistente</button>}
     </nav>
     <div className="inventory-body inv-stack zabbix-body">
       {!available && <p className="inv-error" role="alert">API de monitoramento indisponível.</p>}
@@ -142,6 +144,9 @@ export function ZabbixPanel({ status, available, inventory, initialHost, onClose
       </div>
       {tab === 'mappings' && config && <ZabbixMappings config={config}
         onChange={() => { setConfigVersion((value) => value + 1); onRefresh(); }} />}
+      {tab === 'assistant' && canConfigure && <Suspense fallback={<p role="status">Carregando assistente…</p>}>
+        <MonitoringAssistant sites={inventory?.sites ?? []} onApplied={() => { setConfigVersion(value => value + 1); onRefresh(); }} />
+      </Suspense>}
       {tab === 'hosts' && <>
         <div className="inv-form">
           {canConfigure && <label>Grupo<select value={group} onChange={(event) => { setGroup(event.target.value); setHostPage(0); }}>

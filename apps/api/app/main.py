@@ -20,6 +20,7 @@ from .gis import router as gis_router
 from .geogrid_import import router as geogrid_router
 from .splice_editor import catalog_profile, router as splice_editor_router
 from .cable_sangria import router as cable_sangria_router
+from .monitoring_assistant import router as monitoring_assistant_router
 from .monitoring import router as monitoring_router
 from .integration_center import router as integration_center_router
 from .netbox_routes import router as netbox_router
@@ -1137,6 +1138,7 @@ app.include_router(topology_audit_router)
 app.include_router(dio_router)
 app.include_router(deletion_router)
 app.include_router(monitoring_router)
+app.include_router(monitoring_assistant_router)
 app.include_router(preventive_router)
 app.include_router(netbox_router)
 app.include_router(integration_center_router)

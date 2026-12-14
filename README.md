@@ -943,3 +943,12 @@ revisado, protegendo alterações locais e o banco. O backup cifrado exige
 destinatário age configurado; o timer diário é opt-in e a restauração de
 ensaio ocorre em banco descartável. Não são atualizações automáticas nem
 reinícios de produção. [Guia de operação](docs/operacao-em-escala.md).
+
+### Configuração assistida do monitoramento
+
+Em **Zabbix → Assistente**, um administrador pode revisar, por POP, sugestões
+de vínculos de equipamentos e itens do cache recente do Zabbix. A revisão
+inclui os vínculos locais NetBox e, opcionalmente, uma amostra de RADIUS
+Accounting sem expor assinantes. Selecione e confirme somente correspondências
+verificadas. Vínculos existentes são preservados e a aplicação é local.
+[Guia do assistente](docs/assistente-monitoramento.md).
