@@ -164,6 +164,20 @@ test('compares the same ONU endpoint, distinguishes stale, simulator and mismatc
   await page.route('**/api/v1/monitoring/status', route => route.fulfill({status:503,json:{}}));
   await page.route('**/api/v1/inventory', route => route.fulfill({json:data}));
   await page.route('**/api/v1/ports/97/detail',route=>route.fulfill({json:detail()}));
+  await page.route('**/api/v1/monitoring/preventive?**', route => {
+    const search = new URL(route.request().url()).searchParams;
+    expect(search.get('port')).toBe('97');
+    const old = search.get('days') === '14';
+    return route.fulfill({ json: {
+      mode: 'live', fresh: !old, days: Number(search.get('days')), expires_at: now+60,
+      series: [{ port_id:97, metric:'rx', sample_at:now-3615, value:-22 },
+               { port_id:97, metric:'rx', sample_at:now-15, value:-27 }],
+      onus: [{ asset_id:97, port_id:97, code:'ONT-PILOTO', pon_port_id:1, recurrent:!old, latest_rx:-27 }],
+      states: [{ port_id:97, code:'ONT-PILOTO', observations:8, drops:2,recoveries:2, latest_state:1 }],
+      pon_power: [], truncated: false, geojson: {type:'FeatureCollection',features:[]},
+    }});
+  });
+
   await page.goto('/');
   await page.getByRole('button',{name:'Inventário',exact:true}).click();
   const panel=page.getByRole('complementary',{name:'Inventário georreferenciado'});
@@ -174,6 +188,16 @@ test('compares the same ONU endpoint, distinguishes stale, simulator and mismatc
   await expect(compare).toContainText('-7,55 dBm');
   await expect(compare).toContainText('-19,45 dB');
   await expect(compare.getByRole('status')).toHaveCount(2);
+  await page.getByRole('button',{name:'Ver histórico preventivo'}).click();
+  const history = page.getByRole('region',{name:'Histórico preventivo'});
+  await expect(history.getByRole('img',{name:'Histórico RX da ONU em dBm'})).toBeVisible();
+  await expect(history).toContainText('Indício de intermitência');
+  await expect(history).toContainText('-19,45 dB');
+  await expect(history.getByRole('status')).toContainText('Degradação recorrente');
+  await history.getByLabel('Período').selectOption('14');
+  await expect(history).toContainText('Os dados abaixo são apenas históricos');
+  await expect(history.getByRole('status')).toHaveCount(0);
+
   sample = {...sample, quality:'stale'};
   await compare.getByRole('button',{name:'Atualizar leitura RX'}).click();
   await expect(compare).toContainText('Leitura desatualizada');

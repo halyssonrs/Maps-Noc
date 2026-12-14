@@ -1,3 +1,4 @@
+import { PreventiveHistory } from './PreventiveOptics';
 import { OnuPowerComparison, PonPowerOverview } from './OpticalPowerPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { History, Loader2, Save, Signal, X, Cpu } from 'lucide-react';
@@ -152,7 +153,8 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
       </section>
 
       {powerInventory && port.kind === 'pon' && asset?.kind === 'olt' &&
-        <PonPowerOverview data={powerInventory} portId={port.id} />}
+        <><PonPowerOverview data={powerInventory} portId={port.id} />
+          <PreventiveHistory pon={port.id} /></>}
       {powerInventory && asset?.kind === 'ont' && port.kind === 'optical' && port.direction === 'in' &&
         <OnuPowerComparison data={powerInventory} port={port} sample={detail.onu_rx}
           onRefresh={() => void refreshRx()} refreshing={busy || refreshingRx} />}

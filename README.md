@@ -918,3 +918,14 @@ Zabbix na API exige habilitar a sobreposição opcional e uma credencial de
 leitura dedicada. A importação NetBox revisa identidade física e portas;
 vínculos existentes e conexões são preservados. Gere uma nova prévia após
 atualizar a API. [Guia completo](docs/central-integracoes.md).
+
+## Manutenção preventiva óptica
+
+Depois da migração 041 e atualização do coletor, consulte o **histórico
+preventivo** nos detalhes de entrada óptica da ONU ou porta PON. A leitura
+mostra séries RX, medianas por PON, transições online/offline observadas e
+comparação com a estimativa atual quando disponível. Em **Camadas →
+Visualizações operacionais → Prevenção óptica**, destaque CTOs com
+indícios recorrentes; nenhuma localização individual de cliente é projetada.
+O histórico começa a partir das coletas válidas, não importa leituras
+antigas. [Configuração e critérios](docs/manutencao-preventiva.md).

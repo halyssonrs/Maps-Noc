@@ -33,6 +33,23 @@ class Optical(InventoryModel):
     max_age: Age = 300
 
 
+class OnuState(InventoryModel):
+    # Optional, exact ONU status item on the reviewed OLT, never OLT host state.
+    onu: Code
+    key: ItemKey
+    online_value: Annotated[float, Field(allow_inf_nan=False)]
+    offline_value: Annotated[float, Field(allow_inf_nan=False)]
+    max_age: Age = 300
+
+    @model_validator(mode="after")
+    def validate_mapping(self):
+        if self.key.count("{pon}") != 1 or self.key.count("{onu_id}") != 1:
+            raise ValueError("Use {pon} e {onu_id} uma vez cada para estado da ONU.")
+        if self.online_value == self.offline_value:
+            raise ValueError("Estados online e offline da ONU precisam ser distintos.")
+        return self
+
+
 class LocatorAlarm(InventoryModel):
     onu: Code
     key: ItemKey
@@ -63,6 +80,7 @@ class Rules(InventoryModel):
     pon_alarms: Annotated[list[PonAlarm], Field(max_length=20000)] = []
     uplinks: Annotated[list[Uplink], Field(max_length=2000)] = []
     optical: Annotated[list[Optical], Field(max_length=20000)] = []
+    onu_states: Annotated[list[OnuState], Field(max_length=20000)] = []
     locator_alarms: Annotated[list[LocatorAlarm], Field(max_length=20000)] = []
 
     @model_validator(mode="after")
@@ -70,6 +88,8 @@ class Rules(InventoryModel):
         scopes = [(row.olt, row.pon, row.kind) for row in self.pon_alarms]
         if len(set(scopes)) != len(scopes):
             raise ValueError("Use uma regra por OLT, PON e tipo de alarme.")
+        if len({row.onu for row in self.onu_states}) != len(self.onu_states):
+            raise ValueError("Use uma regra de estado por ONU.")
         return self
 
 

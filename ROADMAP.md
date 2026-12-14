@@ -467,3 +467,15 @@ e HTTPS válidos no ambiente autorizado; nenhum servidor real foi testado.
 Validação: 287 testes da API em PostgreSQL/PostGIS descartável, seis
 testes de interface (incluindo celular, vínculo e rack), build e
 configuração Compose base/produção com sobreposição opcional.
+
+## Confiabilidade operacional — fase 2
+
+Migração 041: histórico local de RX por ONU/PON e estados individuais,
+regras para degradação recorrente e intermitência observada, comparação com
+estimativa atual e camada de CTOs com evidência recente. Não exibe clientes,
+não modifica equipamentos nem envia alarmes; dados simulados são separados.
+O histórico requer coleta válida e acumula após a implantação. [Guia](docs/manutencao-preventiva.md).
+
+Validação: 289 testes da API em PostgreSQL/PostGIS descartável, nove
+testes de interface, build, configuração Compose e reaplicação da migração
+041 verificadas em ambiente descartável.

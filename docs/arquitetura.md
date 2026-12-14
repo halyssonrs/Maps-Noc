@@ -609,3 +609,13 @@ A auditoria de vínculos pagina unidades locais. A conciliação NetBox preserva
 IDs e portas, bloqueia múltiplas correspondências e revalida a identidade
 local sob bloqueio transacional antes de aplicar uma prévia confirmada.
 [Decisões e limites](central-integracoes.md).
+
+## Histórico óptico preventivo
+
+Migração 041: observações por porta, modo e identidade do mapeamento,
+com uma amostra RX horária e estado amostrado a cada 15 minutos; coleta
+local limitada a uma execução por cinco minutos/modo, timeout e retenção
+em lotes. O histórico não impede a atualização principal do coletor,
+nem reinterpreta ausência de dados como offline. Séries por ONU/PON
+exigem identificação inequívoca. A camada preventiva projeta somente
+CTOs e expire quando a fonte perde validade. [Critérios](manutencao-preventiva.md).

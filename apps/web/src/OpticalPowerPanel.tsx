@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Inventory, Asset, OnuRxSample, Port } from './inventory';
 import { compareOnuRx, OPTICAL_SHORTFALL_REFERENCE_DB, propagateOptical, type OpticalLevel } from './opticalPropagation';
 import { sampleTime } from "./monitoring";
+import { PreventiveHistory } from "./PreventiveOptics";
 
 const fmt = (value: number) => value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const opticalDbm = (level?: OpticalLevel) => level?.dbm == null ? '—' : `${fmt(level.dbm)} dBm`;
@@ -105,7 +106,7 @@ export function OnuPowerComparison({ data, port, sample, onRefresh, refreshing }
   const result = compareOnuRx(level, sample, port.min_rx_dbm, now);
   const pon = data.ports.find(row => row.id === level?.sourceId);
   const olt = data.assets.find(row => row.id === pon?.asset_id);
-  return <section className="optical-power-card" aria-label="Comparação RX da ONU">
+  return <><section className="optical-power-card" aria-label="Comparação RX da ONU">
     <h3>Recepção na ONU · GPON 1490 nm</h3>
     <p>{olt && pon ? `${olt.code} · ${pon.label} → ${port.label}` : 'Sem caminho GPON válido documentado até esta entrada.'}</p>
     <dl>
@@ -128,5 +129,5 @@ export function OnuPowerComparison({ data, port, sample, onRefresh, refreshing }
       <p role="status">Atenção: RX medido abaixo do mínimo de {fmt(port.min_rx_dbm!)} dBm cadastrado para esta porta.</p>}
     <small>A diferença é uma referência de engenharia. Uma amostra não confirma tendência, rompimento nem o estado da porta.</small>
     <button className="inv-secondary" type="button" disabled={refreshing} onClick={onRefresh}>Atualizar leitura RX</button>
-  </section>;
+  </section><PreventiveHistory port={port.id} estimate={level?.dbm} estimatePon={level?.sourceId} /></>;
 }

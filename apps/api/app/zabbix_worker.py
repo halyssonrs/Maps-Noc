@@ -8,6 +8,7 @@ import time
 import psycopg
 
 from .db import connect_database
+from .preventive_optics import capture_preventive
 from .zabbix_client import ZabbixClient, ZabbixError, group_ids_from_env
 from .zabbix_demo import demo_snapshot, initialize_demo
 from .zabbix_sync import collect, save_snapshot
@@ -42,6 +43,14 @@ def sync_once(mode, connection=connect_database, clock=time.time):
             save_snapshot(db, snapshot, mode, started, int(clock()))
             if mode == "demo":
                 initialize_demo(db)
+            # A new history schema or maintenance error must never prevent the
+            # normal monitoring snapshot from being stored.
+            try:
+                with db.transaction():
+                    db.execute("SET LOCAL statement_timeout='8s'")
+                    capture_preventive(db, mode, int(clock()))
+            except psycopg.Error:
+                logger.warning("Histórico preventivo indisponível; coleta principal preservada.")
         logger.info("Coleta Zabbix concluída (%s).", mode)
     except (ZabbixError, OSError, ValueError, psycopg.Error) as error:
         message = str(error) if isinstance(error, ZabbixError) else "Falha na configuração ou no armazenamento da coleta Zabbix."

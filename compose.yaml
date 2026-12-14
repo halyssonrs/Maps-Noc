@@ -84,6 +84,7 @@ services:
       NETBOX_CA_BUNDLE: "${NETBOX_CA_BUNDLE:-}"
     volumes:
       - ./.secrets/radius:/run/soul-radius:ro
+      - ./.secrets/diagnostics:/run/soul-diagnostics:ro
       - ./.secrets/netbox:/run/soul-netbox:ro
     secrets: [inventory_db_password]
     ports:
@@ -120,6 +121,7 @@ services:
       SOUL_TELEGRAM_CHAT_FILE: /run/soul-telegram/chat-id
     volumes:
       - ./.secrets/radius:/run/soul-radius:ro
+      - ./.secrets/diagnostics:/run/soul-diagnostics:ro
       - ./.secrets/telegram:/run/soul-telegram:ro
     secrets: [inventory_db_password]
     networks: [data, api_ingress]
@@ -138,6 +140,7 @@ services:
       PGUSER: soul_api
       SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
       SOUL_ZABBIX_MODE: "${SOUL_ZABBIX_MODE:-live}"
+      SOUL_DIAGNOSTIC_RULES_FILE: "${SOUL_DIAGNOSTIC_RULES_FILE:-}"
       ZABBIX_URL: "${ZABBIX_URL:-}"
       ZABBIX_GROUP_IDS: "${ZABBIX_GROUP_IDS:-}"
       ZABBIX_INTERVAL_SECONDS: "${ZABBIX_INTERVAL_SECONDS:-60}"
@@ -145,6 +148,7 @@ services:
       ZABBIX_CA_FILE: "${ZABBIX_CA_FILE:-}"
     secrets: [inventory_db_password]
     volumes:
+      - ./.secrets/diagnostics:/run/soul-diagnostics:ro
       - type: bind
         source: ./.secrets/zabbix
         target: /run/soul-zabbix

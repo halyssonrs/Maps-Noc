@@ -23,6 +23,7 @@ from .cable_sangria import router as cable_sangria_router
 from .monitoring import router as monitoring_router
 from .integration_center import router as integration_center_router
 from .netbox_routes import router as netbox_router
+from .preventive_optics import router as preventive_router
 from .noc_dashboard import router as noc_router
 from .incident_heatmap import router as incident_heatmap_router
 from .operations import observe
@@ -1136,6 +1137,7 @@ app.include_router(topology_audit_router)
 app.include_router(dio_router)
 app.include_router(deletion_router)
 app.include_router(monitoring_router)
+app.include_router(preventive_router)
 app.include_router(netbox_router)
 app.include_router(integration_center_router)
 app.include_router(radius_router)

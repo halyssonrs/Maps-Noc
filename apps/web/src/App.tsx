@@ -21,6 +21,7 @@ import { RadiusPanel } from './RadiusPanel';
 import { NetBoxPanel } from './NetBoxPanel';
 import { NocPanel } from './NocPanel';
 import { backboneTrafficFrame } from './backboneTraffic';
+import { PreventiveMapPanel } from './PreventiveOptics';
 import { IncidentHeatmapPanel } from './IncidentHeatmapPanel';
 import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState, type RecordedIncident } from './noc';
@@ -89,6 +90,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [importing, setImporting] = useState(false);
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
+  const [preventiveOpen, setPreventiveOpen] = useState(false);
+  const [preventivePreview, setPreventivePreview] = useState<FeatureCollection | null>(null);
   const [heatmapOpen, setHeatmapOpen] = useState(false);
   const [heatmapPreview, setHeatmapPreview] = useState<FeatureCollection | null>(null);
   const [engineeringOpen, setEngineeringOpen] = useState(false);
@@ -363,6 +366,13 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     return { type: 'FeatureCollection', features: heatmapPreview.features.filter(feature =>
       scope.has(Number(feature.properties?.cto_id))) };
   }, [heatmapPreview, inventoryForMap, nocView, role]);
+  const preventiveLayer = useMemo<FeatureCollection | null>(() => {
+    if (!preventiveOpen || !preventivePreview || !visible.cto || !inventoryForMap || role === 'viewer') return null;
+    const scope = new Set(inventoryForMap.assets.filter(asset => asset.kind === 'cto' &&
+      (!nocView?.scoped || nocView.assets.has(asset.id))).map(asset => asset.id));
+    return { type: 'FeatureCollection', features: preventivePreview.features.filter(feature =>
+      scope.has(Number(feature.properties?.cto_id))) };
+  }, [preventiveOpen, preventivePreview, visible.cto, inventoryForMap, nocView, role]);
   const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : demoEnabled && !role ? undefined : [], [inventoryForMap, role]);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
   const traceSeed = spliceTrace?.features.find(feature => feature.properties?.trace_seed)?.properties;
@@ -787,6 +797,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               setHeatmapOpen(!heatmapOpen);
             }}>Visualização de falhas</button>
             {heatmapOpen && <IncidentHeatmapPanel onPreview={setHeatmapPreview} />}
+            <button type="button" className="inv-secondary" aria-expanded={preventiveOpen}
+              onClick={() => setPreventiveOpen(value => !value)}>Prevenção óptica</button>
+            {preventiveOpen && <PreventiveMapPanel onPreview={setPreventivePreview} />}
+            {Boolean(preventiveLayer?.features.length) && <p className="preventive-map-key">
+              ◉ {preventiveLayer!.features.length} CTO(s) com degradação no recorte atual
+            </p>}
             {heatmapPreview?.features.length && !heatmap?.features.length ? <p className="inv-muted">Nenhuma CTO com incidentes no recorte atual do mapa.</p> : null}
           </section>}
           {(monitoring || nocData) && <section className="noc-map-states" aria-label="Estados do monitoramento">
@@ -900,7 +916,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <div className="map-viewport">
             <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
               draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
+              network={network} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} preventive={preventiveLayer} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={(index, point) => setPicker(current => {
                 if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;
