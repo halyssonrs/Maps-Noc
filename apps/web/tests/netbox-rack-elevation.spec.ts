@@ -38,6 +38,8 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { ...asset, id: 13, kind: 'optical_module', code: 'MOD-01' },
       { ...asset, id: 14, kind: 'olt', code: 'OLT-MULTIU-LOCAL', mount_id: 7, slot: 4,
         rack_height_u: 6, vendor: 'Huawei', model: 'MA5800-X7' },
+      { ...asset, id: 15, kind: 'equipment', code: 'SW-IMPORTADO', vendor: 'Huawei', model: 'Huawei CloudEngine S6730-H48X6C', template_id: 21 },
+      { ...asset, id: 16, kind: 'equipment', code: 'OLT-IMPORTADA', vendor: 'Parks', model: 'OLT Parks Fiberlink 30028' },
     ],
     rack_layouts: [{ rack_id: 2, start_unit: 1, descending: false }],
     rack_placements: [
@@ -48,6 +50,8 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { rack_id: 2, asset_id: 11, unit: 9, height: 1, face: 'front', full_depth: false },
       { rack_id: 2, asset_id: 12, unit: 4, height: 1, face: 'front', full_depth: false },
       { rack_id: 2, asset_id: 13, unit: 5, height: .5, face: 'front', full_depth: false },
+      { rack_id: 2, asset_id: 15, unit: 1, height: 1, face: 'front', full_depth: false },
+      { rack_id: 2, asset_id: 16, unit: 10, height: 1, face: 'front', full_depth: false },
     ],
     cables: [], fibers: [], customers: [], services: [], ctos: [], backbone: [],
     ports: [
@@ -62,7 +66,8 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
       { id: 78, upstream_port_id: 70, downstream_port_id: 21, kind: 'patch', fiber_id: null },
       { id: 79, upstream_port_id: 65, downstream_port_id: 22, kind: 'patch', fiber_id: null },
     ],
-    equipment_templates: [{ id: 20, name: model, kind: 'olt', vendor, model, has_image: true }], cable_templates: [],
+    equipment_templates: [{ id: 20, name: model, kind: 'olt', vendor, model, has_image: true },
+      { id: 21, kind: 'equipment', vendor: 'Huawei', model: 'Huawei CloudEngine S6730-H48X6C', has_image: false }], cable_templates: [],
   };
   // NetBox devices often share the POP coordinates. The house must still open the POP.
   await page.route('**/api/v1/inventory', route => route.fulfill({ json: inventory }));
@@ -94,7 +99,12 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   const front = elevation.getByRole('region', { name: 'Vista frontal do rack' });
   const card = front.getByRole('button', { name: 'OLT-FRENTE · NetBox · U2 · 2U' });
   await expect(card).toBeVisible();
-  await expect(front).toContainText('10 U · 4 U livres');
+  await expect(front).toContainText('10 U · 2 U livres');
+  const importedSwitch = front.getByRole('button', {name: 'SW-IMPORTADO · NetBox · U1 · 1U'});
+  await expect(importedSwitch.locator('img[data-network-panel="S6730-H48X6C"]')).toHaveJSProperty('naturalWidth', 1200);
+  const importedOlt = front.getByRole('button', {name: 'OLT-IMPORTADA · NetBox · U10 · 1U'});
+  await expect(importedOlt.locator('img[data-olt-panel="Fiberlink 30028"]')).toHaveJSProperty('naturalWidth', 1000);
+  await expect(importedSwitch.locator('[data-cabinet-socket]')).toHaveCount(0);
   await expect(front.locator('.rack-cabinet-empty span')).toHaveCount(10);
   const frontCord = front.locator('.rack-cabinet-bays > svg [data-cabinet-cord="77"]');
   await expect(frontCord).toHaveCount(1);

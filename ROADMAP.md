@@ -613,3 +613,7 @@ locais. Corrija o NetBox ou restrinja a seleção, e gere nova prévia. A migra�
 ou deslocar ativos. Equipamentos auxiliares genéricos, modelos inequívocos,
 portas adicionais reconciliadas e endereços de host continuam suportados.
 [Guia](docs/revisao-netbox.md).
+
+### Referências visuais do inventário NetBox
+
+- Reutiliza painéis locais por identidade exata, inclusive aliases reconhecidos e papel genérico. Foto cadastrada única para o mesmo painel é reaproveitada; conflitos visuais mantêm referência ou esquema. Apenas frontend, sem nova migração, alteração de portas, posições ou dados externos.

@@ -1,3 +1,4 @@
+import { visualModelKeys } from './equipmentModelIdentity';
 // Device front elevations: exact identities, bundled CC0 community images
 // when available; original reference artwork for the remaining models.
 export interface NetworkPanelProfile {
@@ -94,6 +95,6 @@ for(const profile of networkPanelCatalog){
 export function findNetworkPanel(equipment:{kind:string;vendor?:string|null;model?:string|null}){
   // Logical role can be router or switch; the recorded physical identity wins.
   if(equipment.kind!=='switch'&&equipment.kind!=='router')return;
-  return index.get(normalize(equipment.vendor)+'\0'+normalize(equipment.model));
+  return visualModelKeys(equipment.vendor, equipment.model, equipment.kind).map(key => index.get(key)).find(Boolean);
 }
 export function networkPanelSource(profile:NetworkPanelProfile){return profile.communityPath?upstream+profile.communityPath:undefined;}

@@ -36,6 +36,23 @@ test('modelos NetBox e aliases corretos sem confundir variantes',()=>{
   const custom={id:15,kind:'switch',vendor:'Huawei',model:'CloudEngine S6730-H48X6C',has_image:true} as EquipmentTemplate;
   expect(createEquipmentPhotoLookup([custom])(asset)?.has_image).toBe(true);
 });
+test('reutiliza fotos por identidade visual exata em modelos e papéis importados',()=>{
+  const asset={kind:'equipment',vendor:'Huawei',model:'Huawei CloudEngine S6730-H48X6C',template_id:41} as Asset;
+  const imported={id:41,kind:'equipment',vendor:asset.vendor,model:asset.model,has_image:false} as EquipmentTemplate;
+  const own={id:40,kind:'switch',vendor:'Huawei',model:'S6730-H48X6C',has_image:true} as EquipmentTemplate;
+  const lookup=createEquipmentPhotoLookup([imported,own]);
+  expect(lookup(asset)?.networkPanel?.model).toBe('S6730-H48X6C');
+  expect(lookup(asset)?.id).toBe(40);
+  expect(lookup({...asset, model:'S6730'})).toBeUndefined();
+  expect(lookup({...asset, model:'S6730-H48X6C-REV3'})).toBeUndefined();
+  expect(lookup({...asset, vendor:'Outro fabricante'})).toBeUndefined();
+  expect(lookup({...asset, kind:'server', template_id:null})).toBeUndefined();
+  expect(createEquipmentPhotoLookup([imported,own,{...own,id:42}])(asset)?.has_image).toBeUndefined();
+  expect(createEquipmentPhotoLookup([{...imported,has_image:true},own])(asset)?.id).toBe(41);
+  expect(createEquipmentPhotoLookup([])({...asset,vendor:'MikroTik',model:'MikroTik CCR2116-12G-4S-Plus'})?.networkPanel?.model).toBe('CCR2116-12G-4S+');
+  expect(createEquipmentPhotoLookup([])({...asset,vendor:'Huawei',model:'OLT Huawei MA5800-X7'})?.panel?.model).toBe('MA5800-X7');
+});
+
 test('todas as imagens de referência carregam localmente no navegador',async({page})=>{
   await page.goto('/');
   const list=networkPanelCatalog.map(p=>p.file?'/equipment-panels/network/'+p.file:networkPanelImage(p));

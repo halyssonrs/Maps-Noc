@@ -1,3 +1,4 @@
+import { visualModelKeys } from './equipmentModelIdentity';
 // Original front elevations, based on public manufacturer photographs and hardware guides.
 // Chassis capacity is not the number of installed boards. These graphics never create ports.
 export type PanelStyle = 'huawei-horizontal' | 'huawei-vertical' | 'zte-horizontal' | 'zte-vertical'
@@ -70,5 +71,5 @@ const identities = new Map(oltPanelCatalog.flatMap(panel =>
   [panel.model, ...(panel.aliases ?? [])].map(model => [key(panel.vendor) + '\0' + key(model), panel] as const)));
 export function findOltPanel(equipment: { kind: string; vendor?: string | null; model?: string | null }) {
   if (equipment.kind !== 'olt') return undefined;
-  return identities.get(key(equipment.vendor) + '\0' + key(equipment.model));
+  return visualModelKeys(equipment.vendor, equipment.model, 'olt').map(key => identities.get(key)).find(Boolean);
 }

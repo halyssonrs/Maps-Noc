@@ -21,27 +21,53 @@ export interface EquipmentVisual {
   networkPanel?: NetworkPanelProfile;
 }
 
+// NetBox can describe a known physical device with a generic logical role.
+// Only the visual reference is inferred; do not reinterpret its interfaces or kind.
+function references(equipment: Pick<Asset, 'kind' | 'vendor' | 'model'>) {
+  const generic = equipment.kind === 'equipment';
+  const panel = findOltPanel(generic ? { ...equipment, kind: 'olt' } : equipment);
+  const networkPanel = findNetworkPanel(generic ? { ...equipment, kind: 'switch' } : equipment)
+    ?? (generic ? findNetworkPanel({ ...equipment, kind: 'router' }) : undefined);
+  // Fail closed if the same identity ever resolves to two distinct device families.
+  return panel && networkPanel ? {} : { panel, networkPanel };
+}
+
+function referenceIdentity(visual: ReturnType<typeof references>) {
+  const profile = visual.panel ?? visual.networkPanel;
+  return profile ? JSON.stringify([visual.panel ? 'olt' : 'network', normalize(profile.vendor), normalize(profile.model)]) : null;
+}
+
 export function catalogEquipmentVisual(template: EquipmentTemplate): EquipmentVisual | undefined {
-  const panel = findOltPanel(template);
-  const networkPanel = findNetworkPanel(template);
+  const { panel, networkPanel } = references(template);
   return template.has_image || panel || networkPanel ? { id: template.id, has_image: template.has_image, panel, networkPanel } : undefined;
 }
 
 export function createEquipmentPhotoLookup(templates: EquipmentTemplate[]) {
   const byId = new Map(templates.map(template => [template.id, template]));
   const byIdentity = new Map<string, EquipmentTemplate | null>();
+  const photosByReference = new Map<string, EquipmentTemplate | null>();
   for (const template of templates) {
     const key = identity(template);
     if (key) byIdentity.set(key, byIdentity.has(key) ? null : template);
+    const reference = referenceIdentity(references(template));
+    if (reference && template.has_image) {
+      photosByReference.set(reference, photosByReference.has(reference) ? null : template);
+    }
   }
   return (asset: Asset): EquipmentVisual | undefined => {
     const key = identity(asset);
     const template = asset.template_id != null ? byId.get(asset.template_id) : key ? byIdentity.get(key) : undefined;
-    // A linked user's actual photograph always wins. For built-in references, use
-    // the recorded model of the physical asset, not a stale or different template.
-    const panel = findOltPanel(asset) ?? (template?.kind === asset.kind && !key ? findOltPanel(template) : undefined);
-    const networkPanel = findNetworkPanel(asset) ?? (template?.kind === asset.kind && !key ? findNetworkPanel(template) : undefined);
+    // An explicitly linked photograph wins. Otherwise reuse the exact physical
+    // reference even when NetBox created a separate template for an accepted alias.
+    const actual = references(asset);
+    const fallback = template?.kind === asset.kind && !key ? references(template) : {};
+    const panel = actual.panel ?? fallback.panel;
+    const networkPanel = actual.networkPanel ?? fallback.networkPanel;
     if (template?.has_image && template.kind === asset.kind) return { id: template.id, has_image: true, panel, networkPanel };
+    const reference = referenceIdentity(actual);
+    const aliasPhoto = reference && (asset.template_id != null || !key || byIdentity.get(key) !== null)
+      ? photosByReference.get(reference) : undefined;
+    if (aliasPhoto) return { id: aliasPhoto.id, has_image: true, panel, networkPanel };
     return panel || networkPanel ? { id: template?.id, panel, networkPanel } : undefined;
   };
 }
