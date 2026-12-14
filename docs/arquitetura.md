@@ -755,3 +755,21 @@ Sem alterações nos sistemas externos. Ver [guia](revisao-netbox.md).
 ### Resolução visual de modelos importados
 
 A camada de apresentação cruza fabricante/modelo com a biblioteca local, inclusive prefixos de fabricante/tipo e aliases explícitos. Um papel genérico permite consultar as referências de OLT/switch/roteador, sem modificar classificação, portas, altura, identidade ou vínculos persistidos. A foto explicitamente associada tem prioridade; fotos de outra entrada só são reutilizadas quando a referência de hardware é reconhecida e há uma única foto candidata. Não há correspondência parcial por família ou marca nem busca remota de imagens. Modelos desconhecidos permanecem esquemáticos.
+
+### Sincronização periódica NetBox
+
+A migração 048 mantém um checkpoint único com contadores, horário e lista
+limitada de pendências. O processo `app.netbox_periodic` usa trava de sessão
+separada da trava transacional de topologia, sem transação de escrita durante
+o GET remoto. Reutiliza o planejador e as referências de três vias da importação
+manual. Somente uma alteração exclusivamente de nome, em identidade sem
+divergência local, ou lote novo isolado que não altera entidades existentes
+pode avançar suas próprias referências. Um lote aditivo exige modelo de catálogo
+já conhecido, posição válida, portas do próprio equipamento novo e ausência de
+conexão; a análise de terminadores desconhecidos falha de forma conservadora.
+Nenhuma exclusão, nova conexão, sobrescrita de campo físico ou adoção automática.
+Antes da escrita, reconfirma o snapshot remoto e a revisão local sob trava do
+inventário; persistência e auditoria são atômicas. O GET de estado é local e
+respeita as permissões NetBox. O worker é explicitamente habilitado no Compose
+e retorna após reinício da VM; preserva o estado anterior se a fonte falhar.
+[Operação](netbox-sincronizacao.md).

@@ -54,7 +54,8 @@ postgres=$("${compose[@]}" ps --status running -q postgres)
     echo 'Volume do banco não corresponde ao projeto esperado; nenhuma alteração realizada.' >&2; exit 1;
 }
 if [[ -n "$("${docker[@]}" ps -q --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=zabbix-poller')" ||
-      -n "$("${docker[@]}" ps -q --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=incident-worker')" ]]; then
+      -n "$("${docker[@]}" ps -q --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=incident-worker')" ||
+      -n "$("${docker[@]}" ps -q --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=netbox-sync')" ]]; then
     echo 'Há coletores em execução. Use uma janela de manutenção para atualizar e restaurar esses perfis explicitamente.' >&2
     exit 1
 fi

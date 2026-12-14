@@ -617,3 +617,12 @@ portas adicionais reconciliadas e endereços de host continuam suportados.
 ### Referências visuais do inventário NetBox
 
 - Reutiliza painéis locais por identidade exata, inclusive aliases reconhecidos e papel genérico. Foto cadastrada única para o mesmo painel é reaproveitada; conflitos visuais mantêm referência ou esquema. Apenas frontend, sem nova migração, alteração de portas, posições ou dados externos.
+
+### Sincronização periódica NetBox (048)
+
+Worker opt-in independente do navegador, intervalo de cinco minutos, escopo de
+POPs previamente confirmados e localização obrigatória. Nomes sem conflito e
+novas unidades isoladas com modelo conhecido entram em transação auditada;
+alterações físicas, vínculos, modelos desconhecidos e ausências não são
+aplicados automaticamente. Painel de último ciclo, pendências, estado antigo e
+atualização do inventário sem F5. [Roteiro](docs/netbox-sincronizacao.md).

@@ -151,3 +151,16 @@ export function netBoxDateTime(value: string | null): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 }
+export interface NetBoxPeriodicStatus {
+  last_attempt: string | null;
+  last_success: string | null;
+  last_update: string | null;
+  state: 'waiting' | 'running' | 'ok' | 'review' | 'error';
+  scope_count: number;
+  updated_count: number;
+  pending_count: number;
+  pending: { type: string; id: number; title: string; state: string; reason: string }[];
+  message: string | null;
+  interval_seconds: number;
+  stale: boolean;
+}

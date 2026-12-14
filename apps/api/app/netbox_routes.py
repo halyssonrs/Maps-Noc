@@ -1,7 +1,8 @@
 """Rotas da integração NetBox: consulta, prévia e aplicação controlada.
 
 Toda operação no NetBox é GET. A única escrita ocorre no inventário local, e
-somente após o usuário confirmar uma prévia com o token retornado por ela.
+após confirmação da prévia; a rota de sincronização periódica só consulta
+o último resultado do worker opt-in.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from .db import database
 from .netbox_client import NetBoxAuthError, NetBoxClient, NetBoxError, NetBoxNotFoundError
 from .netbox_service import check_remote_preview, create_preview, get_netbox_client, site_overview
 from .netbox_review import STATES
+from .netbox_periodic import status as periodic_status
 from .netbox_sync import (
     OBJECT_ACTIONS,
     OBJECT_TYPES,
@@ -91,6 +93,12 @@ def status(client: NetBox) -> dict[str, Any]:
         "version": info.get("netbox_version"),
         "error": None,
     }
+
+
+@router.get("/periodic")
+def periodic(db: Database) -> dict[str, Any]:
+    """Read the persistent checkpoint; never trigger the collector from HTTP."""
+    return periodic_status(db)
 
 
 @router.get("/sites")

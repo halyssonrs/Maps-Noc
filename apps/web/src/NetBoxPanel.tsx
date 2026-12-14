@@ -13,6 +13,7 @@ import {
   type NetBoxPreview,
   type NetBoxSite,
   type NetBoxStatus,
+  type NetBoxPeriodicStatus,
 } from './netbox';
 
 const PAGE_SIZE = 100;
@@ -52,7 +53,9 @@ interface PreviewMeta {
   applied_at: string | null;
 }
 
-export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void; canApply?: boolean }) {
+export function NetBoxPanel({ onClose, canApply = true, periodic, onApplied }: {
+  onClose: () => void; canApply?: boolean; periodic?: NetBoxPeriodicStatus | null; onApplied?: () => Promise<void>;
+}) {
   const [tab, setTab] = useState<'import' | 'imported'>('import');
   const [status, setStatus] = useState<NetBoxStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -277,6 +280,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
       setNotice(`Importação aplicada: ${data.counts.create} criados, ${data.counts.update} atualizados, ${data.counts.skip} sem alteração física, ${data.counts.conflict} conflitos.`);
       setTab('imported');
       await loadImported();
+      await onApplied?.();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -301,7 +305,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
         <div className="inventory-heading-icon"><Database size={20} /></div>
         <div>
           <h2>Integração NetBox</h2>
-          <p>Leitura apenas · prévia antes de aplicar</p>
+          <p>Somente leitura na origem · revisão local</p>
         </div>
         <button type="button" className="plain-button" aria-label="Fechar integração NetBox" onClick={onClose}><X size={20} /></button>
       </div>
@@ -314,6 +318,38 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
       <div className="inventory-body inv-stack">
         {error && <p className="inv-error" role="alert">{error}</p>}
         {notice && <p className="inv-success" role="status">{notice}</p>}
+
+        <section className="netbox-card" aria-label="Sincronização periódica">
+          <div className="netbox-card-head"><strong>Sincronização periódica</strong>
+            <span className="netbox-count">5 min</span></div>
+          {!periodic || !periodic.last_attempt ? <p className="inv-muted">Coletor ainda não iniciado ou estado indisponível.</p> :
+            <>
+              <p className={periodic.stale || periodic.state === 'error' ? 'inv-error' : 'inv-muted'}>
+                {periodic.stale ? 'Coletor sem sinal recente' : ({
+                  waiting: 'Aguardando POP confirmado', running: 'Consultando NetBox', ok: 'Em dia',
+                  review: 'Alterações para revisar', error: 'Falha na última tentativa',
+                } as const)[periodic.state]}{periodic.message ? ' · ' + periodic.message : ''}
+              </p>
+              <div className="netbox-status-grid">
+                <span>POPs revisados: {periodic.scope_count}</span>
+                <span>Mudanças aplicadas no último ciclo: {periodic.updated_count}</span>
+                <span>Pendências: {periodic.pending_count}</span>
+              </div>
+              <small>Última tentativa: {netBoxDateTime(periodic.last_attempt)}</small>
+              {periodic.last_success && <small> · Último ciclo concluído: {netBoxDateTime(periodic.last_success)}</small>}
+              {periodic.last_update && <p className="inv-muted">Última alteração automática: {netBoxDateTime(periodic.last_update)}</p>}
+              {periodic.pending_count > 0 && <details>
+                <summary>Ver pendências do último ciclo</summary>
+                {periodic.pending.map(item => <p key={item.type + '-' + item.id}>
+                  <strong>{item.title}</strong> · {netBoxObjectLabels[item.type] ?? item.type} · {netBoxReviewLabels[item.state] ?? item.state}<br />
+                  <small>{item.reason}</small>
+                </p>)}
+                {periodic.pending.length < periodic.pending_count && <p className="inv-muted">Lista limitada às primeiras {periodic.pending.length} pendências.</p>}
+                <p className="inv-muted">Gere uma nova prévia em Importar. Divergências precisam ser conciliadas antes de aplicar.</p>
+              </details>}
+            </>}
+          <p className="inv-muted">Atualiza nomes seguros e novos equipamentos/racks isolados com modelo conhecido, somente em POPs já confirmados. Alterações físicas existentes, conflitos e remoções exigem revisão.</p>
+        </section>
 
         {tab === 'import' && <>
           <section className="netbox-card" aria-label="Estado da fonte NetBox">

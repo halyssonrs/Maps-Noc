@@ -1032,3 +1032,13 @@ escopo PON; no modo local sem autenticação e no backbone, somente
 sinalização. A migração 045 cria as janelas e seu histórico. Atualize
 banco, API, interface e worker de incidentes quando habilitado.
 [Guia de manutenção](docs/manutencao-programada.md).
+
+### Sincronização periódica NetBox
+
+O perfil opt-in `netbox-sync` verifica POPs já confirmados a cada cinco
+minutos. Sincroniza automaticamente nomes seguros e lotes aditivos de
+racks/equipamentos isolados cujo modelo seja conhecido. Vínculos existentes,
+coordenadas, portas, montagens e conexões não são sobrescritos; pendências
+e falhas aparecem no painel NetBox. A migração 048 mantém o último resultado,
+e o navegador recarrega o inventário após uma alteração automática.
+[Ativação, limites e recuperação](docs/netbox-sincronizacao.md).

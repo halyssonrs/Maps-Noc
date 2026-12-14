@@ -20,6 +20,7 @@ import { SearchBox } from './SearchBox';
 import { CorrelationPanel } from './CorrelationPanel';
 import { RadiusPanel } from './RadiusPanel';
 import { NetBoxPanel } from './NetBoxPanel';
+import { netboxRequest, type NetBoxPeriodicStatus } from './netbox';
 import { NocPanel } from './NocPanel';
 import { backboneTrafficFrame } from './backboneTraffic';
 import { PreventiveMapPanel } from './PreventiveOptics';
@@ -185,6 +186,35 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }, []);
 
   useEffect(() => { void reloadInventory(); }, [reloadInventory]);
+  const [netboxPeriodic, setNetboxPeriodic] = useState<NetBoxPeriodicStatus | null>(null);
+  const lastNetboxUpdate = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (role === 'viewer') return;
+    let active = true;
+    let busy = false;
+    async function poll() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const info = await netboxRequest<NetBoxPeriodicStatus>('/periodic', {signal: AbortSignal.timeout(5000)});
+        if (!active || typeof info?.interval_seconds !== 'number' || !Array.isArray(info.pending)) return;
+        setNetboxPeriodic(info);
+        if (info.last_update && lastNetboxUpdate.current !== info.last_update) {
+          // The initial inventory fetch may still be running. Refresh after it
+          // completes, so the first observed checkpoint cannot be lost.
+          if (loadingInventory.current) await loadingInventory.current;
+          if (active) await reloadInventory();
+        }
+        lastNetboxUpdate.current = info.last_update;
+      } catch { if (active) setNetboxPeriodic(null); }
+      finally { busy = false; }
+    }
+    void poll();
+    const timer = window.setInterval(poll, 30_000);
+    document.addEventListener('visibilitychange', poll);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
+  }, [role, reloadInventory]);
+
 
   const reloadMonitoring = useCallback(() => {
     if (monitoringRequest.current) return;
@@ -1131,7 +1161,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             else openMonitoring(null);
           }} />
         </Suspense>}
-        {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} />}
+        {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} periodic={netboxPeriodic} onApplied={reloadInventory} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}

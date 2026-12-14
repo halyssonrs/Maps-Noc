@@ -299,6 +299,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 47) AS netbox_ca
     \ir /opt/soul/migrations/047_netbox_equipment_catalog.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 48) AS netbox_periodic_upgraded \gset
+\if :netbox_periodic_upgraded
+\else
+    \ir /opt/soul/migrations/048_netbox_periodic_sync.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -322,6 +328,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON noc.optical_edge TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.netbox_object, noc.netbox_prefix, noc.netbox_vlan,
     noc.netbox_ip_address, noc.netbox_connection, noc.netbox_preview TO soul_api;
 GRANT SELECT ON noc.integration_source, noc.transceiver_profile TO soul_api;
+GRANT SELECT, UPDATE ON noc.netbox_periodic_sync TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.external_reference, noc.zabbix_mapping,
     noc.zabbix_group, noc.zabbix_host, noc.zabbix_item, noc.zabbix_problem TO soul_api;
 GRANT SELECT, UPDATE ON noc.zabbix_sync TO soul_api;

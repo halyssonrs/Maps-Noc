@@ -101,6 +101,37 @@ services:
       - "127.0.0.1:8000:8000"
     networks: [data, api_ingress]
 
+  netbox-sync:
+    profiles: [netbox-sync]
+    build: ./apps/api
+    command: ["python", "-m", "app.netbox_periodic"]
+    depends_on:
+      inventory-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: soul_maps_noc
+      PGUSER: soul_api
+      SOUL_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+      NETBOX_URL: "${NETBOX_URL:-}"
+      NETBOX_TIMEOUT: "${NETBOX_TIMEOUT:-20}"
+      NETBOX_TOKEN_FILE: /run/soul-netbox/token
+      NETBOX_CA_BUNDLE: "${NETBOX_CA_BUNDLE:-}"
+    volumes:
+      - type: bind
+        source: ./.secrets/netbox
+        target: /run/soul-netbox
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets: [inventory_db_password]
+    networks: [data, api_ingress]
+
   incident-worker:
     profiles: [incidents]
     build: ./apps/api
