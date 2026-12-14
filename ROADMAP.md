@@ -602,3 +602,15 @@ comparação de mudanças e aprovação antes de aplicar. Não implementado nest
 ### Preparação do piloto Zabbix via VPN
 
 Roteiro dedicado à instalação base, com configuração local preservada, pré-testes HTTPS sem token e de leitura autenticada, validação de migrações e ativação exclusiva do coletor. Verificação de uma coleta live nova, recusa de escopo obrigatório indisponível e preservação do cache. Sem migração nova; a VPN do provedor, a conectividade real e os itens/hosts de uma PON ainda precisam ser homologados na VM. [Guia](docs/zabbix-vpn.md).
+
+
+## Importação de inventário com pendências NetBox (046–047)
+
+POPs com coordenadas desconhecidas entram com geometria nula, permitem
+abrir o ambiente interno pelo inventário e recebem a primeira localização
+confirmada sem deslocar ativos já localizados. Equipamentos auxiliares
+genéricos e modelos inequívocos do NetBox são materializados no catálogo;
+portas adicionais só entram quando a identidade local é inequívoca.
+Endereços de host mantêm a máscara. Conflitos físicos reais continuam
+exigindo revisão. Requer nova prévia após atualização.
+[Guia](docs/revisao-netbox.md).

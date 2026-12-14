@@ -38,7 +38,7 @@ export function incidentGeography(data: Inventory | null, row: Localization) {
     const cto = ctoId === undefined ? undefined : knownCtos.get(ctoId);
     const status = affected.has(onu) && !compared.has(onu) ? 'affected' :
       compared.has(onu) && !affected.has(onu) ? 'comparison' : null;
-    if (status && cto && ctoId !== undefined) {
+    if (status && cto?.geometry && ctoId !== undefined) {
       if (!byCto.has(ctoId)) byCto.set(ctoId, { code: cto.code, affected: 0, comparison: 0, distances: [] });
       const group = byCto.get(ctoId)!;
       group[status]++;
@@ -94,7 +94,7 @@ export function incidentCtoFeatures(data: Inventory | null, rows: Localization[]
   return data.assets.filter(asset => asset.kind === 'cto' && impacted.has(asset.id) &&
     validPosition(asset.geometry?.coordinates) && !(asset.geometry.coordinates[0] === 0 && asset.geometry.coordinates[1] === 0))
     .map(asset => ({
-      type: 'Feature', geometry: asset.geometry,
+      type: 'Feature', geometry: asset.geometry!,
       properties: { geo_kind: 'cto', geo_status: impactStatus.get(asset.id) ?? (comparison.has(asset.id) ? 'mixed' : 'affected'), cto_id: asset.id },
     }));
 }

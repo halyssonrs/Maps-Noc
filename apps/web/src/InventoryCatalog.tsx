@@ -9,7 +9,7 @@ import { colorStandards } from './cableLayout';
 import { ArchiveDialog, Modal, type DeletionTarget } from './deletionUi';
 import { constructionNames, inventoryTitles, matchesModel, requestInventory, type AssetKind, type CableTemplate, type EquipmentTemplate, type Inventory } from './inventory';
 
-const equipmentKinds = ['olt', 'cto', 'splitter', 'ont', 'splice', 'odf', 'dio', 'optical_module', 'rack', 'router', 'switch', 'server', 'patch_cord'] as const;
+const equipmentKinds = ['olt', 'cto', 'splitter', 'ont', 'splice', 'odf', 'dio', 'optical_module', 'rack', 'router', 'switch', 'server', 'patch_cord', 'equipment'] as const;
 const ethernetKinds: AssetKind[] = ['olt', 'router', 'switch', 'server', 'patch_cord'];
 const opticalKinds: AssetKind[] = ['cto', 'splitter', 'splice', 'odf', 'dio', 'optical_module', 'patch_cord'];
 

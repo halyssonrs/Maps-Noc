@@ -730,3 +730,22 @@ A prontidão exige 045.
 ### Ativação do coletor por VPN na instalação base
 
 A sobreposição opt-in `compose.zabbix-pilot.yaml` restringe o coletor a modo live com grupo(s) obrigatório(s) e conexão direta pela rede da VM, sem proxy. A sonda temporária tem a mesma configuração do coletor e valida primeiro versão HTTPS sem credencial, depois banco atualizado e métodos de leitura limitados. O script verifica checkout/projeto/volume existentes e usa o lock do atualizador. Não inicia dependências, não altera migrações nem ativa incidentes. A validação do cache verifica a origem namespace, grupos e timestamp de uma nova coleta; perda de visibilidade de grupos/hosts rejeita o snapshot completo e preserva o cache anterior. Não configura VPN nem TLS de origem. [Roteiro e aceitação](zabbix-vpn.md).
+
+
+## Localização pendente e catálogo a partir do NetBox
+
+A migração 046 admite geometria nula em POP e ativo associado a POP; APIs de
+cadastro manual continuam exigindo ponto. O gatilho de primeira localização
+propaga apenas para ativos ativos ainda sem geometria e preserva coordenadas
+existentes. Inventário e elevação de rack não dependem de geometria; mapa,
+busca geográfica, trilhas e sobreposições omitem pontos desconhecidos. Uma
+prévia com POP pendente pode receber localização válida da origem, sem
+tratar a ausência de coordenadas como divergência física.
+
+A migração 047 adiciona a categoria de equipamento genérico ao catálogo e
+inventário; o planejador vincula tipos NetBox a `equipment_template` somente
+com identidade única e usa interfaces físicas observadas, sem produzir
+conectores virtuais, fotos ou parâmetros ausentes. Atualização e adoção de
+modelo são protegidas pelo mesmo lock e snapshot de conciliação. O tipo
+`inet` guarda endereços IP reais com prefixo; o IP do ativo permanece host.
+Sem alterações nos sistemas externos. Ver [guia](revisao-netbox.md).

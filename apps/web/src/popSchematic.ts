@@ -4,7 +4,7 @@ import { inventoryTitles, type Inventory } from './inventory';
 import { handleId, type BoxNode, type End, type Side, type spliceDiagram, type Terminal } from './spliceDiagram';
 
 type SheetDiagram = Pick<ReturnType<typeof spliceDiagram>, 'nodes' | 'edges' | 'handles'>;
-const indoor = new Set(['olt', 'dio', 'odf', 'router', 'switch', 'server', 'splitter', 'patch_cord', 'optical_module']);
+const indoor = new Set(['olt', 'dio', 'odf', 'router', 'switch', 'server', 'splitter', 'patch_cord', 'optical_module', 'equipment']);
 
 function groupBy<T>(items: readonly T[], keyOf: (item: T) => number) {
   const groups = new Map<number, T[]>();

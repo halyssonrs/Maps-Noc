@@ -35,13 +35,13 @@ export function maintenanceFeatures(data: Inventory, snapshot: Snapshot, view: R
   }
   const visibleLinks = new Set(view.backbone.map(link => link.id));
   return { type: 'FeatureCollection', features: [
-    ...data.sites.filter(row => visible.pop && view.sites.has(row.id) && sites.has(row.id)).map(row =>
-      ({ type: 'Feature' as const, geometry: row.geometry, properties: { scope: 'pop' } })),
-    ...data.assets.filter(row => (visible.pop && row.kind === 'olt' && markedOlts.has(row.id)) ||
-       (visible.cto && row.kind === 'cto' && ctos.has(row.id) && snapshot.scope_assets[row.id]?.some(port => portsById.has(port)))).map(row =>
-      ({ type: 'Feature' as const, geometry: row.geometry, properties: { scope: row.kind } })),
+    ...data.sites.filter(row => row.geometry && visible.pop && view.sites.has(row.id) && sites.has(row.id)).map(row =>
+      ({ type: 'Feature' as const, geometry: row.geometry!, properties: { scope: 'pop' } })),
+    ...data.assets.filter(row => row.geometry && ((visible.pop && row.kind === 'olt' && markedOlts.has(row.id)) ||
+       (visible.cto && row.kind === 'cto' && ctos.has(row.id) && snapshot.scope_assets[row.id]?.some(port => portsById.has(port))))).map(row =>
+      ({ type: 'Feature' as const, geometry: row.geometry!, properties: { scope: row.kind } })),
     ...data.backbone.filter(row => visible.backbone && visibleLinks.has(row.id) && links.has(row.id)).map(row =>
-      ({ type: 'Feature' as const, geometry: row.geometry, properties: { scope: 'backbone' } })),
+      ({ type: 'Feature' as const, geometry: row.geometry!, properties: { scope: 'backbone' } })),
   ] };
 }
 

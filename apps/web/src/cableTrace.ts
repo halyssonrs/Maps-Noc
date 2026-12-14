@@ -101,16 +101,16 @@ export function indexCableTrace(data: Inventory) {
     const seedPorts = [path.segment.upstream_port_id, path.segment.downstream_port_id];
     for (const id of [...seedPorts, ...walks.flatMap(walk => [...walk.ids])]) {
       const asset = assets.get(ports.get(id)?.asset_id ?? -1);
-      if (!asset || assetIds.has(asset.id)) continue;
+      if (!asset?.geometry || assetIds.has(asset.id)) continue;
       assetIds.add(asset.id);
       features.push({ type: 'Feature', properties: { kind: 'trace', asset: asset.code }, geometry: asset.geometry });
     }
-    const gaps = new Map<number, { description: string; reason: string; geometry: Inventory['assets'][number]['geometry'] }>();
+    const gaps = new Map<number, { description: string; reason: string; geometry: NonNullable<Inventory['assets'][number]['geometry']> }>();
     for (const { ends } of walks) for (const end of ends) {
       if (end.outcome !== 'gap') continue;
       const port = ports.get(end.id);
       const asset = port && assets.get(port.asset_id);
-      if (asset) gaps.set(end.id, { description: description(port), reason: end.reason, geometry: asset.geometry });
+      if (asset?.geometry) gaps.set(end.id, { description: description(port), reason: end.reason, geometry: asset.geometry });
     }
     for (const [id, { description: label, geometry, reason }] of gaps) features.push({
       type: 'Feature', geometry, properties: { kind: 'trace-gap', port_id: id, label, reason },

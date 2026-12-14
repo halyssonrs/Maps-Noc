@@ -45,6 +45,7 @@ interface Props {
   onOpenPort: (port: Port) => void;
   onOpenCable: (id: number) => void;
   onOpenBox: (id: number) => void;
+  onOpenPop: (id: number) => void;
 }
 
 function entries(data: Inventory, kind: InventoryKind): EditableRecord[] {
@@ -120,7 +121,7 @@ function archiveEntityFor(kind: InventoryKind): DeletionTarget['entity'] | null 
   return table === 'ports' ? null : table;
 }
 
-export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOnly, canUndoImport, trace, onClose, onReload, onPick, onTrace, onCenter, onGeogridMap, onOpenPort, onOpenCable, onOpenBox, registration, projectId, onProject }: Props) {
+export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOnly, canUndoImport, trace, onClose, onReload, onPick, onTrace, onCenter, onGeogridMap, onOpenPort, onOpenCable, onOpenBox, onOpenPop, registration, projectId, onProject }: Props) {
   const [tab, setTab] = useState<'register' | 'catalog' | 'links' | 'trace' | 'projects' | 'history' | 'migration'>('register');
   const [kind, setKind] = useState<InventoryKind>(registration?.kind ?? 'pop');
   const [query, setQuery] = useState('');
@@ -229,6 +230,8 @@ export function InventoryPanel({ data, loading, loadError, picking, mapPreviewOn
                     }}><Trash2 size={14} /></button>}
                 </div></div>
                 {'name' in record && record.name !== code && <p>{record.name}</p>}
+                {'geometry' in record && !geometry && <small role="status">Localização pendente · não exibido no mapa</small>}
+                {kind === 'pop' && <button type="button" className="inv-secondary" onClick={() => onOpenPop(record.id)}>Abrir POP · {code}</button>}
                 {record.catalog_code && <small>Código de catálogo: {record.catalog_code}</small>}
                 {pop && <small>POP {pop.code}</small>}
                 {mount && <small>Suporte {mount.code}</small>}

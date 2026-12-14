@@ -216,7 +216,7 @@ def validate_port_type(kind, data):
         if kind != "olt" or data.direction != "out":
             raise HTTPException(422, "Uma porta PON deve ser uma saída da OLT.")
     elif data.kind == "ethernet":
-        if kind not in ("olt", "switch", "router", "server", "patch_cord"):
+        if kind not in ("olt", "switch", "router", "server", "patch_cord", "equipment"):
             raise HTTPException(
                 422, "Essa categoria de equipamento não aceita interfaces Ethernet."
             )
@@ -233,6 +233,7 @@ def validate_port_type(kind, data):
             "odf",
             "patch_cord",
             "optical_module",
+            "equipment",
         ):
             raise HTTPException(
                 422, "Essa categoria de equipamento não aceita portas ópticas."
@@ -505,6 +506,7 @@ def create_asset(data: AssetCreate, db: Database):
                 "server",
                 "dio",
                 "optical_module",
+                "equipment",
             ):
                 raise HTTPException(
                     422, "Este equipamento não pode ser alojado em rack."
@@ -860,7 +862,7 @@ TABLES = {
 
 @inventory.patch("/{kind}/{record_id}")
 def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
-    if (kind == "customers" and data.point is not None) or (
+    if (kind in ("customers", "sites") and data.point is not None) or (
         kind == "assets" and "serial_number" in data.model_fields_set
     ):
         lock_topology(db)
@@ -990,6 +992,7 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
                     "server",
                     "dio",
                     "optical_module",
+                    "equipment",
                 ):
                     raise HTTPException(
                         422, "Este equipamento não pode ser alojado em rack."

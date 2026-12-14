@@ -989,6 +989,16 @@ explícito e dados vencidos/ausentes ficam desconhecidos. Configure
 opcionalmente o arquivo JSON de mapeamentos no ambiente da API.
 [Guia de configuração](docs/monitoramento-optico-backbone.md).
 
+### Importação de inventário NetBox com localização pendente
+
+Migrações 046–047: POP sem coordenadas entra no inventário e pode ter rack,
+equipamentos, portas e posições válidas importados. Abra em **Inventário →
+Cadastro → POP → Abrir POP**; o marcador só aparece após informar coordenadas
+reais. Modelos inequívocos entram no catálogo, e equipamentos sem categoria
+específica têm uma categoria genérica. A prévia continua obrigatória,
+sem sobrescrever identidades, conexões ou coordenadas conhecidas.
+[Guia](docs/revisao-netbox.md#importação-de-registros-novos-e-pendências-cadastrais-04647).
+
 ### Revisão incremental do NetBox
 
 Em **NetBox → Importar → Analisar e criar prévia**, confira a comparação

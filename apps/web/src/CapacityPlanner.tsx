@@ -141,7 +141,7 @@ export function CapacityPlanner({ inventory, onLocate }: {
       <small>Capacidade declarada: {ctoData.declared ?? 'não cadastrada'} · {ctoData.usable.length} saídas alimentadas sem ligação de saída registrada</small>
       {!ctoData.selectedFeed && <p className="inv-muted">Não há alimentação inequívoca documentada pela PON selecionada.</p>}
       {ctoData.usable.length > 0 && <small>Saídas: {compact(ctoData.usable.map(p => ix.assets.get(p.asset_id)?.code + ' / ' + p.label))}</small>}
-      {onLocate && <button type="button" className="inv-secondary" onClick={() => onLocate(cto.geometry.coordinates)}>Ver CTO no mapa</button>}
+      {onLocate && cto.geometry && <button type="button" className="inv-secondary" onClick={() => { if (cto.geometry) onLocate(cto.geometry.coordinates); }}>Ver CTO no mapa</button>}
     </article>}
     <div className="inv-form inv-grid">
       <Numeric title="Novos clientes projetados" max={100000} value={customers} onChange={setCustomers} />

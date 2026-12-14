@@ -4,7 +4,7 @@ Regras deliberadas:
 
 - nunca remove registros locais;
 - nunca sobrescreve campo local já preenchido;
-- exige coordenada para criar site/equipamento no GIS;
+- permite inventário sem coordenadas, sem publicar ponto fictício no GIS;
 - usa IDs do NetBox como chave de idempotência;
 - separa criação, atualização de campos vazios, preservação e conflito.
 """
@@ -15,11 +15,11 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from ipaddress import ip_interface
 from typing import Any
 
-from .netbox_rack_plan import add_placements
+from .netbox_rack_plan import add_placements, number_in_u
 
 
 @dataclass
@@ -178,13 +178,15 @@ def _device_kind(device: dict[str, Any]) -> str | None:
     manufacturer = _text(_manufacturer(dtype).get("name"))
     role = _device_role(device)
     text = f"{device.get('name', '')} {role} {model} {manufacturer}".lower()
-    if "dio" in text or "distribution frame" in text or "patch panel" in text:
+    if re.search(r"\b(?:baterias?|batter(?:y|ies)|ups|nobreak|retificador|rectifier|power supply|fonte)\b", text):
+        return "equipment"
+    if re.search(r"\bdio\b", text) or "distribution frame" in text or "patch panel" in text:
         return "odf"
-    if "onu" in text or "optical network terminal" in text:
+    if re.search(r"\b(?:onu|ont)\b", text) or "optical network terminal" in text:
         return "ont"
     if "olt" in text:
         return "olt"
-    if "router" in text or "firewall" in text or "gateway" in text:
+    if "router" in text or "roteador" in text or "firewall" in text or "gateway" in text:
         return "router"
     if "switch" in text:
         return "switch"
@@ -192,11 +194,18 @@ def _device_kind(device: dict[str, Any]) -> str | None:
         return "server"
     if "splitter" in text or "divisor" in text:
         return "splitter"
-    if "cto" in text:
+    if re.search(r"\bcto\b", text):
         return "cto"
     if "splice" in text or "emenda" in text:
         return "splice"
-    return None
+    return "equipment"
+
+
+def _supports_import_port(asset_kind: str, port_kind: str) -> bool:
+    if port_kind == "ethernet":
+        return asset_kind in {"olt", "switch", "router", "server", "patch_cord", "equipment"}
+    return asset_kind in {"olt", "switch", "router", "dio", "splitter", "cto", "splice", "ont",
+                          "odf", "patch_cord", "optical_module", "equipment"}
 
 
 def _interface_kind(interface: dict[str, Any]) -> str:
@@ -217,7 +226,7 @@ def _primary_ip(device: dict[str, Any]) -> str | None:
     for key in ("primary_ip", "primary_ip4", "primary_ip6"):
         value = _dict(device.get(key))
         if value.get("address"):
-            return _text(value.get("address"))
+            return _ip_identity(value.get("address")) or None
     return None
 
 
@@ -256,9 +265,18 @@ def _site_coordinates(site: dict[str, Any]) -> tuple[float, float] | None:
         lat, lon = float(latitude), float(longitude)
     except (TypeError, ValueError):
         return None
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lon, lat) == (0, 0):
         return None
     return lon, lat
+
+
+def _pending_site(row: dict[str, Any]) -> bool:
+    return "longitude" in row and "latitude" in row and row["longitude"] is None and row["latitude"] is None
+
+
+def coordinate_payload(coords: tuple[float, float] | None) -> dict[str, float | None]:
+    return {"longitude": coords[0] if coords is not None else None,
+            "latitude": coords[1] if coords is not None else None}
 
 
 def _identity(value: Any) -> str:
@@ -288,7 +306,7 @@ def reconcile_stamp(local: LocalState) -> str:
         "review_snapshots": sorted((kind, rid, snapshot) for (kind, rid), snapshot in local.review_snapshots.items()),
         "links": sorted((kind, remote, local_type, local_id)
                         for (kind, remote), (local_type, local_id) in local.objects.items()
-                        if kind in ("site", "device", "interface", "rack", "connection")),
+                        if kind in ("site", "device", "interface", "rack", "connection", "device_type")),
     }
     return hashlib.sha256(json.dumps(data, default=str, sort_keys=True).encode()).hexdigest()
 
@@ -296,6 +314,22 @@ def reconcile_stamp(local: LocalState) -> str:
 def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Plan:
     """Monta o plano de importação a partir dos dados lidos e do estado local."""
     items: list[PlanItem] = []
+    full_types = {_object_id(row): row for row in dump.device_types}
+    inconsistent_devices = set()
+    enriched_devices = []
+    for device in dump.devices:
+        brief = _device_type(device)
+        full = full_types.get(_object_id(brief), {})
+        brief_vendor = _manufacturer(brief)
+        full_vendor = _manufacturer(full)
+        if ((_identity(brief.get("model")) and _identity(full.get("model"))
+             and _identity(brief.get("model")) != _identity(full.get("model")))
+            or (_identity(brief_vendor.get("name")) and _identity(full_vendor.get("name"))
+                and _identity(brief_vendor.get("name")) != _identity(full_vendor.get("name")))):
+            inconsistent_devices.add(_object_id(device))
+        enriched_devices.append({**device, "device_type": {**full, **brief,
+            "manufacturer": {**full_vendor, **brief_vendor}}})
+    dump = replace(dump, devices=enriched_devices)
     used_codes = {_text(site.get("code")).casefold() for site in local.sites}
     used_codes.update(_text(asset.get("code")).casefold() for asset in local.assets)
 
@@ -309,11 +343,7 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         used_codes.add(candidate)
         return candidate
 
-    site_by_id = {_number(s.get("id")): s for s in dump.sites if _number(s.get("id")) is not None}
     local_sites = {s["id"]: s for s in local.sites}
-
-    def site_record(site_id: int | None) -> dict[str, Any]:
-        return site_by_id.get(site_id, {})
 
     def site_selected(site_id: int | None) -> bool:
         return options.selected_site_ids is None or (site_id is not None and site_id in options.selected_site_ids)
@@ -356,7 +386,15 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 add("site", site_id, "conflict", name, detail="POP local arquivado, ausente ou com vínculo duplicado.",
                     conflicts=["pop_vinculo_invalido"])
             else:
-                add("site", site_id, "skip", name, local_id=existing[1], adopt_link=existing[0] != "site")
+                local_id = existing[1]
+                coords = _site_coordinates(site)
+                if coords is not None and _pending_site(local_sites[local_id]):
+                    add("site", site_id, "update", name, local_id=local_id,
+                        payload={"longitude": coords[0], "latitude": coords[1]},
+                        detail="Preencher localização pendente do POP e equipamentos ainda sem posição.")
+                else:
+                    add("site", site_id, "skip", name, local_id=local_id, adopt_link=existing[0] != "site",
+                        detail="Localização pendente; inventário preservado." if _site_coordinates(local_sites[local_id]) is None else "")
             continue
         local_candidates = site_candidates(site_id, name)
         if len(local_candidates) > 1 or remote_site_names[_identity(name)] > 1 or (
@@ -368,18 +406,21 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         if local_candidates:
             local_id = local_candidates[0]["id"]
             site_claims[local_id] += 1
-            add("site", site_id, "skip", name, local_id=local_id,
-                detail="Vincular ao POP local sem alterar o cadastro.", adopt_link=True)
+            coords = _site_coordinates(site)
+            local_pop = local_sites[local_id]
+            if coords is not None and _pending_site(local_pop):
+                add("site", site_id, "update", name, local_id=local_id, adopt_link=True,
+                    payload={"longitude": coords[0], "latitude": coords[1]},
+                    detail="Vincular ao POP local e preencher apenas a localização pendente.")
+            else:
+                add("site", site_id, "skip", name, local_id=local_id,
+                    detail="Vincular ao POP local sem alterar o cadastro.", adopt_link=True)
             continue
         coords = _site_coordinates(site)
-        if coords is None:
-            add("site", site_id, "conflict", name, detail="O site NetBox não tem latitude/longitude válida.",
-                conflicts=["sem_coordenadas"])
-            continue
-        add("site", site_id, "create", name, payload={
-            "code": unique_code(_slug(name, f"nb-{site_id}"), site_id),
-            "name": name, "longitude": coords[0], "latitude": coords[1],
-        })
+        add("site", site_id, "create", name,
+            detail="Cadastrar POP com localização pendente; visível no inventário, não no mapa." if coords is None else "",
+            payload={"code": unique_code(_slug(name, f"nb-{site_id}"), site_id),
+                     "name": name, **coordinate_payload(coords)})
 
     # Locais e racks (registro / GIS)
     for location in dump.locations:
@@ -398,9 +439,11 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
     site_items = {item.netbox_id: item for item in items if item.object_type == "site"}
     def site_coords(site_id):
         item = site_items.get(site_id)
-        return _site_coordinates(site_record(site_id)) or _site_coordinates(
-            local_sites.get(item.local_id, {}) if item else {},
-        )
+        if not item:
+            return None
+        if item.action in ("create", "update"):
+            return _site_coordinates(item.payload)
+        return _site_coordinates(local_sites.get(item.local_id, {}))
 
     local_racks = {asset["id"]: asset for asset in local.assets if asset["kind"] == "rack"}
     claimed_racks = {record[1] for (kind, _), record in local.objects.items()
@@ -454,12 +497,10 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
             same = all(saved.get(field) == payload[field] for field in ("start_unit", "descending"))
             add("rack", rack_id, "skip" if same and existing and existing[0] == "asset" else "update", name,
                 local_id=linked, detail="Rack local preservado; desenho da elevação lido do NetBox.", payload=payload)
-        elif coords is not None:
-            add("rack", rack_id, "create", name, payload={**payload,
-                "code": unique_code(f"RK-{name}", rack_id), "longitude": coords[0], "latitude": coords[1]})
         else:
-            add("rack", rack_id, "conflict", name, detail="Não há coordenadas para cadastrar o rack.",
-                conflicts=["sem_coordenadas"])
+            add("rack", rack_id, "create", name,
+                detail="Cadastrar rack no POP; localização pendente." if coords is None else "",
+                payload={**payload, "code": unique_code(f"RK-{name}", rack_id), **coordinate_payload(coords)})
 
     for manufacturer in dump.manufacturers:
         manufacturer_id = _number(manufacturer.get("id"))
@@ -474,9 +515,44 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         add("manufacturer", manufacturer_id, "create", name, payload={"name": name})
 
     # Modelos de equipamento (registro; não sobrescreve o catálogo local)
-    templates_by_identity = {
-        (_text(t.get("vendor")).lower(), _text(t.get("model")).lower()): t for t in local.templates
-    }
+    templates_by_identity = defaultdict(list)
+    for template in local.templates:
+        templates_by_identity[(_identity(template.get("vendor")), _identity(template.get("model")))].append(template)
+    devices_by_type = defaultdict(list)
+    for device in dump.devices:
+        if site_selected(_site_id(device.get("site"))) and _object_id(device) not in inconsistent_devices:
+            devices_by_type[_object_id(device.get("device_type"))].append(device)
+    type_by_identity = Counter(
+        (_identity(_manufacturer(t).get("name")), _identity(t.get("model"))) for t in dump.device_types
+    )
+    planned_templates = set()
+    local_template_names = {_identity(t.get("name")) for t in local.templates}
+    for_template_interfaces = defaultdict(list)
+    for interface in dump.interfaces:
+        for_template_interfaces[_object_id(interface.get("device"))].append(interface)
+
+    def catalog_ports(devices):
+        profiles = []
+        for device in devices:
+            ports = {}
+            for interface in for_template_interfaces.get(_object_id(device), ()):
+                typ = _text(_dict(interface.get("type")).get("value")).lower()
+                label = _text(interface.get("name"))
+                if not typ or typ in {"virtual", "lag", "bridge", "other"}:
+                    continue
+                kind = _interface_kind(interface)
+                if not _supports_import_port(_device_kind(device), kind):
+                    continue
+                if kind == "ethernet" and not re.search(r"base-t(?:x)?$", typ):
+                    continue
+                key = _identity(label)
+                if not key or len(label) > 80 or key in ports:
+                    return []
+                ports[key] = {"label": label, "kind": kind, "direction": "in" if _device_kind(device) == "ont" else "out"}
+            profiles.append(ports)
+        if not profiles or len(profiles[0]) > 256 or any(p != profiles[0] for p in profiles):
+            return []
+        return [port for _, port in sorted(profiles[0].items())]
     for device_type in dump.device_types:
         dtype_id = _number(device_type.get("id"))
         if dtype_id is None:
@@ -485,15 +561,48 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         manufacturer = _manufacturer(device_type)
         vendor = _text(manufacturer.get("name"))
         model = _text(device_type.get("model")) or f"Modelo {dtype_id}"
-        if existing:
-            add("device_type", dtype_id, "skip", model, local_id=existing[1],
-                detail="Já existe no inventário local.")
-            continue
-        matched = templates_by_identity.get((vendor.lower(), model.lower()))
-        add("device_type", dtype_id, "create", model, payload={
-            "manufacturer": vendor, "model": model,
-            "local_template_id": _number(matched.get("id")) if matched else None,
-        })
+        key = (_identity(vendor), _identity(device_type.get("model")))
+        matches = templates_by_identity[key]
+        devices = devices_by_type[dtype_id]
+        kinds = {_device_kind(device) for device in devices}
+        kind = next(iter(kinds)) if len(kinds) == 1 else None
+        matched = matches[0] if len(matches) == 1 and matches[0].get("kind") == kind and not matches[0].get("deleted_at") else None
+        title = f"{vendor} {model}"
+        payload = {"manufacturer": vendor, "model": model}
+        if existing and existing[0] == "equipment_template":
+            linked_template = next((t for t in local.templates if t["id"] == existing[1]), None)
+            if (not linked_template or linked_template.get("deleted_at")
+                or (_identity(linked_template.get("vendor")), _identity(linked_template.get("model"))) != key
+                or (kind is not None and linked_template.get("kind") != kind)):
+                add("device_type", dtype_id, "conflict", model,
+                    detail="Modelo vinculado ausente, arquivado ou divergente. Revise o catálogo.",
+                    conflicts=["modelo_vinculo_invalido"])
+            else:
+                add("device_type", dtype_id, "skip", model, local_id=existing[1],
+                    detail="Preserva o modelo associado anteriormente.")
+        elif matched or (
+            not matches and all(key) and type_by_identity[key] == 1 and kind
+            and kind not in {"cto", "rack", "pole"} and len(title) <= 160
+            and _identity(title) not in local_template_names
+            and all(
+                _identity(_manufacturer(_device_type(device)).get("name")) == key[0]
+                and _identity(_device_type(device).get("model")) == key[1]
+                for device in devices
+            )
+        ):
+            height = number_in_u(device_type.get("u_height"))
+            payload.update({"catalog_kind": kind, "catalog_name": title,
+                            "rack_height_u": int(height) if height and height.is_integer() and height <= 60 else None,
+                            "local_template_id": matched["id"] if matched else None,
+                            "ports": catalog_ports(devices) if not matched else []})
+            planned_templates.add(dtype_id)
+            local_template_names.add(_identity(title))
+            add("device_type", dtype_id, "update" if existing else "create", model, payload=payload,
+                detail="Vincular modelo existente no catálogo." if matched else "Cadastrar no catálogo local.")
+        else:
+            add("device_type", dtype_id, "skip" if existing else "create", model,
+                local_id=existing[1] if existing else None, payload=payload,
+                detail="Somente referência NetBox: modelo sem identidade ou categoria única.")
 
     # Equipamentos
     asset_by_id = {asset["id"]: asset for asset in local.assets}
@@ -542,20 +651,10 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
             add("device", device_id, "conflict", name, detail="Resolva o POP antes de vincular o equipamento.",
                 conflicts=["pop_nao_resolvido"])
             continue
-        if existing:
-            asset = asset_by_id.get(existing[1])
-            if not asset or asset.get("site_id") != local_site or device_claims[existing[1]] > 1:
-                add("device", device_id, "conflict", name, detail="Vínculo anterior ausente, divergente de POP ou duplicado.",
-                    conflicts=["equipamento_vinculo_invalido"])
-            else:
-                device_local_ids[device_id] = existing[1]
-                add("device", device_id, "skip", name, local_id=existing[1], detail="Preserva vínculo por ID NetBox.",
-                    adopt_link=existing[0] != "asset")
-            continue
-        coords = site_coords(site_id)
-        if coords is None:
-            add("device", device_id, "conflict", name, detail="O equipamento não está em um site com coordenadas.",
-                conflicts=["sem_coordenadas"])
+        if device_id in inconsistent_devices:
+            add("device", device_id, "conflict", name,
+                detail="Modelo ou fabricante diverge do tipo de dispositivo retornado pelo NetBox.",
+                conflicts=["equipamento_ambiguo"])
             continue
         dtype = _device_type(device)
         manufacturer = _manufacturer(dtype)
@@ -564,7 +663,35 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         serial = _text(device.get("serial"))
         serial_key = _identity(serial)
         kind = _device_kind(device)
-        template = templates_by_identity.get((vendor.lower(), model.lower())) if vendor and model else None
+        matches = templates_by_identity[(_identity(vendor), _identity(model))] if vendor and model else []
+        template = matches[0] if len(matches) == 1 and matches[0].get("kind") == kind and not matches[0].get("deleted_at") else None
+        if existing:
+            asset = asset_by_id.get(existing[1])
+            if not asset or asset.get("site_id") != local_site or device_claims[existing[1]] > 1:
+                add("device", device_id, "conflict", name, detail="Vínculo anterior ausente, divergente de POP ou duplicado.",
+                    conflicts=["equipamento_vinculo_invalido"])
+            elif asset.get("kind") != kind or any(
+                value and asset.get(column) and _identity(value) != _identity(asset[column])
+                for column, value in (("vendor", vendor), ("model", model), ("serial_number", serial))
+            ):
+                add("device", device_id, "conflict", name,
+                    detail="A identidade física do equipamento vinculado diverge. Revise a categoria, fabricante, modelo e série.",
+                    conflicts=["equipamento_ambiguo"])
+            else:
+                fields = {}
+                if (not asset.get("template_id") and vendor and model
+                        and _identity(asset.get("vendor")) == _identity(vendor)
+                        and _identity(asset.get("model")) == _identity(model)):
+                    if template:
+                        fields["template_id"] = template["id"]
+                    elif _object_id(dtype) in planned_templates:
+                        fields["template_netbox_id"] = _object_id(dtype)
+                device_local_ids[device_id] = existing[1]
+                add("device", device_id, "update" if fields else "skip", name, local_id=existing[1],
+                    detail="Vincular modelo ao equipamento existente sem alterar as conexões." if fields else "Preserva vínculo por ID NetBox.",
+                    fields=fields, adopt_link=existing[0] != "asset")
+            continue
+        coords = site_coords(site_id)
         name_key = _identity(name)
         ip_key = _ip_identity(_primary_ip(device))
         serial_matches = asset_by_serial[serial_key] if serial_key else []
@@ -600,23 +727,30 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 fields["ip_address"] = _primary_ip(device)
             if not local_asset.get("template_id") and template:
                 fields["template_id"] = _number(template.get("id"))
+            elif (not local_asset.get("template_id") and _object_id(dtype) in planned_templates
+                  and _identity(local_asset.get("vendor")) == _identity(vendor)
+                  and _identity(local_asset.get("model")) == _identity(model)):
+                fields["template_netbox_id"] = _object_id(dtype)
             local_id = local_asset["id"]
             device_claims[local_id] += 1
             device_local_ids[device_id] = local_id
             add("device", device_id, "update" if fields else "skip", name, local_id=local_id,
                 detail="Vincular ao equipamento local; IDs, portas e conexões preservados.", fields=fields, adopt_link=True)
             continue
-        if kind is None:
-            add("device", device_id, "conflict", name, detail="Tipo de equipamento não mapeado para inventário local.",
-                conflicts=["tipo_nao_mapeado"])
+        if kind in ("cto", "splice"):
+            add("device", device_id, "conflict", name,
+                detail="Caixa aérea precisa de um poste local confirmado antes do cadastro.",
+                conflicts=["suporte_nao_documentado"])
             continue
         code = unique_code(name, device_id)
-        add("device", device_id, "create", name, payload={
+        add("device", device_id, "create", name,
+            detail="Cadastrar equipamento no POP; localização pendente." if coords is None else "", payload={
             "code": code, "kind": kind, "site_netbox_id": site_id, "name": name,
             "vendor": vendor or None, "model": model or None, "serial_number": serial or None,
             "ip_address": _primary_ip(device),
             "template_id": _number(template.get("id")) if template else None,
-            "longitude": coords[0], "latitude": coords[1],
+            "template_netbox_id": _object_id(dtype) if _object_id(dtype) in planned_templates else None,
+            **coordinate_payload(coords),
         })
         device_local_ids[device_id] = None
 
@@ -625,6 +759,9 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
 
     # Interfaces: only exact unique labels can be linked to an existing port.
     included_devices = set(device_local_ids)
+    device_kinds = {item.netbox_id: (item.payload.get("kind") or
+                    asset_by_id.get(item.local_id, {}).get("kind"))
+                    for item in items if item.object_type == "device" and item.action != "conflict"}
     local_ports: dict[int, list] = defaultdict(list)
     port_by_id = {port["id"]: port for port in local.ports}
     for port in local.ports:
@@ -633,6 +770,33 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                           if obj == "interface" and local_id is not None)
     remote_labels = Counter((_site_id(_dict(interface.get("device")).get("id")), _identity(interface.get("name")))
                             for interface in dump.interfaces)
+    def all_existing_ports_accounted(device_id, asset_id):
+        matched_local = set()
+        rows = for_template_interfaces.get(device_id, ())
+        for row in rows:
+            if _choice(row.get("type")).lower() in {"virtual", "lag", "bridge", "other"}:
+                continue
+            label = _identity(row.get("name"))
+            external = _number(row.get("id"))
+            if not label or external is None or remote_labels[(device_id, label)] != 1:
+                return False
+            link = mapped("interface", external)
+            matches = ([port_by_id.get(link[1])] if link else
+                       [p for p in local_ports[asset_id] if _identity(p.get("label")) == label])
+            if not matches:
+                continue
+            kind = _interface_kind(row)
+            compatible = {kind, "pon"} if kind == "optical" else {kind}
+            if (len(matches) != 1 or matches[0] is None or matches[0].get("asset_id") != asset_id
+                    or matches[0].get("kind", kind) not in compatible
+                    or matches[0]["id"] in matched_local
+                    or (port_claims[matches[0]["id"]] != (1 if link else 0))):
+                return False
+            matched_local.add(matches[0]["id"])
+        return matched_local == {p["id"] for p in local_ports[asset_id]}
+
+    accounted = {device_id: all_existing_ports_accounted(device_id, asset_id)
+                 for device_id, asset_id in device_local_ids.items() if asset_id is not None}
     for interface in dump.interfaces:
         interface_id = _number(interface.get("id"))
         device = _dict(interface.get("device"))
@@ -655,6 +819,11 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 add("interface", interface_id, "skip", label, local_id=existing[1],
                     detail="Preserva vínculo da porta pelo ID NetBox.", adopt_link=existing[0] != "port")
             continue
+        type_value = _choice(interface.get("type")).lower()
+        if type_value in {"virtual", "lag", "bridge", "other"}:
+            add("interface", interface_id, "skip", label,
+                detail="Interface lógica ou sem tipo físico confirmado; não cria porta de equipamento.")
+            continue
         label_key = _identity(label)
         matches = [p for p in local_ports[asset_id] if _identity(p.get("label")) == label_key]
         kind = _interface_kind(interface)
@@ -662,15 +831,20 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
         compatible = {kind, "pon"} if kind == "optical" else {kind}
         if (remote_labels[(device_id, label_key)] > 1 or len(matches) > 1
             or (matches and (port_claims[matches[0]["id"]] or matches[0].get("kind", kind) not in compatible))
-            or (local_ports[asset_id] and not matches)):
+            or (local_ports[asset_id] and not matches and not accounted.get(device_id))):
             add("interface", interface_id, "conflict", label,
-                detail="Confira rótulo, tipo ou vínculo da porta local. Portas adicionais em equipamento já cabeado não são inferidas.",
+                detail="Confira rótulo, tipo ou vínculo da porta local. Uma nova porta só é criada se todas as portas locais estiverem identificadas sem ambiguidade.",
                 conflicts=["porta_ambigua"])
             continue
         if matches:
             local_id = matches[0]["id"]
             port_claims[local_id] += 1
             add("interface", interface_id, "skip", label, local_id=local_id, detail="Vincular à porta existente, sem alterar conexões.", adopt_link=True)
+            continue
+        if not _supports_import_port(device_kinds.get(device_id), kind):
+            add("interface", interface_id, "conflict", label,
+                detail="O tipo físico de interface não é compatível com a categoria local; revise antes de cadastrar.",
+                conflicts=["tipo_porta_incompativel"])
             continue
         add("interface", interface_id, "create", label, payload={
             "device_netbox_id": device_id, "label": label, "kind": kind,
@@ -684,6 +858,11 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
             ip_id = _number(ip.get("id"))
             address = _text(ip.get("address"))
             if ip_id is None or not address:
+                continue
+            try:
+                address = str(ip_interface(address))
+            except ValueError:
+                add("ip_address", ip_id, "conflict", address, detail="Endereço IP inválido na origem.", conflicts=["ip_invalido"])
                 continue
             existing = mapped("ip_address", ip_id)
             if existing:

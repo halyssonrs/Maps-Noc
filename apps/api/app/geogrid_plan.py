@@ -180,6 +180,8 @@ def candidate(row, options):
 
 def signature(record):
     geometry = record["geometry"]
+    if geometry is None:
+        return record["kind"], normalized(record["name"]), None
     if geometry["type"] == "LineString":
         points = tuple(tuple(round(n, 7) for n in point) for point in geometry["coordinates"])
         location = min(points, points[::-1])

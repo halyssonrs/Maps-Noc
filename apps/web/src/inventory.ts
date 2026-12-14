@@ -16,10 +16,10 @@ export interface LocationRecord {
   code: string;
   name: string;
   notes: string;
-  geometry: PointGeometry;
+  geometry: PointGeometry | null;
 }
 
-export type AssetKind = 'olt' | 'pole' | 'splice' | 'cto' | 'splitter' | 'ont' | 'odf' | 'router' | 'switch' | 'rack' | 'dio' | 'server' | 'patch_cord' | 'optical_module';
+export type AssetKind = 'olt' | 'pole' | 'splice' | 'cto' | 'splitter' | 'ont' | 'odf' | 'router' | 'switch' | 'rack' | 'dio' | 'server' | 'patch_cord' | 'optical_module' | 'equipment';
 export type LinkKind = 'fiber' | 'split' | 'patch';
 export type InventoryKind = 'pop' | AssetKind | 'pon' | 'optical' | 'cable' | 'customer';
 export type CatalogKind = InventoryKind | 'ethernet' | 'service' | 'backbone';
@@ -343,7 +343,7 @@ export function nearestPole(
   if (!data) return undefined;
   let closest: { asset: Asset; distance: number } | undefined;
   for (const asset of data.assets) {
-    if (asset.kind !== 'pole') continue;
+    if (asset.kind !== 'pole' || !asset.geometry) continue;
     const distance = distanceMeters(point, asset.geometry.coordinates);
     if (distance <= maxMeters && (!closest || distance < closest.distance)) {
       closest = { asset, distance };
@@ -359,7 +359,7 @@ export interface TraceStep {
   asset_kind: AssetKind;
   asset_code: string;
   asset_name: string;
-  geometry: PointGeometry;
+  geometry: PointGeometry | null;
   next_kind: LinkKind | null;
   continuous?: boolean;
   cable_code: string | null;
@@ -373,7 +373,7 @@ export const inventoryTitles: Record<InventoryKind, string> = {
   pop: 'POP', olt: 'OLT', pon: 'Porta PON', pole: 'Poste', cable: 'Cabo óptico',
   splice: 'Caixa de emenda', cto: 'CTO', splitter: 'Splitter', ont: 'ONU',
   customer: 'Cliente', optical: 'Porta óptica', odf: 'DIO', router: 'Roteador', switch: 'Switch',
-  rack: 'Rack', dio: 'DIO', server: 'Servidor', patch_cord: 'Patch cord', optical_module: 'Módulo óptico',
+  rack: 'Rack', dio: 'DIO', server: 'Servidor', patch_cord: 'Patch cord', optical_module: 'Módulo óptico', equipment: 'Equipamento genérico',
 };
 
 export const catalogTypeTitles: Record<CatalogKind, string> = {
@@ -386,7 +386,7 @@ export function resolveCatalogCode(data: Inventory, kind: CatalogKind, modelCode
   return data.catalog_type_codes?.find((entry) => entry.kind === kind)?.code ?? modelCode ?? null;
 }
 
-export const types = ['pop', 'olt', 'pon', 'pole', 'cable', 'splice', 'cto', 'splitter', 'ont', 'odf', 'switch', 'customer', 'optical'] as const;
+export const types = ['pop', 'olt', 'pon', 'pole', 'cable', 'splice', 'cto', 'splitter', 'ont', 'odf', 'switch', 'equipment', 'customer', 'optical'] as const;
 
 export const linkTitles: Record<LinkKind, string> = { fiber: 'Fibra de cabo', split: 'Divisão em splitter', patch: 'Emenda ou jumper' };
 
@@ -441,14 +441,14 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
   const styleKind: Partial<Record<AssetKind, PointKind>> = {
     olt: 'pop', router: 'pop', switch: 'pop', pole: 'pole', cto: 'cto', splice: 'splice',
     splitter: 'splitter', ont: 'ont', odf: 'splice',
-    rack: 'equipment', dio: 'equipment', server: 'equipment', patch_cord: 'equipment', optical_module: 'equipment',
+    rack: 'equipment', dio: 'equipment', server: 'equipment', patch_cord: 'equipment', optical_module: 'equipment', equipment: 'equipment',
   };
-  const positionKey = (asset: Asset) => asset.geometry.coordinates.map(value => value.toFixed(9)).join(',');
-  const polePoints = new Map(data.assets.filter(asset => asset.kind === 'pole').map(asset => [asset.id, positionKey(asset)]));
+  const positionKey = (asset: Asset) => asset.geometry?.coordinates.map(value => value.toFixed(9)).join(',');
+  const polePoints = new Map(data.assets.filter(asset => asset.kind === 'pole' && asset.geometry).map(asset => [asset.id, positionKey(asset)]));
   const coincidentPoles = new Set<number>();
   const ctoPositions = new Set<string>();
   for (const asset of data.assets) {
-    if ((asset.kind === 'cto' || asset.kind === 'splice') && asset.mount_id != null &&
+    if (asset.geometry && (asset.kind === 'cto' || asset.kind === 'splice') && asset.mount_id != null &&
         polePoints.get(asset.mount_id) === positionKey(asset)) {
       coincidentPoles.add(asset.mount_id);
       if (asset.kind === 'cto') ctoPositions.add(`${asset.mount_id}:${positionKey(asset)}`);
@@ -457,15 +457,15 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
   const offsetRight = new Set(data.assets.filter(asset => asset.kind === 'splice' && asset.mount_id != null &&
     ctoPositions.has(`${asset.mount_id}:${positionKey(asset)}`)).map(asset => asset.id));
   const nodes: Feature<Point, NetworkInfo>[] = [
-    ...data.sites.map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop, status: undefined, assetId: undefined, markerIcon: undefined })),
-    ...data.assets.map((record) => ({ record, kind: styleKind[record.kind] ?? 'pop',
+    ...data.sites.filter(record => record.geometry).map((record) => ({ record, kind: 'pop' as const, description: inventoryTitles.pop, status: undefined, assetId: undefined, markerIcon: undefined })),
+    ...data.assets.filter(record => record.geometry).map((record) => ({ record, kind: styleKind[record.kind] ?? 'pop',
       description: [inventoryTitles[record.kind], record.vendor, record.model].filter(Boolean).join(' · '),
       status: statuses?.get(record.id) ?? (['olt', 'ont', 'router', 'switch'].includes(record.kind) ? 'unavailable' : undefined),
       assetId: record.id, markerIcon: isOpticalMarkerKind(record.kind) ? markerSprite(record.kind, record.marker_color)
         : isHardwareKind(record.kind) ? hardwareSprite(record.kind, record.marker_color, [record.vendor, record.model].filter(Boolean).join(" "), record.marker_style) : undefined })),
-    ...(includeCustomers ? data.customers : []).map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: undefined, assetId: undefined, markerIcon: undefined })),
+    ...(includeCustomers ? data.customers : []).filter(record => record.geometry).map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: undefined, assetId: undefined, markerIcon: undefined })),
   ].map(({ record, kind, description, status, assetId, markerIcon }) => ({
-    type: 'Feature', geometry: record.geometry,
+    type: 'Feature', geometry: record.geometry!,
     properties: {
       kind, name: record.code, detail: [description, record.name === record.code ? '' : record.name].filter(Boolean).join(' · '),
       ...(assetId !== undefined ? { asset_id: assetId } : {}),
@@ -489,27 +489,27 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
 }
 
 export function searchInventory(data: Inventory): SearchResult[] {
-  return [...data.sites, ...data.assets, ...data.customers].map(({ code, name, geometry }) => ({
+  return [...data.sites, ...data.assets, ...data.customers].flatMap(({ code, name, geometry }) => geometry ? [{
     label: code, detail: name, coordinate: geometry.coordinates,
-  }));
+  }] : []);
 }
 
 export function traceGeometry(trace: Pick<Trace, 'steps'> & Partial<Pick<Trace, 'customer'>>): FeatureCollection {
   const features: Feature[] = [];
   for (const [index, step] of trace.steps.entries()) {
-    features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: step.geometry });
+    if (step.geometry) features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: step.geometry });
     if (step.cable_geometry) {
       features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: step.cable_geometry });
     } else if (step.next_kind) {
       const next = trace.steps[index + 1];
-      if (next && next.asset_id !== step.asset_id) {
+      if (next?.geometry && step.geometry && next.asset_id !== step.asset_id) {
         features.push({ type: 'Feature', properties: { kind: 'trace' }, geometry: {
           type: 'LineString', coordinates: [step.geometry.coordinates, next.geometry.coordinates],
         } });
       }
     }
   }
-  if (trace.steps.length && trace.customer) {
+  if (trace.steps.length && trace.customer?.geometry) {
     features.push({ type: 'Feature', properties: { kind: 'customer' }, geometry: trace.customer.geometry });
   }
   return { type: 'FeatureCollection', features };

@@ -287,6 +287,18 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 45) AS maintenan
     \ir /opt/soul/migrations/045_maintenance_windows.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 46) AS pending_locations_upgraded \gset
+\if :pending_locations_upgraded
+\else
+    \ir /opt/soul/migrations/046_netbox_pending_location.sql
+\endif
+
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 47) AS netbox_catalog_upgraded \gset
+\if :netbox_catalog_upgraded
+\else
+    \ir /opt/soul/migrations/047_netbox_equipment_catalog.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

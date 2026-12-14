@@ -39,6 +39,7 @@ const KINDS: { kind: AssetKind; label: string; icon: typeof Server }[] = [
   { kind: 'dio', label: 'DIO', icon: GitFork },
   { kind: 'server', label: 'Servidor', icon: HardDrive },
   { kind: 'patch_cord', label: 'Patch cord', icon: Cable },
+  { kind: 'equipment', label: 'Equipamento genérico', icon: Box },
   { kind: 'optical_module', label: 'Módulo óptico', icon: Box },
   { kind: 'rack', label: 'Rack', icon: HardDrive },
   { kind: 'splitter', label: 'Splitter', icon: GitFork },
@@ -332,6 +333,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
     setDuplicateAsset(null);
     setPending(true);
     try {
+      if (!pop?.geometry) throw new Error('Informe a localização do POP em Inventário → Cadastro antes de cadastrar novos equipamentos manualmente.');
       const form = new FormData(event.currentTarget);
       const values = (key: string) => String(form.get(key) ?? '').trim();
       const enteredCode = values('code');
@@ -357,7 +359,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
         code: hasAutomaticCode(equipment.kind) ? values('code') || undefined : values('code'), name: values('name'), kind: equipment.kind,
         site_id: pop!.id, vendor: values('vendor') || null, model: values('model') || null,
         serial_number: values('serial') || null, ip_address: values('ipAddress') || null, notes: values('notes'),
-        point: pop!.geometry.coordinates,
+        point: pop.geometry.coordinates,
         mount_id: mountId, slot,
       };
       if (equipment.templateId) payload.template_id = Number(equipment.templateId);
@@ -469,7 +471,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
         <button type="button" className="pop-back" onClick={onClose}><ArrowLeft size={18} /> Voltar ao mapa</button>
         <div className="pop-title">
           <span className="pop-title-icon"><Server size={22} /></span>
-          <div><span className="pop-kicker">POP / ambiente interno</span><h1>{pop.code}</h1><p>{pop.name}{pop.city ? ` · ${pop.city}` : ''}</p></div>
+          <div><span className="pop-kicker">POP / ambiente interno</span><h1>{pop.code}</h1><p>{pop.name}{pop.city ? ` · ${pop.city}` : ''}</p>{!pop.geometry && <p>Localização pendente · editar no Inventário</p>}</div>
         </div>
         <div className="pop-header-actions">
           <span className="pop-stat"><strong>{popAssets.length}</strong><span>equipamentos</span></span>

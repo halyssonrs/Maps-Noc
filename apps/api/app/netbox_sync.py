@@ -74,7 +74,7 @@ def load_local(db: Connection) -> LocalState:
            FROM noc.asset WHERE deleted_at IS NULL"""
     ).fetchall()
     ports = db.execute("SELECT id, asset_id, label, kind FROM noc.port").fetchall()
-    templates = db.execute("SELECT id, kind, vendor, model FROM noc.equipment_template").fetchall()
+    templates = db.execute("SELECT id, kind, vendor, model, name, deleted_at FROM noc.equipment_template").fetchall()
     objects = db.execute(
         """SELECT object_type, object_id, local_kind, local_id, review_snapshot
            FROM noc.netbox_object WHERE source_id = %s""",
@@ -315,11 +315,22 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
     local_kind: str | None
     local_id: int | None
 
-    if object_type == "site":
+    if object_type == "device_type" and payload.get("catalog_kind"):
+        local_id = payload.get("local_template_id")
+        if local_id is None:
+            row = db.execute(
+                """INSERT INTO noc.equipment_template (kind, name, vendor, model, ports, rack_height_u)
+                   VALUES (%s, %s, %s, %s, %s::jsonb, %s) RETURNING id""",
+                (payload["catalog_kind"], payload["catalog_name"], payload["manufacturer"],
+                 payload["model"], json.dumps(payload["ports"]), payload.get("rack_height_u")),
+            ).fetchone()
+            local_id = int(row["id"])
+        local_kind = "equipment_template"
+    elif object_type == "site":
         row = db.execute(
             """INSERT INTO noc.site (code, name, geom)
                VALUES (%s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326)) RETURNING id""",
-            (payload["code"], payload["name"], float(payload["longitude"]), float(payload["latitude"])),
+            (payload["code"], payload["name"], payload["longitude"], payload["latitude"]),
         ).fetchone()
         local_kind, local_id = "site", int(row["id"])
     elif object_type in ("device", "rack"):
@@ -328,6 +339,16 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
         site_id = _local_id(db, source, "site", site_netbox_id) if site_netbox_id is not None else None
         if site_id is None:
             raise RuntimeError("POP do equipamento ainda não foi importado.")
+        template_id = payload.get("template_id")
+        if template_id is None and payload.get("template_netbox_id"):
+            candidate = db.execute(
+                """SELECT e.id FROM noc.netbox_object o JOIN noc.equipment_template e ON e.id = o.local_id
+                   WHERE o.source_id = %s AND o.object_type = 'device_type' AND o.object_id = %s
+                     AND o.local_kind = 'equipment_template' AND e.deleted_at IS NULL AND e.kind = %s
+                     AND lower(btrim(e.vendor)) = lower(btrim(%s)) AND lower(btrim(e.model)) = lower(btrim(%s))""",
+                (source, payload["template_netbox_id"], payload["kind"], payload["vendor"], payload["model"]),
+            ).fetchone()
+            template_id = candidate["id"] if candidate else None
         row = db.execute(
             """INSERT INTO noc.asset
                    (code, name, kind, site_id, vendor, model, serial_number, ip_address,
@@ -338,9 +359,9 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
             (
                 payload["code"], payload.get("name") or payload["code"], payload["kind"], site_id,
                 payload.get("vendor"), payload.get("model"), payload.get("serial_number"),
-                payload.get("ip_address"), payload.get("template_id"),
+                payload.get("ip_address"), template_id,
                 payload.get("capacity"), payload.get("slot_count"),
-                float(payload["longitude"]), float(payload["latitude"]),
+                payload["longitude"], payload["latitude"],
             ),
         ).fetchone()
         local_kind, local_id = "asset", int(row["id"])
@@ -365,13 +386,13 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
         row = db.execute(
             """INSERT INTO noc.netbox_ip_address
                    (source_id, object_id, address, asset_id, port_id, payload)
-               VALUES (%s, %s, %s::cidr, %s, %s, %s::jsonb) RETURNING id""",
+               VALUES (%s, %s, %s::inet, %s, %s, %s::jsonb) RETURNING id""",
             (source, int(item["netbox_id"]), payload["address"], asset_id, port_id,
              json.dumps(payload, default=str)),
         ).fetchone()
         local_kind, local_id = "netbox_ip_address", int(row["id"])
         if asset_id is not None and payload.get("address"):
-            db.execute("UPDATE noc.asset SET ip_address = %s WHERE id = %s AND ip_address IS NULL",
+            db.execute("UPDATE noc.asset SET ip_address = host(%s::inet)::inet WHERE id = %s AND ip_address IS NULL",
                        (payload["address"], asset_id))
     elif object_type == "prefix":
         row = db.execute(
@@ -416,12 +437,39 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
 
 
 def _apply_update(db: Connection, source: int, item: dict[str, Any]) -> int | None:
+    if item["object_type"] == "site":
+        local_id = int(item["local_id"])
+        payload = item["payload"]
+        row = db.execute(
+            """UPDATE noc.site SET geom = ST_SetSRID(ST_MakePoint(%s, %s), 4326)
+               WHERE id = %s AND geom IS NULL AND deleted_at IS NULL RETURNING id""",
+            (payload["longitude"], payload["latitude"], local_id),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("A localização do POP mudou. Gere nova prévia.")
+        _record(db, source, item, "updated", "site", local_id)
+        return local_id
+    if item["object_type"] == "device_type":
+        return _apply_create(db, source, item)
     if item["object_type"] == "rack":
         local_id = int(item["local_id"])
         _sync_rack_layout(db, source, local_id, item["payload"])
         _record(db, source, item, "updated", "asset", local_id)
         return local_id
-    fields = item.get("fields") or {}
+    fields = dict(item.get("fields") or {})
+    if "template_netbox_id" in fields:
+        template_id = db.execute(
+            """SELECT e.id FROM noc.netbox_object o JOIN noc.equipment_template e ON e.id = o.local_id
+               JOIN noc.asset a ON a.id = %s AND a.kind = e.kind
+               WHERE o.source_id = %s AND o.object_type = 'device_type' AND o.object_id = %s
+                 AND o.local_kind = 'equipment_template' AND e.deleted_at IS NULL
+                 AND lower(btrim(e.vendor)) = lower(btrim(a.vendor))
+                 AND lower(btrim(e.model)) = lower(btrim(a.model))""",
+            (item["local_id"], source, fields.pop("template_netbox_id")),
+        ).fetchone()
+        if not template_id:
+            raise RuntimeError("O modelo local não corresponde ao equipamento. Gere nova prévia.")
+        fields["template_id"] = template_id["id"]
     if not fields:
         _record(db, source, item, "skipped", None, item.get("local_id"))
         return item.get("local_id")
@@ -481,7 +529,7 @@ def apply_preview(db: Connection, preview_id: int, token: str, *, remote_recheck
         raise RuntimeError("Prévia anterior à conciliação. Gere uma nova análise.")
     lock_topology(db)
     # Serialize identity adoption against manual edits and other import applies.
-    db.execute("LOCK TABLE noc.site, noc.asset, noc.port IN SHARE ROW EXCLUSIVE MODE")
+    db.execute("LOCK TABLE noc.site, noc.asset, noc.port, noc.equipment_template IN SHARE ROW EXCLUSIVE MODE")
     if reconcile_stamp(load_local(db)) != stamp:
         raise RuntimeError("O inventário mudou depois da prévia. Gere uma nova análise.")
     counts = {"create": 0, "update": 0, "skip": 0, "conflict": 0}

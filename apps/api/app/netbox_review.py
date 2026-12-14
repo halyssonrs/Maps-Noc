@@ -223,10 +223,21 @@ def assess(plan: Plan, dump: NetBoxDump, local, options: SyncOptions):
                      if current[f] != remote_values[f] and not (
                          kind == "interface" and f == "kind" and current[f] == "pon" and remote_values[f] == "optical"
                      )] if current is not None and remote_values is not None else []
+        # Missing coordinates are not evidence against a surveyed local POP.
+        # A reviewed plan may fill a NULL location, never replace a known one.
+        unsafe_fields = set(divergent)
+        if kind == "site" and remote_values is not None and (
+            remote_values.get("coordinates") is None or (
+                item is not None and item.action == "update"
+                and current is not None and current.get("coordinates") is None
+                and _coordinates(item.payload) == remote_values.get("coordinates")
+            )
+        ):
+            unsafe_fields.discard("coordinates")
         # Do not change an existing rack mount or layout unless its current
         # value and source identity have already been independently reviewed.
         unsafe = state == "local_missing" or (state == "outside_scope" and remote_changed and kind != "connection") or (
-            state in {"remote_changed", "local_changed", "both_changed"} and bool(divergent)
+            state in {"remote_changed", "local_changed", "both_changed"} and bool(unsafe_fields)
         )
         if state == "legacy" and linked and "mount" in divergent and current["mount"] is not None:
             unsafe = True
@@ -243,7 +254,7 @@ def assess(plan: Plan, dump: NetBoxDump, local, options: SyncOptions):
             plan.items.append(item)
 
         pending = state in {"legacy", "remote_changed", "local_changed", "both_changed"} and (
-            state == "legacy" or not divergent
+            state == "legacy" or not unsafe_fields
         ) and not unsafe and item.action != "conflict"
 
         item.review = {"state": state, "previous_remote": old_remote, "previous_local": old_local,

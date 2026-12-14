@@ -23,6 +23,36 @@ lado, e os valores atuais do NetBox e do Maps NOC.
   importação. Um cabo que cruza POPs só é elegível quando as duas interfaces
   fazem parte do recorte. **Local ausente ou arquivado** exige revisão manual.
 
+## Importação de registros novos e pendências cadastrais (046–047)
+
+Após atualizar a API e o banco, gere uma **nova prévia**. Não reutilize
+uma prévia antiga. POPs novos sem latitude/longitude válida (inclusive 0,0)
+entram como registros reais do inventário, com geometria nula. Os racks,
+equipamentos e montagens válidas não dependem de uma coordenada para serem
+cadastrados. Abra **Inventário → Cadastro → POP → Abrir POP** para acessar
+o ambiente interno sem precisar de um marcador no mapa. O aviso
+**Localização pendente** indica o que ainda precisa ser preenchido.
+
+Preencha as coordenadas reais em **Editar** no inventário ou corrija o
+site na origem e gere/aplique nova prévia. A primeira localização do POP
+é atribuída aos equipamentos importados ainda sem geometria; não altera
+uma localização já registrada. A falta de coordenadas na origem não
+apaga uma localização local. Não são inventados pontos nem trajetos.
+
+Fontes, baterias, conversores, nobreaks e papéis sem categoria especializada
+entram como **Equipamento genérico**. Quando fabricante, modelo e categoria
+são inequívocos, um modelo existente é vinculado ou um modelo real é criado
+no catálogo com código automático e altura inteira em U quando disponível.
+O perfil de portas reutilizável contém somente interfaces físicas observadas
+em unidades com lista compatível; uma lista insuficiente ou divergente não
+gera portas teóricas. A foto e demais detalhes seguem pendentes se ausentes.
+O inventário da unidade usa as interfaces documentadas na fonte. Uma porta
+nova em uma unidade local já cadastrada só é criada se suas portas existentes
+forem identificadas sem ambiguidade; rótulos incompatíveis e conflitos de
+identidade continuam exigindo revisão. Interfaces lógicas não viram portas
+físicas novas. Endereços IP preservam o host e a máscara do NetBox, sem
+atribuir uma rede inteira ao equipamento.
+
 A prévia compara POPs, racks, equipamentos (incluindo a montagem importada
 e a montagem local separadamente), interfaces e conexões diretas entre
 interfaces. Uma divergência de identidade física bloqueia o lote: corrija

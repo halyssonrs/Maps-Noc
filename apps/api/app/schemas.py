@@ -31,6 +31,7 @@ AssetKind = Literal[
     "server",
     "patch_cord",
     "optical_module",
+    "equipment",
 ]
 QUICK_ASSET_PREFIXES = {"pole": "POSTE", "cto": "CTO", "ont": "ONU", "olt": "OLT", "switch": "SW"}
 CatalogKind = AssetKind | Literal["pop", "cable", "pon", "optical", "ethernet", "customer", "service", "backbone"]

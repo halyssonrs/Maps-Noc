@@ -75,8 +75,8 @@ test('missing TX leaves loss, never invents power; unknown split, other waveleng
 test('shows estimates for the selected fiber and all splitter ports in the real map interface', async ({ page }) => {
   const data = inventory();
   // Separate the geographic coordinates of the enclosures for the UI.
-  data.assets[6].geometry.coordinates = [-46.66,-23.53];
-  data.assets[7].geometry.coordinates = [-46.65,-23.53];
+  data.assets[6].geometry!.coordinates = [-46.66,-23.53];
+  data.assets[7].geometry!.coordinates = [-46.65,-23.53];
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
   await page.route('**/api/v1/monitoring/status', route => route.fulfill({status:503,json:{}}));
   await page.route('**/api/v1/inventory', route => route.fulfill({json:data}));
@@ -101,7 +101,7 @@ test('shows estimates for the selected fiber and all splitter ports in the real 
   const position = await page.evaluate(p => {
     const map = (window as any).__soulMap;
     map.jumpTo({center:p,zoom:17}); const pixel = map.project(p); return {x:pixel.x,y:pixel.y};
-  }, data.assets[6].geometry.coordinates);
+  }, data.assets[6].geometry!.coordinates);
   await expect.poll(() => page.evaluate(({x,y}) => (window as any).__soulMap.queryRenderedFeatures([x,y])
     .some((f:any) => f.properties.name === 'CTO-PILOTO-1'),position)).toBe(true);
   await map.locator('canvas').click({position});

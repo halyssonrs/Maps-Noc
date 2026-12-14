@@ -319,8 +319,9 @@ def test_plan_classifies_ftth_objects_without_duplicates(netbox_payloads):
     by_key = {(item.object_type, item.netbox_id): item for item in plan.items}
 
     assert by_key[("site", 1)].action == "create"
-    assert by_key[("site", 2)].action == "conflict"
-    assert "sem_coordenadas" in by_key[("site", 2)].conflicts
+    assert by_key[("site", 2)].action == "create"
+    assert by_key[("site", 2)].payload["longitude"] is None
+    assert by_key[("site", 2)].payload["latitude"] is None
     assert by_key[("rack", 20)].action == "create"
     assert by_key[("rack", 21)].action == "conflict"
     assert "sem_altura" in by_key[("rack", 21)].conflicts
@@ -328,8 +329,8 @@ def test_plan_classifies_ftth_objects_without_duplicates(netbox_payloads):
     assert by_key[("device", 11)].payload["kind"] == "odf"
     assert by_key[("device", 12)].payload["kind"] == "ont"
     assert by_key[("device", 13)].payload["kind"] == "switch"
-    assert by_key[("device", 14)].action == "conflict"
-    assert "tipo_nao_mapeado" in by_key[("device", 14)].conflicts
+    assert by_key[("device", 14)].action == "create"
+    assert by_key[("device", 14)].payload["kind"] == "equipment"
     assert by_key[("interface", 100)].action == "create"
     assert by_key[("interface", 100)].payload["kind"] == "optical"
     assert by_key[("interface", 101)].payload["kind"] == "ethernet"
@@ -338,8 +339,8 @@ def test_plan_classifies_ftth_objects_without_duplicates(netbox_payloads):
     assert by_key[("prefix", 200)].action == "create"
     assert by_key[("vlan", 10)].action == "create"
     assert by_key[("connection", 300)].action == "create"
-    assert plan.counts["create"] == 17
-    assert plan.counts["conflict"] == 3
+    assert plan.counts["create"] == 19
+    assert plan.counts["conflict"] == 1
 
 
 def test_plan_second_pass_has_no_creates(netbox_payloads):
@@ -360,8 +361,15 @@ def test_plan_second_pass_has_no_creates(netbox_payloads):
         if item.object_type == "site":
             local.sites.append({**payload, "id": local_id})
         elif item.object_type == "device":
-            local.assets.append({**payload, "id": local_id,
+            template_id = payload.get("template_id") or (
+                local.objects["device_type", payload["template_netbox_id"]][1]
+                if payload.get("template_netbox_id") else None)
+            local.assets.append({**payload, "template_id": template_id, "id": local_id,
                                  "site_id": local.objects["site", payload["site_netbox_id"]][1]})
+        elif item.object_type == "device_type" and payload.get("catalog_kind"):
+            local.objects["device_type", item.netbox_id] = ("equipment_template", local_id)
+            local.templates.append({"id": local_id, "kind": payload["catalog_kind"], "vendor": payload["manufacturer"],
+                                    "model": payload["model"], "name": payload["catalog_name"]})
         elif item.object_type == "interface":
             local.ports.append({**payload, "id": local_id,
                                 "asset_id": local.objects["device", payload["device_netbox_id"]][1]})
@@ -372,8 +380,8 @@ def test_plan_second_pass_has_no_creates(netbox_payloads):
     local.rack_layouts[rack_id] = {"start_unit": 1, "descending": False}
     second = build_plan(dump, local, SyncOptions(selected_site_ids={1, 2}))
     assert second.counts["create"] == 0
-    assert second.counts["skip"] == 17
-    assert second.counts["conflict"] == 3
+    assert second.counts["skip"] == 19
+    assert second.counts["conflict"] == 1
 
 
 def test_plan_reuses_existing_site_device_and_port(netbox_payloads):
@@ -529,3 +537,23 @@ def test_route_apply_requires_matching_token():
     finally:
         routes.apply_preview = original
         app.dependency_overrides.clear()
+
+def test_netbox_registers_generic_equipment_and_unambiguous_catalog():
+    dtype = {"id": 4, "model": "Modular 48V", "manufacturer": {"name": "Fictício"}}
+    dump = NetBoxDump(
+        sites=[{"id": 1, "name": "POP Teste", "latitude": -4, "longitude": -37}],
+        device_types=[dtype],
+        devices=[{"id": 2, "site": {"id": 1}, "name": "Fonte da OLT", "device_type": dtype}],
+        interfaces=[{"id": 3, "device": {"id": 2}, "name": "eth1", "type": {"value": "1000base-t"}}],
+    )
+    items = {(i.object_type, i.netbox_id): i for i in build_plan(dump, LocalState(), SyncOptions()).items}
+    assert items["device", 2].payload["kind"] == "equipment"
+    assert items["device", 2].payload["template_netbox_id"] == 4
+    assert items["device_type", 4].payload["ports"] == [
+        {"label": "eth1", "kind": "ethernet", "direction": "out"},
+    ]
+    existing = LocalState(templates=[{"id": 20, "kind": "equipment", "vendor": "Fictício", "model": "Modular 48V"}])
+    items = {(i.object_type, i.netbox_id): i for i in build_plan(dump, existing, SyncOptions()).items}
+    assert items["device_type", 4].payload["local_template_id"] == 20
+    assert items["device_type", 4].payload["ports"] == []
+    assert items["device", 2].payload["template_id"] == 20

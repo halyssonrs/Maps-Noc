@@ -148,7 +148,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             type: 'Feature' as const, geometry: cable.geometry, properties: { name: 'SIMULAÇÃO · ' + cable.code } })),
           ...inventory.assets.filter(asset => asset.kind === 'cto' && ctoIds.has(asset.id) && asset.geometry?.coordinates &&
             !(asset.geometry.coordinates[0] === 0 && asset.geometry.coordinates[1] === 0)).map(asset => ({
-            type: 'Feature' as const, geometry: asset.geometry, properties: { name: 'SIMULAÇÃO · ' + asset.code } })),
+            type: 'Feature' as const, geometry: asset.geometry!, properties: { name: 'SIMULAÇÃO · ' + asset.code } })),
         ] } });
     }
     return layers;
@@ -239,7 +239,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     const boxes: FeatureCollection['features'] = (inventory?.assets ?? []).filter(asset =>
       asset.kind === 'cto' && (incidentFocus.impact ? impactCtoIds.has(asset.id) : ctos.has(asset.code)) && asset.geometry?.coordinates &&
       !(asset.geometry.coordinates[0] === 0 && asset.geometry.coordinates[1] === 0))
-      .map(asset => ({ type: 'Feature', geometry: asset.geometry, properties: {
+      .map(asset => ({ type: 'Feature', geometry: asset.geometry!, properties: {
         cto_id: asset.id, geo_kind: 'cto',
         geo_status: incidentFocus.impact?.ctos.find(box => box.id === asset.id)?.status ?? 'affected',
         archived_incident: Boolean(incidentFocus.resolved_at),
@@ -602,7 +602,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       const pole = picker.inventoryKind === 'cto' || picker.inventoryKind === 'splice'
         ? nearestPole(point, inventory)
         : undefined;
-      picker.receive(pole ? pole.geometry.coordinates : point, pole?.id);
+      picker.receive(pole?.geometry?.coordinates ?? point, pole?.id);
       setPicker(null);
     } else {
       setPicker((current) => {
@@ -672,7 +672,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }
 
   function targetGeometry(record: EditableRecord) {
-    if (!('geometry' in record)) return { point: undefined, line: undefined };
+    if (!('geometry' in record) || !record.geometry) return { point: undefined, line: undefined };
     if (record.geometry.type === 'LineString') return { point: undefined, line: record.geometry.coordinates };
     return { point: record.geometry.coordinates, line: undefined };
   }
@@ -1100,6 +1100,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           }}
           onOpenCable={id => setCableView({ id })}
           onOpenBox={openBoxSheet}
+          onOpenPop={openPop}
           onOpenPort={(port) => { setInventoryOpen(false); setPortDetailId(port.id); }}
           onClose={() => { setInventoryOpen(false); setPicker(null); setRegistration(undefined); }} />}
         {portDetailId && <PortDetail inventory={inventory} portId={portDetailId} onClose={() => setPortDetailId(null)}
