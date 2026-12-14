@@ -1,0 +1,14 @@
+.backbone-sketch { margin: 0; display: grid; gap: 8px; }
+.backbone-sketch svg { width: 100%; max-height: 300px; border: 1px solid #344861; border-radius: 9px; background: #0d1a2b; }
+.backbone-sketch path { stroke: #80a4cc; }
+.backbone-sketch path[data-state="lost"] { stroke: #ff8993; stroke-dasharray: 6 4; }
+.backbone-sketch path[data-state="reduced"] { stroke: #ffc47d; }
+.backbone-sketch path[data-state="route"] { stroke: #c8a6ff; }
+.backbone-sketch circle { fill: #152d4b; stroke: #80a4cc; }
+.backbone-sketch g[data-state="lost"] circle { stroke: #ff8993; }
+.backbone-sketch g[data-state="root"] circle { stroke: #7cdea9; }
+.backbone-sketch text { fill: #edf5ff; font-size: 10px; font-weight: 600; }
+.backbone-sketch ol { padding-inline-start: 22px; }
+.backbone-engineering, .backbone-engineering :is(details, .inv-stack, .inv-form, .inv-record, label) { min-width: 0; }
+.backbone-engineering :is(input, select) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.backbone-engineering :is(p, label, li, summary) { overflow-wrap: anywhere; }

@@ -642,3 +642,14 @@ verifica revisões das portas e insere apenas vínculos novos. A proposta
 de regra óptica é um fragmento JSON para revisão humana, sem alteração
 de arquivos de configuração ou consultas de escrita externas.
 [Critérios e limites](assistente-monitoramento.md).
+
+## Engenharia de contingência de backbone
+
+A consulta de inventário obtém pontas reais, portas, unidades, POPs e
+capacidade, inclusive enlaces sem geometria. O cenário local agrupa
+somente membros LACP declarados e compatíveis, compara alcance físico
+antes/depois de uma falha e projeta o carregamento por sentido na rota
+escolhida explicitamente. A assinatura estrutural impede reabrir um
+cenário incompatível com os enlaces atuais. A simulação não deduz
+encaminhamento, convergência ou disponibilidade real.
+[Premissas e limites](engenharia-backbone.md).

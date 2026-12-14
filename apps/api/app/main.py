@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from psycopg import Connection, IntegrityError, sql
 from psycopg.types.json import Jsonb
 
+from .backbone_topology import router as backbone_topology_router
 from .cable_details import DETAILS, edit_cable_details, validate_cable_details, validate_fiber_endpoints, validate_uniform_tubes
 from .correlation import router as correlation_router
 from .customer_locations import router as customer_locations_router
@@ -1135,6 +1136,7 @@ def edit_record(kind: Editable, record_id: Key, data: RecordEdit, db: Database):
 app.include_router(optical_port_router)
 app.include_router(inventory)
 app.include_router(topology_audit_router)
+app.include_router(backbone_topology_router)
 app.include_router(dio_router)
 app.include_router(deletion_router)
 app.include_router(monitoring_router)

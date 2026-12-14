@@ -518,3 +518,14 @@ revalidada antes da gravação exclusivamente local; regras ópticas via OLT
 podem ser exportadas para revisão, sem instalar configurações.
 [Guia de uso](docs/assistente-monitoramento.md).
 A homologação com as fontes reais permanece pendente; não há migração.
+
+## Engenharia avançada de backbone
+
+Simulação de conectividade física a partir das portas A/Z cadastradas,
+anéis, enlaces paralelos e agregações LACP declaradas. A comparação antes
+e depois distingue unidades já isoladas e impacto potencial nos POPs.
+A análise de capacidade usa rotas, cargas e demandas explícitas por
+sentido; cenários locais recuperáveis passam pela revalidação da topologia.
+Sem migração ou alteração nos equipamentos. A homologação do roteamento
+real e das cargas operacionais permanece pendente.
+[Guia de uso](docs/engenharia-backbone.md).

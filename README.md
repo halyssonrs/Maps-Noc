@@ -952,3 +952,12 @@ inclui os vínculos locais NetBox e, opcionalmente, uma amostra de RADIUS
 Accounting sem expor assinantes. Selecione e confirme somente correspondências
 verificadas. Vínculos existentes são preservados e a aplicação é local.
 [Guia do assistente](docs/assistente-monitoramento.md).
+
+### Engenharia de backbone e contingência
+
+Abra **Engenharia → Backbone e contingência** para analisar o alcance
+físico entre equipamentos, declarar grupos LACP e simular a perda de um
+enlace, circuito ou membro. Escolha uma rota de contingência documentada
+e informe a carga base e a demanda redirecionada por sentido; dados
+ausentes ficam desconhecidos. Cenários JSON podem ser salvos e reabertos
+localmente. [Guia de backbone](docs/engenharia-backbone.md).
