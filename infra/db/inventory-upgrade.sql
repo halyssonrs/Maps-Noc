@@ -269,6 +269,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 42) AS optical_f
     \ir /opt/soul/migrations/042_optical_field_measurement.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 43) AS netbox_review_upgraded \gset
+\if :netbox_review_upgraded
+\else
+    \ir /opt/soul/migrations/043_netbox_review_baseline.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

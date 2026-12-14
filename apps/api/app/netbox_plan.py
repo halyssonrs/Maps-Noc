@@ -34,6 +34,7 @@ class PlanItem:
     fields: dict[str, Any] = field(default_factory=dict)
     conflicts: list[str] = field(default_factory=list)
     adopt_link: bool = False
+    review: dict[str, Any] | None = None
 
 
 @dataclass
@@ -59,6 +60,7 @@ class Plan:
                 "fields": item.fields,
                 "conflicts": item.conflicts,
                 "adopt_link": item.adopt_link,
+                **({"review": item.review} if item.review is not None else {}),
             }
             for item in self.items
         ]
@@ -95,6 +97,8 @@ class LocalState:
     zabbix_hosts: list[dict[str, Any]] = field(default_factory=list)
     rack_layouts: dict[int, dict[str, Any]] = field(default_factory=dict)
     rack_placements: list[dict[str, Any]] = field(default_factory=list)
+    review_snapshots: dict[tuple[str, int], dict[str, Any]] = field(default_factory=dict)
+    connections: dict[int, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -278,9 +282,13 @@ def reconcile_stamp(local: LocalState) -> str:
         "equipment": rows(local.assets),
         "ports": rows(local.ports),
         "templates": rows(local.templates),
+        "rack_layouts": rows([dict(row, id=rid) for rid, row in local.rack_layouts.items()]),
+        "rack_placements": sorted(local.rack_placements, key=lambda p: p["asset_id"]),
+        "netbox_connections": rows(list(local.connections.values())),
+        "review_snapshots": sorted((kind, rid, snapshot) for (kind, rid), snapshot in local.review_snapshots.items()),
         "links": sorted((kind, remote, local_type, local_id)
                         for (kind, remote), (local_type, local_id) in local.objects.items()
-                        if kind in ("site", "device", "interface", "rack")),
+                        if kind in ("site", "device", "interface", "rack", "connection")),
     }
     return hashlib.sha256(json.dumps(data, default=str, sort_keys=True).encode()).hexdigest()
 
@@ -736,6 +744,11 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
 
     # Conexões entre equipamentos
     if options.include_connections:
+        from .netbox_review import cable_ends
+        port_ids = {item.netbox_id: item.local_id for item in items if item.object_type == "interface"}
+        endpoints = Counter(tuple(ends) for cable in dump.cables if (ends := cable_ends(cable)))
+        current_pairs = {frozenset((row["local_a_port_id"], row["local_b_port_id"]))
+                         for row in local.connections.values()}
         for cable in dump.cables:
             cable_id = _number(cable.get("id"))
             if cable_id is None:
@@ -746,15 +759,19 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 add("connection", cable_id, "skip", title, local_id=existing[1],
                     detail="Conexão já existe no inventário local.")
                 continue
-            a = _object_id(_dict(cable.get("a_interface")).get("id"))
-            b = _object_id(_dict(cable.get("b_interface")).get("id"))
-            if a not in ready_interfaces or b not in ready_interfaces:
+            ends = cable_ends(cable)
+            if not ends or any(port not in ready_interfaces for port in ends):
                 add("connection", cable_id, "skip", _text(cable.get("name")) or f"Cabo {cable_id}",
                     detail="Uma ou ambas as interfaces ainda não estão no plano local.")
                 continue
+            if endpoints[tuple(ends)] > 1 or frozenset(port_ids[p] for p in ends) in current_pairs:
+                add("connection", cable_id, "conflict", title,
+                    detail="As pontas já estão documentadas ou aparecem em mais de um cabo. Nada será duplicado.",
+                    conflicts=["conexao_duplicada"])
+                continue
             add("connection", cable_id, "create", _text(cable.get("name")) or f"Cabo {cable_id}", payload={
-                "a_interface_netbox_id": a, "b_interface_netbox_id": b,
-                "kind": _text(_dict(cable.get("type")).get("label")) or None,
+                "a_interface_netbox_id": ends[0], "b_interface_netbox_id": ends[1],
+                "kind": _choice(cable.get("type")) or None,
             })
 
     return Plan(items, {

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from collections import Counter, defaultdict
+from dataclasses import fields
 from typing import Any, Iterator
 from urllib.parse import urlsplit
 
@@ -21,8 +22,9 @@ from .netbox_client import (
     token_from_environment,
 )
 from .netbox_collector import fetch_dump
-from .netbox_plan import SyncOptions, build_plan
-from .netbox_sync import load_local, preview_token, save_preview
+from .netbox_plan import SyncOptions, build_plan, _object_id
+from .netbox_sync import fingerprint, load_local, preview_token, save_preview
+from .netbox_review import assess, dump_stamp, scoped_dump
 
 MAX_SITES = 2000
 
@@ -74,6 +76,16 @@ def _normalized_site_ids(site_ids: list[int] | tuple[int, ...]) -> list[int]:
     return sorted({int(site) for site in site_ids if int(site) > 0})[:MAX_SITES]
 
 
+def complete_dump(client):
+    dump = fetch_dump(client)
+    for f in fields(dump):
+        records = getattr(dump, f.name)
+        ids = [_object_id(row.get("id")) if isinstance(row, dict) else None for row in records]
+        if any(rid is None or rid <= 0 for rid in ids) or len(ids) != len(set(ids)):
+            raise NetBoxError("O inventário NetBox contém um identificador inválido ou repetido. Gere nova análise.")
+    return dump
+
+
 def create_preview(
     db: Connection,
     client: NetBoxClient,
@@ -97,11 +109,20 @@ def create_preview(
         include_vlans=include_vlans,
         include_connections=include_connections,
     )
-    dump = fetch_dump(client, options.selected_site_ids)
+    # A complete read lets us distinguish a moved object from one absent
+    # from the source. Only the requested scope is used to make changes.
+    dump = complete_dump(client)
+    origin = fingerprint({"url": client.base_url})
     local = load_local(db)
-    plan = build_plan(dump, local, options)
+    if any(s.get("origin") != origin for s in local.review_snapshots.values()):
+        raise NetBoxError("A instância NetBox configurada é diferente da revisada. Confira o vínculo da fonte antes de importar.")
+    plan = build_plan(scoped_dump(dump, options.selected_site_ids), local, options)
+    review = assess(plan, dump, local, options)
     parameters: dict[str, Any] = {
         "site_ids": selected or None,
+        "remote_stamp": dump_stamp(dump, fingerprint),
+        "origin": origin,
+        "review": review,
         "include_racks": include_racks,
         "include_device_types": include_device_types,
         "include_ips": include_ips,
@@ -116,9 +137,18 @@ def create_preview(
         "token": token,
         "parameters": parameters,
         "counts": plan.counts,
+        "review": review,
         "link_count": sum(item.adopt_link for item in plan.items),
         "total": len(plan.items),
     }
+
+
+def check_remote_preview(client: NetBoxClient, parameters: dict[str, Any]) -> None:
+    origin = fingerprint({"url": client.base_url})
+    if not parameters.get("remote_stamp") or origin != parameters.get("origin"):
+        raise RuntimeError("A fonte da prévia não pode ser reconfirmada. Gere nova análise.")
+    if dump_stamp(complete_dump(client), fingerprint) != parameters["remote_stamp"]:
+        raise RuntimeError("O NetBox mudou depois da prévia. Gere nova análise.")
 
 
 def site_overview(client: NetBoxClient) -> list[dict[str, Any]]:

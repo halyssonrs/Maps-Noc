@@ -163,7 +163,7 @@ Para exibir a **foto frontal**, abra **Inventário → Catálogo → Equipamento
 
 No POP, abra **Visão do rack → Cabeamento**. Para manter uma ligação OLT → DIO/ODF, escolha um cordão óptico do catálogo e selecione a saída PON/óptica da OLT e a entrada do DIO/ODF. O switch também pode ser ligado à OLT pelo uplink (não pela PON), a um MikroTik/roteador ou ao DIO/ODF por portas ópticas. Para switch–OLT ou switch–roteador com portas Ethernet, escolha **Cabo Ethernet**, sem modelo óptico. Clique em duas portas livres da face exibida. A linha tracejada é uma prévia e só **Confirmar ligação** grava o vínculo no Maps NOC. A migração 035 permite cadastrar portas ópticas em switches e roteadores; portas ausentes podem ser cadastradas em **POP → Portas → Nova porta**. A migração não inventa interfaces nem ligações, e nenhum equipamento ou NetBox é configurado. Conexões que chegam a outra face aparecem apenas nos detalhes. O desenho das portas e o trajeto são esquemáticos.
 
-A aplicação altera só a representação local, nunca escreve no NetBox. Trocas de posição entram em uma nova prévia, e uma remoção explícita do rack no NetBox remove apenas a montagem importada, não o equipamento do Maps NOC. Racks com mais de 60U ou conflitos fora do escopo precisam de análise; nenhuma altura é truncada. Para testar, comece por um único POP com um certificado HTTPS válido e token de leitura.
+A aplicação altera só a representação local, nunca escreve no NetBox. Trocas de posição entram em uma nova prévia, e uma remoção informada pelo NetBox é sinalizada para revisão, preservando a montagem importada e o equipamento do Maps NOC. Racks com mais de 60U ou conflitos fora do escopo precisam de análise; nenhuma altura é truncada. Para testar, comece por um único POP com um certificado HTTPS válido e token de leitura.
 
 Referência: [montagem de dispositivos no NetBox](https://netbox.readthedocs.io/en/stable/models/dcim/device/).
 
@@ -988,3 +988,14 @@ de itens Zabbix e FEC acumulado ou por taxa. Cada ponta tem vínculo
 explícito e dados vencidos/ausentes ficam desconhecidos. Configure
 opcionalmente o arquivo JSON de mapeamentos no ambiente da API.
 [Guia de configuração](docs/monitoramento-optico-backbone.md).
+
+### Revisão incremental do NetBox
+
+Em **NetBox → Importar → Analisar e criar prévia**, confira a comparação
+dos POPs, racks, equipamentos, interfaces e conexões com a última
+referência confirmada. A revisão diferencia alterações na fonte e no
+inventário local, ausência de referência anterior, registro não
+retornado e objeto fora do recorte. A aplicação exige confirmação,
+reconfirma a fonte e preserva os cadastros e vínculos existentes.
+A migração 043 adiciona as referências locais e exige atualização
+da API e da interface. [Guia de revisão](docs/revisao-netbox.md).

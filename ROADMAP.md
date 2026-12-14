@@ -559,3 +559,15 @@ Sem inferência por classe de transceptor, soma de dBm ou cálculo de
 taxa a partir de contagem isolada. Sem migração ou coleta sob demanda.
 A confirmação dos itens e limites dos módulos reais é pendente.
 [Guia de uso](docs/monitoramento-optico-backbone.md).
+
+## Revisão incremental NetBox
+
+Migração 043: referência remota e local separada por identidade
+vinculada, registrada apenas por aplicação confirmada. A prévia
+compara os valores anteriores e atuais e informa divergências,
+ausência e recorte. Confirmação revalida leituras completas e o
+estado local; conflitos bloqueiam a aplicação, sem excluir objetos
+ou remover montagens. Registros legados não ganham histórico fictício.
+Integração externa usa GET com TLS e token somente leitura.
+A homologação com a instância NetBox do provedor segue pendente.
+[Guia de uso](docs/revisao-netbox.md).

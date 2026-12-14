@@ -16,7 +16,8 @@ from psycopg import errors as psycopg_errors
 
 from .db import database
 from .netbox_client import NetBoxAuthError, NetBoxClient, NetBoxError, NetBoxNotFoundError
-from .netbox_service import create_preview, get_netbox_client, site_overview
+from .netbox_service import check_remote_preview, create_preview, get_netbox_client, site_overview
+from .netbox_review import STATES
 from .netbox_sync import (
     OBJECT_ACTIONS,
     OBJECT_TYPES,
@@ -133,6 +134,7 @@ def preview_detail(
     db: Database,
     object_type: str | None = None,
     action: str | None = None,
+    review_state: str | None = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -141,6 +143,8 @@ def preview_detail(
         raise HTTPException(422, "Tipo de objeto inválido.")
     if action and action not in OBJECT_ACTIONS:
         raise HTTPException(422, "Ação inválida.")
+    if review_state and review_state not in STATES:
+        raise HTTPException(422, "Estado de comparação inválido.")
     row = get_preview(db, preview_id)
     if row is None:
         raise HTTPException(http_status.HTTP_404_NOT_FOUND, "Prévia não encontrada.")
@@ -154,6 +158,8 @@ def preview_detail(
             continue
         if action and item.get("action") != action:
             continue
+        if review_state and (item.get("review") or {}).get("state") != review_state:
+            continue
         if needle:
             haystack = f"{item.get('title', '')} {item.get('detail', '')} {item.get('object_type', '')}".lower()
             if needle not in haystack:
@@ -164,6 +170,7 @@ def preview_detail(
         "token": row["token"],
         "parameters": json_value(row["parameters"]) or {},
         "counts": json_value(row["counts"]) or {},
+        "review": (json_value(row["parameters"]) or {}).get("review"),
         "link_count": sum(bool(item.get("adopt_link")) for item in items),
         "created_at": row["created_at"],
         "applied_at": row["applied_at"],
@@ -173,10 +180,13 @@ def preview_detail(
 
 
 @router.post("/previews/{preview_id}/apply")
-def apply_preview_endpoint(preview_id: int, body: ApplyRequest, db: Database) -> dict[str, Any]:
+def apply_preview_endpoint(preview_id: int, body: ApplyRequest, db: Database, client: NetBox) -> dict[str, Any]:
     try:
         with db.transaction():
-            result = apply_preview(db, preview_id, body.token)
+            result = apply_preview(db, preview_id, body.token,
+                                   remote_recheck=lambda parameters: check_remote_preview(client, parameters))
+    except NetBoxError as error:
+        raise _netbox_error(error) from None
     except LookupError:
         raise HTTPException(http_status.HTTP_404_NOT_FOUND, "Prévia não encontrada.") from None
     except PermissionError:

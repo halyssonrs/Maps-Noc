@@ -1,5 +1,6 @@
 import { Database, RefreshCw, Search, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { NetBoxReviewDetails, netBoxReviewLabels } from './NetBoxReview';
 import {
   netBoxActionLabels,
   netBoxDateTime,
@@ -45,6 +46,7 @@ interface PreviewMeta {
   token: string;
   counts: NetBoxCounts;
   link_count?: number;
+  review?: NetBoxPreview['review'];
   parameters: NetBoxPreview['parameters'];
   created_at: string;
   applied_at: string | null;
@@ -66,6 +68,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [action, setAction] = useState('');
+  const [reviewState, setReviewState] = useState('');
   const [type, setType] = useState('');
   const [query, setQuery] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -122,6 +125,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
         offset: String(page * PAGE_SIZE),
       });
       if (action) params.set('action', action);
+      if (reviewState) params.set('review_state', reviewState);
       if (type) params.set('object_type', type);
       if (query.trim()) params.set('q', query.trim());
       netboxRequest<NetBoxPreview>(`/previews/${previewId}?${params}`, { signal: controller.signal })
@@ -138,7 +142,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
         });
     }, 220);
     return () => { window.clearTimeout(timeout); controller.abort(); };
-  }, [previewId, page, action, type, query]);
+  }, [previewId, page, action, type, query, reviewState]);
 
   async function loadImported() {
     setLoadingItems(true);
@@ -193,6 +197,10 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
       return;
     }
     setBusy(true);
+    setMeta(null);
+    setPreviewId(null);
+    setItems([]);
+    setConfirmed(false);
     try {
       const data = await netboxRequest<{
         preview_id: number;
@@ -200,6 +208,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
         parameters: NetBoxPreview['parameters'];
         counts: NetBoxCounts;
         link_count?: number;
+        review?: NetBoxPreview['review'];
         total: number;
       }>('/preview', {
         method: 'POST',
@@ -219,6 +228,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
         token: data.token,
         counts: data.counts,
         link_count: data.link_count,
+        review: data.review,
         parameters: data.parameters,
         created_at: new Date().toISOString(),
         applied_at: null,
@@ -235,6 +245,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
       });
       setPage(0);
       setAction('');
+      setReviewState('');
       setType('');
       setQuery('');
       setConfirmed(false);
@@ -247,7 +258,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
   }
 
   async function apply() {
-    if (!meta || !confirmed) return;
+    if (!meta || !canApplyPreview) return;
     setApplying(true);
     setError('');
     setNotice('');
@@ -271,8 +282,14 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
 
   const counts = meta?.counts ?? { create: 0, update: 0, skip: 0, conflict: 0 };
   const newLinks = meta?.link_count ?? 0;
-  const changes = counts.create + counts.update + newLinks;
-  const canApplyPreview = canApply && changes > 0 && confirmed && !applying && !meta?.applied_at;
+  const review = meta?.review;
+  const changes = counts.create + counts.update + newLinks + (review?.pending ?? 0);
+  const scopeChanged = !!meta && (
+    (!allSites && selectedSites.size === 0)
+    || JSON.stringify(meta.parameters.site_ids ?? []) !== JSON.stringify(allSites ? [] : [...selectedSites].sort((a, b) => a - b))
+    || INCLUDE_FIELDS.some(({ key }) => meta.parameters[`include_${key}`] !== includes[key])
+  );
+  const canApplyPreview = canApply && !scopeChanged && changes > 0 && confirmed && !busy && !applying && !meta?.applied_at && !review?.blocked;
 
   return (
     <aside className="inventory-panel netbox-panel" aria-label="Integração NetBox">
@@ -380,6 +397,17 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
             <div className="netbox-tile netbox-tile-conflict"><span>Conflito</span><strong>{counts.conflict}</strong></div>
           </div>
 
+          {review && <section className="netbox-card" aria-label="Comparação com a última importação">
+            <strong>Comparação com a última importação</strong>
+            <p className="inv-muted">Abra a comparação de um item para ver as duas referências da última confirmação e os valores atuais. Ausência na fonte não autoriza apagar o inventário.</p>
+            <div className="netbox-status-grid">
+              {Object.entries(review.counts).filter(([, count]) => count > 0).map(([state, count]) =>
+                <span key={state}>{netBoxReviewLabels[state] ?? state}: {count}</span>)}
+            </div>
+            {review.pending > 0 && <p className="inv-muted">{review.pending} referência(s) podem ser registradas sem substituir cadastros.</p>}
+            {review.blocked && <p className="inv-error" role="alert">Lote bloqueado: confira a divergência entre os cadastros. Nada será alterado.</p>}
+          </section>}
+
           {newLinks > 0 && <p className="inv-muted">Vínculos com registros locais existentes: {newLinks}. Nenhum desses registros será duplicado.</p>}
           {counts.conflict > 0 && (
             <p className="inv-error">
@@ -399,6 +427,10 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
               {netBoxObjectTypes.map((key) => <option key={key} value={key}>{netBoxObjectLabels[key]}</option>)}
               <option value="rack_placement">Montagem no rack</option>
             </select>
+            {review && <select value={reviewState} onChange={(event) => { setReviewState(event.target.value); setPage(0); }} aria-label="Filtrar por comparação">
+              <option value="">Todas as comparações</option>
+              {Object.entries(netBoxReviewLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>}
             <label className="netbox-search">
               <Search size={14} />
               <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Buscar no resumo" />
@@ -416,7 +448,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
                     <td>{item.object_type === 'rack_placement' ? 'Montagem no rack' : netBoxObjectLabels[item.object_type] ?? item.object_type}</td>
                     <td className="netbox-title">{item.title}</td>
                     <td><span className={`netbox-action netbox-action-${item.action}`}>{item.adopt_link ? (item.action === 'update' ? 'Vincular e atualizar' : 'Vincular existente') : netBoxActionLabels[item.action]}</span></td>
-                    <td className="netbox-detail">{item.detail || (item.conflicts.length ? item.conflicts.join(', ') : '—')}</td>
+                    <td className="netbox-detail">{item.detail || (item.conflicts.length ? item.conflicts.join(', ') : '—')}{item.review && <NetBoxReviewDetails review={item.review} />}</td>
                     <td>{item.local_id ? `#${item.local_id}` : '—'}</td>
                   </tr>
                 ))}
@@ -434,12 +466,13 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
           </div>
 
           <div className="netbox-apply">
+            {scopeChanged && <p className="inv-muted">O recorte mudou. Gere nova prévia antes de confirmar.</p>}
             <label className="netbox-confirm">
-              <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-              Li o resumo e autorizo os vínculos e as alterações apenas no inventário local.
+              <input type="checkbox" checked={confirmed} disabled={scopeChanged || !!review?.blocked || !!meta.applied_at || applying} onChange={(event) => setConfirmed(event.target.checked)} />
+              Li o resumo e autorizo os vínculos, referências e alterações apenas no inventário local.
             </label>
             <button type="button" className="inv-danger netbox-block" onClick={() => void apply()} disabled={!canApplyPreview}>
-              {applying ? 'Aplicando…' : 'Aplicar importação'}
+              {applying ? 'Aplicando…' : review?.pending && counts.create + counts.update + newLinks === 0 ? 'Registrar referências revisadas' : 'Aplicar importação'}
             </button>
             {!canApply && <p className="inv-muted">Seu perfil não permite aplicar importações.</p>}
             {meta.applied_at && <p className="inv-success">Prévia aplicada em {netBoxDateTime(meta.applied_at)}.</p>}

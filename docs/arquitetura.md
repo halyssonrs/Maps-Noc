@@ -687,3 +687,16 @@ limites remotos expiram; limites manuais têm indicação de origem.
 FEC acumulado preserva o inteiro e taxas são itens independentes.
 O modo demonstração não se mistura à coleta real. Sem nova migração.
 [Critérios e limites](monitoramento-optico-backbone.md).
+
+## Revisão incremental NetBox
+
+A migração 043 adiciona um snapshot de referência confirmado por
+objeto à tabela de vínculos existente. A análise compara o estado
+remoto e local anterior com os valores atuais; legado sem baseline
+é sinalizado. O escopo de importação é separado da visibilidade da
+fonte. Ausência nunca é autorização para remover cadastro ou
+montagem. A confirmação relembra os parâmetros, verifica a origem
+e o retrato remoto e revalida o estado local. A prontidão exige 043.
+A prévia ou a aplicação bloqueada não avança referências. Não há
+escrita externa ou sincronização autônoma.
+[Critérios e limites](revisao-netbox.md).

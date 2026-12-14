@@ -161,11 +161,16 @@ class NetBoxClient:
         query = dict(params or {})
         origin = urlsplit(self.base_url)
         items: list[Any] = []
+        total = None
+        seen = set()
         for _ in range(max_pages):
             if url is None:
                 break
             # NetBox returns absolute next links. Never send the token to an
             # address or path outside the configured API.
+            if not isinstance(url, str) or not url or url in seen:
+                raise NetBoxError("O NetBox retornou uma paginação inválida ou repetida.")
+            seen.add(url)
             page = urlsplit(url)
             if (page.netloc or page.scheme) and (
                 (page.scheme, page.netloc) != (origin.scheme, origin.netloc)
@@ -174,14 +179,23 @@ class NetBoxClient:
                 raise NetBoxError("O endereço de paginação saiu da API NetBox configurada.")
             data = self._get(url, query)
             if isinstance(data, list):
-                items.extend(data)
-                return items
-            if not isinstance(data, dict) or "results" not in data:
+                if items or total is not None or any(not isinstance(row, dict) for row in data):
+                    raise NetBoxError("O NetBox alterou o formato no meio da paginação.")
+                return data
+            if (not isinstance(data, dict) or "next" not in data or not isinstance(data.get("results"), list)
+                or any(not isinstance(row, dict) for row in data["results"])):
                 raise NetBoxError("A resposta do NetBox não tem o formato esperado de lista.")
+            count = data.get("count")
+            if count is not None:
+                if type(count) is not int or count < 0 or (total is not None and total != count):
+                    raise NetBoxError("O total do NetBox mudou durante a paginação.")
+                total = count
             items.extend(data["results"])
             url = data.get("next")
             query = None
             if url is None:
+                if total is not None and len(items) != total:
+                    raise NetBoxError("A lista do NetBox está incompleta. Gere nova análise.")
                 return items
         raise NetBoxError("A paginação do NetBox excedeu o limite de páginas.")
 

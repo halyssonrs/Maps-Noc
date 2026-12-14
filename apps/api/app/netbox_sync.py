@@ -17,6 +17,7 @@ from psycopg import Connection
 
 from .netbox_plan import LocalState, Plan, reconcile_stamp
 from .netbox_rack_plan import overlaps
+from .netbox_review import VERSION, project_local
 from .topology import lock_topology
 
 SOURCE_CODE = "netbox"
@@ -75,7 +76,7 @@ def load_local(db: Connection) -> LocalState:
     ports = db.execute("SELECT id, asset_id, label, kind FROM noc.port").fetchall()
     templates = db.execute("SELECT id, kind, vendor, model FROM noc.equipment_template").fetchall()
     objects = db.execute(
-        """SELECT object_type, object_id, local_kind, local_id
+        """SELECT object_type, object_id, local_kind, local_id, review_snapshot
            FROM noc.netbox_object WHERE source_id = %s""",
         (source,),
     ).fetchall()
@@ -87,6 +88,11 @@ def load_local(db: Connection) -> LocalState:
         templates=[dict(row) for row in templates],
         objects={(row["object_type"], int(row["object_id"])): (row["local_kind"], row["local_id"]) for row in objects},
         zabbix_hosts=[dict(row) for row in zabbix],
+        review_snapshots={(row["object_type"], int(row["object_id"])): row["review_snapshot"]
+                          for row in objects if row.get("review_snapshot")},
+        connections={row["id"]: dict(row) for row in db.execute(
+            """SELECT id, local_a_port_id, local_b_port_id, kind
+               FROM noc.netbox_connection WHERE source_id = %s""", (source,)).fetchall()},
         rack_layouts={row["rack_id"]: dict(row) for row in db.execute(
             "SELECT rack_id, start_unit, descending FROM noc.netbox_rack_layout").fetchall()},
         rack_placements=[dict(row) for row in rack_placements(db)],
@@ -439,9 +445,7 @@ def _apply_update(db: Connection, source: int, item: dict[str, Any]) -> int | No
 _LOCAL_KIND = {"site": "site", "rack": "asset", "device": "asset", "interface": "port"}
 
 
-def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]:
-    db.execute("SET LOCAL lock_timeout = '5s'")
-    preview = db.execute("SELECT * FROM noc.netbox_preview WHERE id = %s FOR UPDATE", (preview_id,)).fetchone()
+def validate_confirmation(preview, token):
     if preview is None:
         raise LookupError("Prévia não encontrada.")
     if preview["applied_at"] is not None:
@@ -450,11 +454,28 @@ def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]
         raise PermissionError("Token de confirmação diferente da prévia.")
     if preview["created_at"] is None or preview["created_at"] < datetime.now(timezone.utc) - timedelta(hours=24):
         raise RuntimeError("Esta prévia expirou. Gere uma nova análise.")
+
+def apply_preview(db: Connection, preview_id: int, token: str, *, remote_recheck=None) -> dict[str, Any]:
+    # Do not hold a local write lock while communicating with the source.
+    if remote_recheck is not None:
+        found = get_preview(db, preview_id)
+        validate_confirmation(found, token)
+        parameters = json_value(found.get("parameters")) or {}
+        if parameters.get("review", {}).get("blocked"):
+            raise RuntimeError("Há divergência entre cadastros. Revise os vínculos e gere um novo lote.")
+        remote_recheck(parameters)
+    db.execute("SET LOCAL lock_timeout = '5s'")
+    preview = db.execute("SELECT * FROM noc.netbox_preview WHERE id = %s FOR UPDATE", (preview_id,)).fetchone()
+    validate_confirmation(preview, token)
     source = source_id(db)
     items = json_value(preview["plan"])
     if not isinstance(items, list):
         raise RuntimeError("A prévia armazenada tem conteúdo inválido.")
     params = json_value(preview.get("parameters")) or {}
+    if params.get("review", {}).get("blocked"):
+        raise RuntimeError("Há divergência entre cadastros. Revise os vínculos e gere um novo lote sem conflito de identidade.")
+    if params.get("remote_stamp") and remote_recheck is None:
+        raise RuntimeError("Não foi possível reconfirmar a leitura do NetBox.")
     stamp = params.get("reconcile_stamp")
     if not isinstance(stamp, str):
         raise RuntimeError("Prévia anterior à conciliação. Gere uma nova análise.")
@@ -466,6 +487,10 @@ def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]
     counts = {"create": 0, "update": 0, "skip": 0, "conflict": 0}
     for item in items:
         action = item["action"]
+        review = item.get("review") or {}
+        if review.get("state") in ("missing", "outside_scope"):
+            counts["skip"] += 1
+            continue
         if item["object_type"] == "rack_placement":
             if action in ("create", "update"):
                 _sync_rack_placement(db, source, item)
@@ -487,6 +512,21 @@ def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]
         else:
             _record(db, source, item, "conflict", None, None)
             counts["conflict"] += 1
+    if params.get("remote_stamp"):
+        # Only a confirmed application advances the baseline, and only for
+        # linked records actually seen and safe in this plan.
+        physical = project_local(load_local(db))
+        for item in items:
+            review = item.get("review") or {}
+            key = (item["object_type"], item["netbox_id"])
+            if (item["action"] == "conflict" or key not in physical
+                or (review.get("state") != "new" and not review.get("pending"))):
+                continue
+            snapshot = {"version": VERSION, "origin": params["origin"],
+                        "remote": review["remote"], "local": physical[key], "sites": review["sites"]}
+            db.execute("""UPDATE noc.netbox_object SET review_snapshot = %s::jsonb
+                          WHERE source_id=%s AND object_type=%s AND object_id=%s""",
+                       (json.dumps(snapshot), source, *key))
     db.execute(
         "UPDATE noc.netbox_preview SET applied_at = now() WHERE id = %s",
         (preview_id,),

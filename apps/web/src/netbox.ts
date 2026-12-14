@@ -1,3 +1,18 @@
+export interface NetBoxReview {
+  state: string;
+  previous_remote: Record<string, unknown> | null;
+  previous_local: Record<string, unknown> | null;
+  remote: Record<string, unknown> | null;
+  local: Record<string, unknown> | null;
+  different_fields: string[];
+  pending: boolean;
+}
+export interface NetBoxReviewSummary {
+  counts: Record<string, number>;
+  blocked: boolean;
+  pending: number;
+}
+
 export type NetBoxAction = 'create' | 'update' | 'skip' | 'conflict';
 
 export interface NetBoxPlanItem {
@@ -11,6 +26,7 @@ export interface NetBoxPlanItem {
   fields: Record<string, unknown>;
   conflicts: string[];
   adopt_link?: boolean;
+  review?: NetBoxReview;
 }
 
 export interface NetBoxCounts {
@@ -36,6 +52,7 @@ export interface NetBoxPreview {
   parameters: NetBoxParameters;
   counts: NetBoxCounts;
   link_count?: number;
+  review?: NetBoxReviewSummary | null;
   created_at: string;
   applied_at: string | null;
   total: number;
@@ -78,6 +95,7 @@ export interface NetBoxPreviewPage {
   parameters: NetBoxParameters;
   counts: NetBoxCounts;
   link_count?: number;
+  review?: NetBoxReviewSummary | null;
   created_at: string;
   applied_at: string | null;
   total: number;

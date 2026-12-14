@@ -51,12 +51,15 @@ test('reaches the center on a phone without horizontal page overflow', async ({p
 test('confirmed import can link existing NetBox records without creating or editing equipment', async ({page}) => {
   const counts = {create: 0, update: 0, conflict: 0, skip: 1};
   const token = 'ficticio-para-confirmacao';
+  const parameters = {site_ids: null, include_racks: true, include_device_types: true, include_ips: true,
+    include_prefixes: true, include_vlans: true, include_connections: true};
+  const review = {counts: {new: 1}, blocked: false, pending: 0};
   let applies = 0;
   await page.route('**/api/v1/netbox/status', route => route.fulfill({json: {configured: true, reachable: true, read_only: true, tls_verified: true}}));
   await page.route('**/api/v1/netbox/sites', route => route.fulfill({json: {items: []}}));
-  await page.route('**/api/v1/netbox/preview', route => route.fulfill({json: {preview_id: 99, token, counts, link_count: 1, parameters: {}, total: 1}}));
+  await page.route('**/api/v1/netbox/preview', route => route.fulfill({json: {preview_id: 99, token, counts, link_count: 1, parameters, review, total: 1}}));
   await page.route('**/api/v1/netbox/previews/99?*', route => route.fulfill({json: {
-    id: 99, token, counts, link_count: 1, total: 1, items: [{
+    id: 99, token, counts, link_count: 1, parameters, review, total: 1, items: [{
       object_type: 'device', netbox_id: 2, local_id: 100, action: 'skip', title: 'OLT EXISTENTE',
       adopt_link: true, detail: 'Vincular à OLT local.', payload: {}, fields: {}, conflicts: [],
     }],

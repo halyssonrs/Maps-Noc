@@ -480,6 +480,7 @@ class FakeDB:
 
 class EmptyClient:
     host = "https://netbox.example"
+    base_url = host + "/api"
 
     def __getattr__(self, name: str):
         if name in ("sites", "locations", "racks", "manufacturers", "device_types", "devices",
@@ -515,10 +516,11 @@ def test_route_apply_requires_matching_token():
 
     original = routes.apply_preview
 
-    def apply_error(db, preview_id, token):
+    def apply_error(db, preview_id, token, **kwargs):
         raise PermissionError("Token de confirmação diferente da prévia.")
 
     routes.apply_preview = apply_error
+    app.dependency_overrides[get_netbox_client] = lambda: EmptyClient()
     app.dependency_overrides[database] = lambda: FakeDB()
     try:
         with TestClient(app) as client:
