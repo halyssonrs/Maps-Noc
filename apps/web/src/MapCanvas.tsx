@@ -3,8 +3,11 @@ import {
   AttributionControl, Map as LibreMap, ScaleControl, type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
 } from 'maplibre-gl';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { BASE_STYLES, baseUrlFor, schematicStyle, styleAttribution, type BaseId, type BaseStyleId } from './basemap';
+import { BASE_STYLES, baseUrlFor, satelliteStyle, satelliteSourceId, schematicStyle, styleAttribution, type BaseId, type BaseStyleId } from './basemap';
 import { demoEnabled } from './demoMode';
+import { createBackboneTrafficAnimator, type BackboneTrafficFrame, type BackboneTrafficStatus } from './backboneTraffic';
+import './backboneTraffic.css';
+import { installHeatmap, syncHeatmap } from './heatmapLayer';
 import { center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
 import {
@@ -28,6 +31,8 @@ export interface MapActions {
 
 interface MapCanvasProps extends MapLayers {
   ref: Ref<MapActions>;
+  backboneTraffic?: BackboneTrafficFrame | null;
+  heatmap?: FeatureCollection | null;
   base: BaseId;
   onBaseChange: (base: BaseId) => void;
   onNotice: (text: string, error?: boolean) => void;
@@ -63,6 +68,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   latest.current = props;
   const [unavailable, setUnavailable] = useState(false);
   const [ready, setReady] = useState(false);
+  const animator = useRef<ReturnType<typeof createBackboneTrafficAnimator> | null>(null);
+  const [trafficStatus, setTrafficStatus] = useState<BackboneTrafficStatus>(null);
 
   useImperativeHandle(ref, () => ({
     zoom: (direction) => {
@@ -109,6 +116,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     }
 
     instance.current = map;
+    animator.current = createBackboneTrafficAnimator(map, setTrafficStatus);
     map.touchZoomRotate.disableRotation();
     map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
     map.addControl(new ScaleControl({ unit: 'metric', maxWidth: 95 }), 'bottom-left');
@@ -144,17 +152,21 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     map.on('style.load', () => {
       const state = latest.current;
       installLayers(map, state.clustering);
+      installHeatmap(map);
+      syncHeatmap(map, state.heatmap);
       syncNetwork(map, state.visible, state.network);
       syncImports(map, state.imports);
       syncPaths(map, state.paths, state.draft);
       syncSearch(map, state.searchPoint);
       syncTrace(map, state.trace);
       syncSuspects(map, state.suspects);
+      animator.current?.update(state.visible.backbone ? state.backboneTraffic ?? null : null);
       setReady(true);
     });
 
     map.on('sourcedata', (event) => {
-      if (external && event.source?.type === 'vector' && event.tile && !externalTiles) {
+      if (external && (event.source?.type === 'vector' ||
+          (currentBaseRef.current === 'satellite' && event.sourceId === satelliteSourceId && event.source?.type === 'raster')) && event.tile && !externalTiles) {
         externalTiles = true;
         window.clearTimeout(tileDeadline);
         setStatus('online');
@@ -323,6 +335,11 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     async function loadStyle(id: BaseId): Promise<StyleSpecification> {
       const cached = cache.get(id);
       if (cached) return cached;
+      if (id === 'satellite') {
+        const style = satelliteStyle();
+        if (!style) throw new Error('Fonte satélite não configurada');
+        return style;
+      }
       const url = baseUrlFor(id);
       if (!url) throw new Error('Estilo indisponível');
       const response = await fetch(url, {
@@ -361,7 +378,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       } catch {
         if (stopped || generation !== epoch || next !== baseRef.current) return;
         const fallback = currentBaseRef.current ?? 'schematic';
-        const label = next === 'custom' ? 'personalizada' : (BASE_STYLES.find((style) => style.id === next as BaseStyleId)?.label ?? 'base');
+        const label = next === 'satellite' ? 'Satélite' : next === 'custom' ? 'personalizada' : (BASE_STYLES.find((style) => style.id === next as BaseStyleId)?.label ?? 'base');
         latest.current.onBaseChange(fallback);
         if (currentBaseRef.current === null) {
           setStatus('offline');
@@ -382,6 +399,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       window.removeEventListener('mouseup', releaseGrab);
       window.clearTimeout(tileDeadline);
       styleAbort.abort();
+      animator.current?.dispose();
+      animator.current = null;
       map.remove();
       instance.current = null;
       zoomTarget.current = null;
@@ -442,9 +461,20 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     if (map) syncSuspects(map, props.suspects);
   }, [props.suspects]);
 
+  useEffect(() => {
+    if (instance.current) syncHeatmap(instance.current, props.heatmap);
+  }, [props.heatmap]);
+
+  useEffect(() => {
+    animator.current?.update(props.visible.backbone ? props.backboneTraffic ?? null : null);
+  }, [props.visible.backbone, props.backboneTraffic]);
+
   return (
     <>
       <div className="map-canvas" data-testid="map-canvas" data-base={base} aria-busy={!ready && !unavailable} ref={target} />
+      {trafficStatus && <p className="map-backbone-traffic-status" role="status">
+        {trafficStatus === 'demo' ? 'Backbone · tráfego simulado' : 'Backbone · utilização medida pelo Zabbix'}
+      </p>}
       {unavailable && <p className="webgl-error" role="alert">O navegador precisa de WebGL para exibir o mapa.</p>}
     </>
   );

@@ -69,6 +69,11 @@ services:
     build:
       context: .
       dockerfile: infra/production/web.Dockerfile
+      args:
+        VITE_SATELLITE_TILE_URL: "${VITE_SATELLITE_TILE_URL:-}"
+        VITE_SATELLITE_ATTRIBUTION: "${VITE_SATELLITE_ATTRIBUTION:-}"
+        VITE_SATELLITE_TILE_SIZE: "${VITE_SATELLITE_TILE_SIZE:-}"
+        VITE_SATELLITE_MAX_ZOOM: "${VITE_SATELLITE_MAX_ZOOM:-}"
     depends_on:
       api:
         condition: service_healthy

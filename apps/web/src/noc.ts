@@ -9,6 +9,7 @@ export type Mapping = { host_id: string; rx_key: string; tx_key: string; unit: s
 export type Backbone = {
   id: number; code: string; capacity_bps: number; site_a: number | null; site_z: number | null;
   rx_bps: number | null; tx_bps: number | null; state: MapState; mapping: Mapping | null;
+  traffic_expires_at?: number | null;
 };
 
 export type Hypothesis = {
@@ -60,7 +61,7 @@ export interface Snapshot {
   asset_sites: Record<number, number>;
   scope_assets: Record<number, number[]>;
   scope_cables: Record<number, number[]>;
-  zabbix: { last_success: number | null; state: 'fresh' | 'stale' | 'unavailable' };
+  zabbix: { last_success: number | null; mode?: 'live' | 'demo' | null; state: 'fresh' | 'stale' | 'unavailable' };
   radius: 'ok' | 'disabled' | 'unavailable';
   alarms: { id: string; name: string; asset_id: number | null; host_name: string; severity: number; opened_at: number; acknowledged: boolean }[];
   backbone: Backbone[];

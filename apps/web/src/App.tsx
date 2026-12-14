@@ -20,6 +20,8 @@ import { CorrelationPanel } from './CorrelationPanel';
 import { RadiusPanel } from './RadiusPanel';
 import { NetBoxPanel } from './NetBoxPanel';
 import { NocPanel } from './NocPanel';
+import { backboneTrafficFrame } from './backboneTraffic';
+import { IncidentHeatmapPanel } from './IncidentHeatmapPanel';
 import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState, type RecordedIncident } from './noc';
 import { InventoryPanel, type MapRegistration } from './InventoryPanel';
@@ -84,6 +86,9 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [importing, setImporting] = useState(false);
   const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [trafficEnabled, setTrafficEnabled] = useState(false);
+  const [heatmapOpen, setHeatmapOpen] = useState(false);
+  const [heatmapPreview, setHeatmapPreview] = useState<FeatureCollection | null>(null);
   const [engineeringOpen, setEngineeringOpen] = useState(false);
   const [engineeringMinimized, setEngineeringMinimized] = useState(false);
   const [engineeringMarker, setEngineeringMarker] = useState<{ point: Coordinate; label: string } | null>(null);
@@ -330,6 +335,21 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     } : inventory;
     return networkFrom(visibleInventory, status, linkStates);
   }, [inventoryForMap, operational, role, nocData, nocView, noc.state]);
+  const trafficGeometry = useMemo(() => {
+    if (!inventoryForMap) return [];
+    const inScope = new Set(nocView?.backbone.map(link => link.id));
+    return nocView?.scoped ? inventoryForMap.backbone.filter(link => inScope.has(link.id)) : inventoryForMap.backbone;
+  }, [inventoryForMap, nocView]);
+  const traffic = useMemo(() => trafficEnabled && visible.backbone && role !== 'viewer'
+    ? backboneTrafficFrame(nocData, noc.state, trafficGeometry) : null,
+    [trafficEnabled, visible.backbone, role, nocData, noc.state, trafficGeometry]);
+  const heatmap = useMemo<FeatureCollection | null>(() => {
+    if (!heatmapPreview || !inventoryForMap || role === 'viewer') return null;
+    const scope = new Set(inventoryForMap.assets.filter(asset => asset.kind === 'cto' &&
+      (!nocView?.scoped || nocView.assets.has(asset.id))).map(asset => asset.id));
+    return { type: 'FeatureCollection', features: heatmapPreview.features.filter(feature =>
+      scope.has(Number(feature.properties?.cto_id))) };
+  }, [heatmapPreview, inventoryForMap, nocView, role]);
   const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : demoEnabled && !role ? undefined : [], [inventoryForMap, role]);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
   const traceSeed = spliceTrace?.features.find(feature => feature.properties?.trace_seed)?.properties;
@@ -734,6 +754,20 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             <span>Agrupar marcadores</span>
             <input className="switch" type="checkbox" role="switch" checked={clustering} onChange={(event) => setClustering(event.target.checked)} />
           </label>
+          {role !== 'viewer' && <section className="inv-stack map-visualizations" aria-label="Visualizações operacionais">
+            <h2>Visualizações operacionais</h2>
+            <label className="group-row">
+              <Activity size={16} /><span>Animar tráfego do backbone</span>
+              <input className="switch" type="checkbox" role="switch" checked={trafficEnabled} onChange={event => setTrafficEnabled(event.target.checked)} />
+            </label>
+            {trafficEnabled && <p className="inv-muted">Pulsos sem direção física; apenas leituras RX/TX recentes. Dados vencidos e preferência de movimento reduzido não animam.</p>}
+            <button type="button" className="inv-secondary" aria-expanded={heatmapOpen} onClick={() => {
+              if (heatmapOpen) setHeatmapPreview(null);
+              setHeatmapOpen(!heatmapOpen);
+            }}>Visualização de falhas</button>
+            {heatmapOpen && <IncidentHeatmapPanel onPreview={setHeatmapPreview} />}
+            {heatmapPreview?.features.length && !heatmap?.features.length ? <p className="inv-muted">Nenhuma CTO com incidentes no recorte atual do mapa.</p> : null}
+          </section>}
           {(monitoring || nocData) && <section className="noc-map-states" aria-label="Estados do monitoramento">
             <h2>Estado no mapa</h2>
             <div><StateBadge state="online" /><StateBadge state="offline" />
@@ -845,7 +879,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <div className="map-viewport">
             <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
               draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} trace={tracedFeatures} suspects={mapSuspects} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
+              network={network} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={(index, point) => setPicker(current => {
                 if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;
@@ -879,6 +913,11 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             </div>}
             {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
+            {heatmap && heatmap.features.length > 0 && <div className="failure-heatmap-key" role="region" aria-label="Legenda do mapa de calor">
+              <strong>{heatmap.features.some(feature => feature.properties?.mode === "demo") ? "DEMONSTRAÇÃO · " : ""}Incidentes com CTOs afetadas · {heatmap.features.length} CTO(s) no recorte</strong>
+              <div className="failure-heatmap-gradient" aria-hidden="true" /><small>Menor → maior concentração · localização atual das CTOs</small>
+              <button type="button" className="plain-button" aria-label="Ocultar mapa de calor" onClick={() => { setHeatmapOpen(false); setHeatmapPreview(null); }}><X size={15} /></button>
+            </div>}
             {engineeringMarker && engineeringOpen && <div className="engineering-marker-key" role="region" aria-label="Ponto de engenharia no mapa">
               <strong>{engineeringMarker.label}</strong>
               <button type="button" className="plain-button" aria-label="Limpar ponto de engenharia" onClick={() => setEngineeringMarker(null)}><X size={16} /></button>
@@ -960,7 +999,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             )}
           </div>
           <footer className="map-footer">
-            <span className="base-indicator"><i data-online={baseStatus === 'online'} />{baseLabels[baseStatus]}</span>
+            <span className="base-indicator"><i data-online={baseStatus === 'online'} />{baseStatus === 'online' && base === 'satellite' ? 'Satélite' : baseLabels[baseStatus]}</span>
             <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
             <div className="map-key" aria-label="Legenda de enlaces">
               {visible.fiber && <>

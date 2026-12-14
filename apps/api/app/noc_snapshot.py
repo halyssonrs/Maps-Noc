@@ -35,7 +35,8 @@ LEFT JOIN noc.asset cto ON cto.id = b.cto_id
 BACKBONE = """
 SELECT l.id, l.code, l.capacity_bps, a.site_id AS site_a, z.site_id AS site_z,
        m.host_id, m.rx_key, m.tx_key, m.unit, m.max_age_seconds,
-       EXISTS (SELECT FROM ({bindings}) b WHERE b.host_id = m.host_id AND b.asset_id IN (a.id, z.id)) AS bound
+       EXISTS (SELECT FROM ({bindings}) b JOIN noc.zabbix_host h ON h.id = b.host_id
+               WHERE b.host_id = m.host_id AND b.asset_id IN (a.id, z.id) AND h.monitored) AS bound
 FROM noc.backbone_link l
 JOIN noc.port p ON p.id = l.port_a_id JOIN noc.asset a ON a.id = p.asset_id
 JOIN noc.port q ON q.id = l.port_z_id JOIN noc.asset z ON z.id = q.asset_id
@@ -80,16 +81,22 @@ def backbone_sample(row, items, now, sync):
     result = {key: row[key] for key in ("id", "code", "capacity_bps", "site_a", "site_z")}
     result["mapping"] = ({key: row[key] for key in ("host_id", "rx_key", "tx_key", "unit", "max_age_seconds")}
                          if row["host_id"] else None)
-    values, states = [], []
+    values, states, deadlines = [], [], []
     if sync["mode"] == "demo" and row["code"] == "BB-DEMO-100G" and not row["host_id"] and sync["last_success"]:
         values = [32_000_000_000, 18_000_000_000]
         states = ["fresh" if now - sync["last_success"] <= 180 else "stale"] * 2
+        deadlines = [sync["last_success"] + 180] * 2
     else:
         for key in ("rx_key", "tx_key"):
             item = items.get((row["host_id"], row[key])) if row["bound"] else None
             state = quality(item, now, row["max_age_seconds"])
-            value = scaled_value("traffic_in", item["value"], {"traffic_unit": row["unit"]}) if state == "fresh" else None
+            try:
+                value = scaled_value("traffic_in", item["value"], {"traffic_unit": row["unit"]}) if state == "fresh" else None
+            except (TypeError, ValueError, OverflowError):
+                value = None
             values.append(value)
+            if value is not None:
+                deadlines.append(item["sample_at"] + row["max_age_seconds"])
             states.append(state if value is not None or state == "stale" else "unavailable")
     if "stale" in states:
         state = "stale"
@@ -97,7 +104,15 @@ def backbone_sample(row, items, now, sync):
         state = "unavailable"
     else:
         state = "high" if max(values) >= row["capacity_bps"] * 0.8 else "online"
-    return {**result, "rx_bps": values[0] if states[0] == "fresh" else None,
+    expires = None
+    last = sync["last_success"]
+    if (state in ("online", "high") and len(deadlines) == 2 and last and now - 180 < last <= now + 60
+            and not sync.get("failure") and sync["mode"] in ("live", "demo")):
+        # The consumer expires the preview even if no new frame arrives.
+        expiry = min(*deadlines, last + 180)
+        if expiry > now:
+            expires = expiry
+    return {**result, "traffic_expires_at": expires, "rx_bps": values[0] if states[0] == "fresh" else None,
             "tx_bps": values[1] if states[1] == "fresh" else None, "state": state}
 
 
@@ -191,7 +206,7 @@ def snapshot(db, now=None):
         "generated_at": now, "diagnoses": diagnoses, "diagnostic_rules_valid": rules_valid, "sites": sites, "olts": olts, "ports": ports, "onus": list(onus.values()),
         "ctos": list(ctos.values()), "asset_states": asset_states, "asset_sites": asset_sites, "scope_assets": scope_assets,
         "scope_cables": scope_cables, "zabbix": {
-            "last_success": sync["last_success"],
+            "last_success": sync["last_success"], "mode": sync["mode"],
             "state": "unavailable" if not sync["last_success"] else
                      "stale" if sync["failure"] or now - sync["last_success"] > 180 else "fresh",
         },

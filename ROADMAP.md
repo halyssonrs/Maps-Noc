@@ -434,3 +434,23 @@ documentada e leitor local de eventos OTDR SOR 2.x com projeção estimada
 A/Z. Camadas temporárias distintas de incidentes reais; nenhum cadastro,
 reserva ou aviso operacional gerado. Sem nova migração. Leitura de arquivos
 SOR reais e carga de inventários maiores requerem homologação adicional.
+
+## Evolução do NOC — fase 3
+
+Animação opt-in do backbone por utilização RX/TX com expiração automática,
+mapa de calor por incidência observada em CTOs (7/30/90 dias), seletor
+Satélite com fonte XYZ autorizada configurável e rotas de campo por link
+de direções. Não altera permissões, não transmite assinantes nem acessa
+fontes externas automaticamente. Sem nova migração; configurações reais
+de Zabbix/RADIUS/cartografia precisam ser homologadas.
+
+### Validação das três fases
+
+- Fase 1: 271 testes da API em PostgreSQL 17/PostGIS descartável, 25
+  verificações focadas com papel operacional, 18 testes de interface e build.
+- Fase 2: 272 testes API, 22 testes de interface, build e configuração Compose.
+- Fase 3: 278 testes API em banco descartável, 38 testes de interface
+  no modo padrão e 5 com fonte raster simulada (incluindo carga/fallback).
+  Build e Compose base/produção passaram. Testes que exigem cartografia
+  pública ou serviços reais foram deixados fora da rodada.
+  Nenhuma VM operacional, equipamento externo ou Telegram real foi alterado.

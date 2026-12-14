@@ -574,3 +574,28 @@ O catálogo estático de referências por identidade exata é exposto em GET /ap
   O tempo de propagação dos eventos e o IOR fornecem distâncias; a projeção
   ao longo da geometria é calibrada explicitamente pelo início da medição,
   comprimento físico e sentido. Arquivo e eventos não são transmitidos.
+
+## Evolução de visualização — fase 3
+
+- O snapshot NOC acrescenta `zabbix.mode` e `traffic_expires_at` por
+  enlace sem alterar os contratos existentes. O controlador MapLibre
+  pulsa os enlaces com métricas válidas por faixas de utilização, sem
+  inferir sentido e sem atualizar React a cada quadro. Pausa por expiração,
+  reconexão, movimento reduzido, documento oculto ou camada desligada;
+  atualização limitada e fonte recriada ao trocar estilo.
+- `GET /api/v1/noc/incidents/heatmap` agrega pares únicos incidente–CTO
+  com offline observado e impacto documentado. Persiste no JSON do
+  incidente os IDs de CTOs verificadas durante sua evolução. A consulta
+  usa janela de abertura UTC de 7/30/90 dias, modo atual e geometrias
+  ativas/atuais; exclui coordenadas placeholder e clientes. A camada de
+  calor fica abaixo dos ícones, independente de suspeitas e simulações.
+- Satélite utiliza configuração explícita e crédito textual sanitizado,
+  somente XYZ HTTPS ou mesma origem. Nenhum token em código, nenhuma
+  alteração automática à CSP. A troca de estilo reinstala as fontes do
+  inventário e das visualizações. Rotas de campo geram uma URL de destino
+  em serviço viário externo somente por ação explícita do operador; nenhuma
+  coordenada do cliente nem posição do usuário são enviadas pela API.
+
+A contagem histórica não reconstrói evidências antigas que já tenham sido
+sobrescritas antes da retenção de IDs observados; a janela se refere ao
+horário de abertura, não ao número de dias em que o incidente ficou aberto.

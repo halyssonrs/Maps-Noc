@@ -856,3 +856,54 @@ metragem limitam a precisão; o marcador é estimado, não confirma ruptura.
 Traços sem eventos, outros formatos/revisões ou a curva DataPts não são
 interpretados. Compatibilidade com arquivos reais de cada OTDR precisa
 ser homologada. [Referência do formato](https://otdrmaster.github.io/sor-format/docs/sor-format.html).
+
+### Visualizações operacionais e rotas de campo
+
+Na barra de **Camadas → Visualizações operacionais**, ative **Animar tráfego
+do backbone**. A animação é opcional e representa a maior utilização
+RX/TX medida na leitura válida do Zabbix. Não é tráfego gerado pelo software,
+nem indica sentido A/Z. As três intensidades (abaixo de 35%, 35–79%, a
+partir de 80%) exigem duas leituras válidas, mapeamento e timestamp recente.
+A prévia para com perda de conexão, expiração de leitura, aba oculta ou
+preferência por movimento reduzido; a demonstração tem legenda própria.
+Até 72 enlaces mais utilizados animam, limitados a dez atualizações visuais/s.
+
+**Visualização de falhas** consulta 7, 30 ou 90 dias de incidentes abertos,
+contando cada incidente uma vez por CTO com clientes offline observados
+no RADIUS e impacto confirmado/parcial no registro. A camada usa a
+posição atual cadastrada da CTO, separa demonstração de operação real e
+respeita os filtros do mapa; a cor combina frequência e proximidade.
+Incidentes sem evidência, coordenadas ausentes, CTOs arquivadas e hipóteses
+apenas potenciais não são calor confirmado.
+
+**Engenharia → Rotas de campo** seleciona POP, CTO, caixa ou uma ponta de
+cabo, mostra a coordenada do destino e pode abrir as direções no Google
+Maps. O link transmite somente a latitude/longitude explicitamente
+selecionadas, quando clicado; não inclui dados de assinantes. O Google
+Maps calcula o percurso viário, não o traçado da fibra.
+
+#### Base Satélite (opcional)
+
+A base é desabilitada por padrão, sem contratar serviço ou usar tiles de
+terceiros sem autorização. Com um fornecedor XYZ raster autorizado, defina
+no `apps/web/.env.local` (desenvolvimento) e reinicie o Vite; em produção
+configure as mesmas variáveis no `.env.production` e reconstrua o serviço
+web. Exemplo de caminho **a provisionar pelo administrador**, não incluído:
+
+```dotenv
+VITE_SATELLITE_TILE_URL=/satellite/{z}/{x}/{y}.png
+VITE_SATELLITE_ATTRIBUTION=Crédito obrigatório do provedor autorizado
+VITE_SATELLITE_TILE_SIZE=256
+VITE_SATELLITE_MAX_ZOOM=19
+```
+
+A rota precisa servir imagens XYZ válidas antes do fallback da SPA.
+Para usar servidor externo, é obrigatório HTTPS, CORS e allowlist CSP
+restrita ao domínio autorizado em `connect-src` e `img-src`. A CSP padrão
+não é ampliada pelo Maps NOC. As variáveis Vite são públicas; não inclua
+tokens nem senhas, nem encaminhe cookies/Authorization do Maps NOC ao
+provedor. Confira licença, créditos e permissão de uso para GIS antes
+de ativar. A base nunca é solicitada automaticamente; escolha Satélite
+no seletor. Na falha, usa a base esquemática preservando as camadas.
+O botão Google Maps é apenas [link oficial de direções](https://developers.google.com/maps/documentation/urls/get-started),
+não fonte de imagens.

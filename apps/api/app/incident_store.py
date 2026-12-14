@@ -57,6 +57,18 @@ def keep_history_codes(details, opened):
                                          {c["code"] for c in details["candidates"]})
 
 
+def observed_cto_ids(impact):
+    if not isinstance(impact, dict) or impact.get("radius_available") is not True:
+        return set()
+    boxes = impact.get("ctos")
+    if not isinstance(boxes, (list, tuple)):
+        return set()
+    return {box["id"] for box in boxes
+            if isinstance(box, dict) and type(box.get("id")) is int and box["id"] > 0
+            and box.get("status") in ("affected", "mixed")
+            and type(box.get("offline")) is int and box["offline"] > 0}
+
+
 def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
     report = frame["localization"]
     captured = frame.get("localization_at", frame["generated_at"])
@@ -111,6 +123,13 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
                 "cto_labels": {str(box["id"]): ctos[box["id"]] for box in impact["ctos"] if box["id"] in ctos},
             }
             keep_history_codes(details, opened)
+            # Keep the verified association when a later evaluation of the
+            # same incident sees fewer CTOs or loses the RADIUS source.
+            prior = opened["details"] if opened else {}
+            recorded = prior.get("observed_cto_ids")
+            previous = {id_ for id_ in recorded if type(id_) is int and id_ > 0} if isinstance(recorded, list) else set()
+            details["observed_cto_ids"] = sorted(previous | observed_cto_ids(prior.get("impact")) |
+                                                observed_cto_ids(impact))
             # If the kind changes, all previously active alarm kinds still require
             # positive clearing before recording recovery.
             kinds = set(opened["details"].get("alarm_kinds", ())) if opened else set()
@@ -230,7 +249,8 @@ def public_row(row):
     return {
         "id": row["id"], "pon_id": row["pon_id"], "olt_id": row["olt_id"], "opened_at": row["opened_at"],
         "resolved_at": row["resolved_at"], "mode": row["source_mode"],
-        "affected_onus": len(row["affected_onu_ids"]), **row["details"],
+        "affected_onus": len(row["affected_onu_ids"]),
+        **{key: value for key, value in row["details"].items() if key != "observed_cto_ids"},
         "telegram": {"opening": row["opening_state"], "recovery": row["recovery_state"]},
     }
 

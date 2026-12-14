@@ -7,6 +7,7 @@ import {
   assets, categories, connections, featureCollection, type Coordinate, type NetworkKind, type PointKind,
 } from './data';
 import type { networkFrom } from './inventory';
+import { installBackboneTraffic } from './backboneTraffic';
 
 export interface ImportLayer {
   id: string;
@@ -154,6 +155,7 @@ export function installLayers(map: Map, clustering: boolean): void {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-width': 3, 'line-color': ['match', ['get', 'operational_status'], 'online', '#71e4ab', 'high', '#ff974e', 'stale', '#ffd075', 'unavailable', '#a7b5c8', '#b69aff'], 'line-dasharray': [2.2, 1.5] },
   });
+  installBackboneTraffic(map);
   map.addLayer({
     id: 'noc-fiber-outline', type: 'line', source: 'noc-links', filter: ['==', ['get', 'kind'], 'fiber'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },

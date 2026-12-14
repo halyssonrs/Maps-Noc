@@ -24,6 +24,8 @@ export default defineConfig({
       VITE_SOUL_DEMO: process.env.SOUL_TEST_CLEAN === 'true' ? 'false' : 'true',
       VITE_SOUL_AUTH_REQUIRED: process.env.SOUL_TEST_AUTH || "",
       VITE_PHOTON_URL: '/geocoder/api/',
+      VITE_SATELLITE_TILE_URL: process.env.SOUL_TEST_SATELLITE ? '/satellite-test/{z}/{x}/{y}.png' : '',
+      VITE_SATELLITE_ATTRIBUTION: process.env.SOUL_TEST_SATELLITE ? '© Imagens sintéticas & licenciadas' : '',
       SOUL_API_PROXY: process.env.SOUL_TEST_INVENTORY ? process.env.SOUL_API_PROXY || 'http://127.0.0.1:8000' : 'http://127.0.0.1:19979',
     },
     timeout: 30_000,

@@ -1,0 +1,7 @@
+.map-backbone-traffic-status {
+  position: absolute; bottom: .75rem; left: 50%; transform: translateX(-50%);
+  z-index: 1; max-width: min(65%, 27rem); margin: 0; padding: .22rem .5rem;
+  background: #101d2cea; color: #effcf9; border: 1px solid #62ab9e;
+  border-radius: .35rem; font-size: .66rem; line-height: 1.25; text-align: center;
+  pointer-events: none;
+}

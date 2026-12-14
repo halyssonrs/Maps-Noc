@@ -334,6 +334,7 @@ test('mantém as ferramentas acessíveis em tela móvel', async ({ page }, testI
   await expect(layers).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('button', { name: 'Medir distância' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sandbox óptico' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Engenharia", exact: true })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(page.locator('.base-indicator')).toHaveText(process.env.SOUL_TEST_ONLINE ? 'OpenFreeMap' : 'Base esquemática local');
   await page.screenshot({ path: testInfo.outputPath('mapa-mobile.png') });
@@ -355,6 +356,8 @@ test('reserva espaço para os menus sem cobrir a localização nem o mapa', asyn
 
   for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
+    await expect(page.getByRole('button', {name: 'Engenharia', exact: true})).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', {name: 'Painel NOC', exact: true})).toBeInViewport({ ratio: 1 });
     const mapTools = page.getByRole('button', { name: 'Aproximar' });
     await expect(locality).toBeInViewport();
     const localityBox = (await locality.boundingBox())!;

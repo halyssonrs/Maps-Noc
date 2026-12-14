@@ -23,6 +23,7 @@ from .cable_sangria import router as cable_sangria_router
 from .monitoring import router as monitoring_router
 from .netbox_routes import router as netbox_router
 from .noc_dashboard import router as noc_router
+from .incident_heatmap import router as incident_heatmap_router
 from .operations import observe
 from .operations import router as operations_router
 from .optical_port import router as optical_port_router
@@ -1141,6 +1142,7 @@ app.include_router(customer_locations_router)
 app.include_router(operations_router)
 app.include_router(auth_router)
 app.include_router(user_admin_router)
+app.include_router(incident_heatmap_router)
 app.include_router(noc_router)
 app.include_router(optical_sandbox_router)
 app.include_router(gis_router)

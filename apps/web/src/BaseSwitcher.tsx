@@ -1,22 +1,25 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { BASE_STYLES, baseById, type BaseId, type BaseStyleId } from './basemap';
+import { BASE_STYLES, baseById, satelliteAvailable, satelliteOption, type BaseId, type SelectableBaseId } from './basemap';
 
 interface BaseSwitcherProps {
   value: BaseId;
-  onChange: (base: BaseStyleId) => void;
+  onChange: (base: SelectableBaseId) => void;
   disabled?: boolean;
 }
+
+const options = satelliteAvailable ? [...BASE_STYLES, satelliteOption] : BASE_STYLES;
 
 const SCHEMATIC_PREVIEW = 'repeating-linear-gradient(45deg, #263746 0 4px, #1a2733 4px 8px)';
 
 export function BaseSwitcher({ value, onChange, disabled }: BaseSwitcherProps) {
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(() => Math.max(0, BASE_STYLES.findIndex((style) => style.id === value)));
+  const [activeIndex, setActiveIndex] = useState(() => Math.max(0, options.findIndex((style) => style.id === value)));
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const current = value === 'schematic' || value === 'custom' ? null : baseById.get(value);
+  const current = value === 'satellite' ? satelliteOption :
+    value === 'schematic' || value === 'custom' ? null : baseById.get(value);
   const fallbackLabel = value === 'schematic' ? 'Esquemática' : value === 'custom' ? 'Personalizada' : 'Base';
 
   useEffect(() => {
@@ -34,12 +37,12 @@ export function BaseSwitcher({ value, onChange, disabled }: BaseSwitcherProps) {
   }, [open, activeIndex]);
 
   useEffect(() => {
-    if (!open) setActiveIndex(Math.max(0, BASE_STYLES.findIndex((style) => style.id === value)));
+    if (!open) setActiveIndex(Math.max(0, options.findIndex((style) => style.id === value)));
   }, [open, value]);
 
   function openMenu(index?: number) {
     setOpen(true);
-    setActiveIndex(index ?? Math.max(0, BASE_STYLES.findIndex((style) => style.id === value)));
+    setActiveIndex(index ?? Math.max(0, options.findIndex((style) => style.id === value)));
   }
 
   function closeMenu(returnFocus = true) {
@@ -47,7 +50,7 @@ export function BaseSwitcher({ value, onChange, disabled }: BaseSwitcherProps) {
     if (returnFocus) triggerRef.current?.focus();
   }
 
-  function select(base: BaseStyleId) {
+  function select(base: SelectableBaseId) {
     onChange(base);
     closeMenu();
   }
@@ -58,12 +61,12 @@ export function BaseSwitcher({ value, onChange, disabled }: BaseSwitcherProps) {
       openMenu();
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      openMenu(BASE_STYLES.length - 1);
+      openMenu(options.length - 1);
     }
   }
 
   function onListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const last = BASE_STYLES.length - 1;
+    const last = options.length - 1;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActiveIndex((index) => (index === last ? 0 : index + 1));
@@ -78,7 +81,7 @@ export function BaseSwitcher({ value, onChange, disabled }: BaseSwitcherProps) {
       setActiveIndex(last);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      const style = BASE_STYLES[activeIndex];
+      const style = options[activeIndex];
       if (style) select(style.id);
     } else if (event.key === 'Escape') {
       event.preventDefault();
@@ -128,7 +131,7 @@ export function BaseSwitcher({ value, onChange, disabled }: BaseSwitcherProps) {
         hidden={!open}
         onKeyDown={onListKeyDown}
       >
-        {BASE_STYLES.map((style, index) => {
+        {options.map((style, index) => {
           const selected = style.id === value;
           return (
             <div
@@ -156,6 +159,12 @@ export function BaseSwitcher({ value, onChange, disabled }: BaseSwitcherProps) {
             </div>
           );
         })}
+        {!satelliteAvailable && <div role="option" aria-selected={false} aria-disabled="true" className="base-option">
+          <span className="base-option-preview" aria-hidden="true" style={{ background: SCHEMATIC_PREVIEW }} />
+          <span className="base-option-copy"><strong>Satélite (indisponível)</strong>
+            <small>Configure uma fonte de imagens autorizada com atribuição.</small>
+          </span>
+        </div>}
       </div>
     </div>
   );
