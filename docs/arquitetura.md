@@ -712,3 +712,17 @@ revalida sob bloqueio e só insere registros novos compatíveis.
 Incompatibilidades e ativos ausentes ficam pendentes para revisão,
 sem criar geometria ou serviço PPPoE. A prontidão exige 044.
 [Critérios e limites](importacao-onus.md).
+
+## Manutenção programada e notificações
+
+A migração 045 define janelas com alvo, limites temporais UTC,
+confirmação e cancelamento auditável. O indicador amarelo é uma
+camada temporária, independente dos estados medidos e da conclusão
+de causa. O worker serializa a decisão de novas aberturas com o
+cadastro de janelas. Supressão explícita e autenticada vale somente
+no escopo verificado e para incidentes com evidência inicial durante
+a janela; não cancela avisos em fila nem recuperação de abertura já
+enviada. Após o fim ou cancelamento, nova evidência ativa é exigida.
+Backbone e modo local sem autenticação recebem somente anotação.
+A prontidão exige 045.
+[Critérios e limites](manutencao-programada.md).

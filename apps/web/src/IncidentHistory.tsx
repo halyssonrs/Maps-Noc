@@ -27,6 +27,10 @@ export function IncidentCard({ incident, onOpen }: { incident: RecordedIncident;
       {impact.ctos.map(box => <li key={box.id}>{incident.cto_labels?.[box.id] ?? `CTO #${box.id}`} · {impactLabels[box.status]} · {impact.radius_available ?
         `${box.offline} offline / ${box.online} online / ${box.unknown} sem evidência` : 'RADIUS indisponível'}</li>)}
     </ul></details>}
+    {Boolean(incident.maintenance_windows?.length) && <small>
+      Incidente durante janela(s) programada(s): {incident.maintenance_windows?.map(id => '#' + id).join(', ')}.
+      {Boolean(incident.maintenance_muted?.length) && ' A abertura esteve retida pela configuração de manutenção.'}
+    </small>}
     {incident.mode === 'demo' && <small>Incidente de demonstração</small>}
     {Object.values(incident.telegram).some(state => ['failed', 'uncertain', 'skipped'].includes(state ?? '')) &&
       <small className="inv-error">Aviso Telegram não confirmado ou não enviado.</small>}

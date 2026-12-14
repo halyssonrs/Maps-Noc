@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import os
-from time import monotonic
+from time import monotonic, time
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from .db import connect_database, database
 from .monitoring import BINDINGS, checkpoint
 from .incident_lab import Scenario, replay
+from .maintenance import active_windows, router as maintenance_router
 from .incident_store import incident_history, read_incidents
 from .noc_locator import source_mode
 from .noc_snapshot import collect
@@ -22,6 +23,7 @@ from .security import audit, cookie_name, enabled, session_account
 
 
 router = APIRouter(prefix="/api/v1/noc", tags=["Painel NOC"])
+router.include_router(maintenance_router)
 logger = logging.getLogger("soul.noc")
 Database = Annotated[psycopg.Connection, Depends(database, scope="function")]
 interval = 10
@@ -32,6 +34,8 @@ def dashboard_frame():
     mode = data["localization"]["mode"]
     with connect_database() as db:
         data["incidents"] = read_incidents(db, mode)
+        data["maintenance_at"] = int(time())
+        data["maintenance"] = active_windows(db, data["maintenance_at"])
     return data
 
 

@@ -281,6 +281,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 44) AS onu_impor
     \ir /opt/soul/migrations/044_onu_import_batch.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 45) AS maintenance_windows_upgraded \gset
+\if :maintenance_windows_upgraded
+\else
+    \ir /opt/soul/migrations/045_maintenance_windows.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -312,6 +318,8 @@ GRANT SELECT, INSERT, UPDATE ON noc.preventive_capture TO soul_api;
 GRANT SELECT, INSERT ON noc.optical_field_measurement TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.onu_registration, noc.service_correlation TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.onu_import_batch TO soul_api;
+GRANT SELECT, INSERT ON noc.maintenance_window TO soul_api;
+GRANT UPDATE (cancelled_at,cancelled_by,cancellation_reason) ON noc.maintenance_window TO soul_api;
 GRANT SELECT, INSERT ON noc.port_history TO soul_api;
 GRANT SELECT ON noc.schema_migration, noc.operator_account TO soul_api;
 GRANT EXECUTE ON FUNCTION noc.create_web_account(text, text, text, text, uuid) TO soul_api;

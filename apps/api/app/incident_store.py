@@ -4,9 +4,10 @@ from collections import defaultdict
 from psycopg.types.json import Jsonb
 
 from .incident_locator import AlarmKind
+from .maintenance import WINDOW_LOCK, active_windows, matching_windows, muted_until
 
 
-LOCK = 821028
+LOCK = WINDOW_LOCK
 ALERTABLE = {"candidate", "ambiguous"}
 BLOCKING: set[AlarmKind] = {"los", "olt_down", "pon_down", "pon_partial", "power_loss"}
 
@@ -26,6 +27,33 @@ def enqueue(db, row, event, destination, now):
            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (incident_id, event_kind) DO NOTHING""",
         (row["id"], event, destination, Jsonb(payload), now, now),
     )
+
+
+def maintenance_details(details, opened, windows, onset, *, can_mute):
+    """Freeze incident onset, and record expected scope without changing telemetry."""
+    prior = opened["details"] if opened else {}
+    onset = prior.get("maintenance_onset", opened["last_stop_at"] if opened else onset)
+    current = [row for row in windows if row["starts_at"] <= onset < row["ends_at"]]
+    recorded = sorted(set(prior.get("maintenance_windows", ())) | {row["id"] for row in current})
+    muted = sorted(set(prior.get("maintenance_muted", ())) |
+                   {row["id"] for row in current if row["suppress_telegram"] and can_mute})
+    details["maintenance_onset"] = onset
+    if recorded:
+        details["maintenance_windows"] = recorded
+    if muted:
+        details["maintenance_muted"] = muted
+
+
+def enqueue_maintenance_aware(db, row, destination, captured, observed_at, now, *, verified_scope, site_id):
+    if not destination:
+        return
+    muted = row["details"].get("maintenance_muted", ())
+    # Do not block an already published/queued opening or its recovery.
+    if muted and verified_scope:
+        deadline = muted_until(db, muted, pon_id=row["pon_id"], olt_id=row["olt_id"], site_id=site_id)
+        if now < deadline or observed_at < deadline:
+            return
+    enqueue(db, row, "opening", destination, captured)
 
 
 def _recoverable_by_scope(paths, readings, now):
@@ -121,12 +149,23 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
     olt_sites = {olt["id"]: olt.get("site_id") for olt in frame["olts"]}
     zabbix_fresh = frame["zabbix"]["state"] == "fresh"
     destination = destination if mode == "live" else None
+    windows = active_windows(db, now) if mode == "live" else []
+    port_olts = {port["id"]: port.get("olt_id") for port in frame["ports"]}
 
     for scope, result in by_scope.items():
         old = last_by_scope.get(scope)
         if old and captured <= old["evaluated_at"]:
             continue
         opened = old if old and old["resolved_at"] is None else None
+        verified_scope = port_olts.get(scope[1]) == scope[0] and scope[0] in olts
+        site_id = olt_sites.get(scope[0])
+        scoped_windows = matching_windows(windows, pon_id=scope[1], olt_id=scope[0],
+                                          site_id=site_id) if verified_scope else []
+        # If an opening already exists, maintenance cannot retroactively mute it.
+        already_queued = bool(opened and scoped_windows and db.execute(
+            """SELECT 1 FROM noc.incident_telegram_outbox WHERE incident_id=%s AND event_kind='opening'""",
+            (opened["id"],),
+        ).fetchone())
         impact = result.get("impact")
         if impact and impact["active"] and zabbix_fresh:
             if old and old["resolved_at"] is not None and impact["at"] <= old["resolved_at"]:
@@ -146,6 +185,9 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
                 "impact": impact,
                 "cto_labels": {str(box["id"]): ctos[box["id"]] for box in impact["ctos"] if box["id"] in ctos},
             }
+            onset = min([impact["at"], *(item["observed_at"] for item in result.get("evidence", ())
+                                         if item["kind"] == "confirmed_stops_in_window")])
+            maintenance_details(details, opened, scoped_windows, onset, can_mute=bool(destination) and not already_queued)
             keep_history_codes(details, opened)
             # Keep the verified association when a later evaluation of the
             # same incident sees fewer CTOs or loses the RADIUS source.
@@ -176,7 +218,8 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                     (mode, *scope, captured, captured, last_stop, sorted(affected), Jsonb(details)),
                 ).fetchone()
-            enqueue(db, current, "opening", destination, captured)
+            enqueue_maintenance_aware(db, current, destination, captured, impact["at"], now,
+                                      verified_scope=verified_scope, site_id=site_id)
             continue
         if opened and opened["details"].get("impact"):
             # A stale or disappearing sensor is not a clear signal. Require an
@@ -220,6 +263,8 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
                 "ctos": sorted({ctos[i] for i in result["affected_cto_ids"] if i in ctos}),
                 "candidates": candidates, "confidence": result["confidence"],
             }
+            maintenance_details(details, opened, scoped_windows, min(stop_times) - 120,
+                                can_mute=bool(destination) and not already_queued and zabbix_fresh and result["confidence"] == "medium")
             keep_history_codes(details, opened)
             if not opened:
                 current = db.execute(
@@ -236,7 +281,9 @@ def persist(db, frame, paths, readings, alarms, *, mode, now, destination=None):
                 ).fetchone()
             # PPPoE alone can be inspected in the history but cannot send a Telegram opening.
             if zabbix_fresh and result["confidence"] == "medium":
-                enqueue(db, current, "opening", destination, captured)
+                los_at = max((item["observed_at"] for item in result["evidence"] if item["kind"] == "los"), default=0)
+                enqueue_maintenance_aware(db, current, destination, captured, los_at, now,
+                                          verified_scope=verified_scope, site_id=site_id)
         elif opened and result["outcome"] in ("no_event", "isolated", "insufficient_data", "no_common_segment") and zabbix_fresh:
             affected = set(opened["affected_onu_ids"])
             online = recovered.get(scope, {})
@@ -258,7 +305,7 @@ def public_row(row):
         "id": row["id"], "pon_id": row["pon_id"], "olt_id": row["olt_id"], "opened_at": row["opened_at"],
         "resolved_at": row["resolved_at"], "mode": row["source_mode"],
         "affected_onus": len(row["affected_onu_ids"]),
-        **{key: value for key, value in row["details"].items() if key != "observed_cto_ids"},
+        **{key: value for key, value in row["details"].items() if key not in ("observed_cto_ids", "maintenance_onset")},
         "telegram": {"opening": row["opening_state"], "recovery": row["recovery_state"]},
     }
 

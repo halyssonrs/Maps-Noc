@@ -1011,3 +1011,14 @@ podem receber o registro local de posição PON após confirmação.
 As pendências permitem nova revisão, sem inventar clientes,
 coordenadas ou conexões. A migração 044 cria a fila de revisão.
 [Guia do importador](docs/importacao-onus.md).
+
+### Manutenção programada
+
+Em **Painel NOC → Manutenção programada**, escolha POP, OLT, PON ou
+enlace, confirme início/fim e motivo. O mapa sinaliza janelas ativas,
+sem ocultar alarmes ou modificar a telemetria. Administradores
+autenticados podem optar por reter novas aberturas Telegram no
+escopo PON; no modo local sem autenticação e no backbone, somente
+sinalização. A migração 045 cria as janelas e seu histórico. Atualize
+banco, API, interface e worker de incidentes quando habilitado.
+[Guia de manutenção](docs/manutencao-programada.md).

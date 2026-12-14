@@ -1,3 +1,4 @@
+import { maintenanceFeatures } from './maintenanceLayer';
 import { incidentCtoFeatures } from './incidentGeography';
 import { cableMapPalette } from './cableMapColors';
 import {
@@ -328,6 +329,30 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       backbone: [],
     };
   }, [scopedInventory, project]);
+  const [maintenanceNow, setMaintenanceNow] = useState(0);
+  useEffect(() => {
+    if (!nocOpen || noc.state !== 'live' || !nocData?.maintenance?.length || nocData.maintenance_at == null) return;
+    const received = performance.now();
+    const evaluated = nocData.maintenance_at;
+    const validUntil = evaluated + 25;
+    let timer = 0;
+    const tick = () => {
+      const now = evaluated + (performance.now() - received) / 1000;
+      setMaintenanceNow(now);
+      if (now >= validUntil) return;
+      const end = Math.min(validUntil, ...(nocData.maintenance ?? []).map(row => row.ends_at).filter(at => at > now));
+      timer = window.setTimeout(tick, (end - now) * 1000 + 10);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [nocOpen, noc.state, nocData?.maintenance, nocData?.maintenance_at]);
+  const activeMaintenance = useMemo(() => !nocOpen || noc.state !== 'live' || !nocData?.maintenance ||
+    nocData.maintenance_at == null || maintenanceNow < nocData.maintenance_at || maintenanceNow >= nocData.maintenance_at + 25
+    ? [] : nocData.maintenance.filter(row => row.cancelled_at === null && row.starts_at <= maintenanceNow && row.ends_at > maintenanceNow),
+    [nocOpen, noc.state, nocData?.maintenance, nocData?.maintenance_at, maintenanceNow]);
+  const maintenanceMap = useMemo(() => inventoryForMap && nocData && nocView
+    ? maintenanceFeatures(inventoryForMap, nocData, nocView, activeMaintenance, visible)
+    : null, [inventoryForMap, nocData, nocView, activeMaintenance, visible]);
   const network = useMemo(() => {
     const inventory = inventoryForMap;
     if (!inventory) return demoEnabled && !role ? undefined : { nodes: [], lines: [] };
@@ -923,7 +948,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <div className="map-viewport">
             <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
               draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} preventive={preventiveLayer} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
+              network={network} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} preventive={preventiveLayer} maintenance={maintenanceMap} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={(index, point) => setPicker(current => {
                 if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;
@@ -1046,6 +1071,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             <span className="base-indicator"><i data-online={baseStatus === 'online'} />{baseStatus === 'online' && base === 'satellite' ? 'Satélite' : baseLabels[baseStatus]}</span>
             <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
             <div className="map-key" aria-label="Legenda de enlaces">
+              {Boolean(maintenanceMap?.features.length) && <span><i className="key-maintenance" />Janela ativa · estados preservados</span>}
               {visible.fiber && <>
                 {cableMapPalette.map(({ fibers, name, color }) => <span key={fibers} aria-label={`${fibers} fibras: ${name.toLowerCase()}`}>
                   <i style={{ borderColor: color }} />{fibers} FO
@@ -1090,7 +1116,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         </Suspense>}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
-          canConfigure={role !== 'operator'} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}
+          canConfigure={role !== 'operator'} canMuteMaintenance={role === 'admin'} maintenance={activeMaintenance} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}
           cables={inventory?.cables ?? []} inventory={inventory} onLocateIncident={locateFault}
           onOpenIncident={incident => { setIncidentFocus(incident); setFaultPon(null); setVisible(current => ({ ...current, customer: false }));
             if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false); }}

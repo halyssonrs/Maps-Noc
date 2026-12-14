@@ -197,6 +197,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .map-key { display: flex; flex-wrap: wrap; gap: 4px 13px; margin-left: auto; color: #c6d5e6; }
 .map-key span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .map-key i { display: inline-block; width: 15px; border-top: 2px solid #49dce9; }
+.map-key i.key-maintenance { border-top: 2px dashed #ffd270; }
 .map-key i.key-backbone { border-top: 2px dashed #bf9aff; }
 .map-footer {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 32px; padding: 4px 14px;

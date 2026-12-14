@@ -583,6 +583,17 @@ duplicar ou alterar equipamentos e clientes. Nenhuma consulta à OLT.
 A homologação com os relatórios reais de cada fabricante segue pendente.
 [Guia de uso](docs/importacao-onus.md).
 
+## Janelas de manutenção programada
+
+Migração 045: agenda por POP, OLT, PON e enlace backbone, com motivo,
+confirmação, cancelamento auditável e indicação separada no NOC/mapa.
+O administrador autenticado pode reter novas aberturas Telegram de
+incidentes dentro do escopo e intervalo planejados. O fluxo continua
+monitorando; a recuperação de uma abertura já enviada é preservada e a abertura
+retida só é liberada por evidência ativa nova após o término/cancelamento.
+O comportamento em fontes e avisos reais precisa de homologação.
+[Guia de uso](docs/manutencao-programada.md).
+
 ## Futuro — versionamento de projetos de rede
 
 Adiado: cenários de planejamento separados do inventário operacional,

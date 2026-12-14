@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { WindowRecord } from './MaintenancePanel';
 import type { EquipmentState } from './monitoring';
 
 export type MapState = EquipmentState | 'affected' | 'high';
@@ -41,10 +42,13 @@ export type RecordedIncident = {
   site_id?: number; site_code?: string; city?: string; cto_labels?: Record<number, string>; historical_ctos?: string[]; historical_cables?: string[];
   impact?: PonImpact; recovery_impact?: PonImpact; area?: string;
   candidates: (Localization['candidates'][number] & { code: string })[];
+  maintenance_windows?: number[]; maintenance_muted?: number[];
   telegram: { opening: string | null; recovery: string | null };
 };
 
 export interface Snapshot {
+  maintenance?: WindowRecord[];
+  maintenance_at?: number;
   incidents?: RecordedIncident[];
   localization?: { mode: 'live' | 'demo' | 'mixed' | 'disabled'; quality: 'ok' | 'mixed' | 'disabled' | 'unavailable';
     results: Localization[]; unmapped_service_count: number };

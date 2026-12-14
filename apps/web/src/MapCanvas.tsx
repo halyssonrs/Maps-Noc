@@ -8,6 +8,7 @@ import { demoEnabled } from './demoMode';
 import { createBackboneTrafficAnimator, type BackboneTrafficFrame, type BackboneTrafficStatus } from './backboneTraffic';
 import './backboneTraffic.css';
 import { installHeatmap, syncHeatmap } from './heatmapLayer';
+import { installMaintenance, syncMaintenance } from './maintenanceLayer';
 import { installPreventive, syncPreventive } from './preventiveLayer';
 import { center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
@@ -35,6 +36,7 @@ interface MapCanvasProps extends MapLayers {
   backboneTraffic?: BackboneTrafficFrame | null;
   heatmap?: FeatureCollection | null;
   preventive?: FeatureCollection | null;
+  maintenance?: FeatureCollection | null;
   base: BaseId;
   onBaseChange: (base: BaseId) => void;
   onNotice: (text: string, error?: boolean) => void;
@@ -158,6 +160,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       syncHeatmap(map, state.heatmap);
       installPreventive(map);
       syncPreventive(map, state.preventive);
+      installMaintenance(map);
+      syncMaintenance(map, state.maintenance);
       syncNetwork(map, state.visible, state.network);
       syncImports(map, state.imports);
       syncPaths(map, state.paths, state.draft);
@@ -471,6 +475,9 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   useEffect(() => {
     if (instance.current) syncPreventive(instance.current, props.preventive);
   }, [props.preventive]);
+  useEffect(() => {
+    if (instance.current) syncMaintenance(instance.current, props.maintenance);
+  }, [props.maintenance]);
 
   useEffect(() => {
     animator.current?.update(props.visible.backbone ? props.backboneTraffic ?? null : null);

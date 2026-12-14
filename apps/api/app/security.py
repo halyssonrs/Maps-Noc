@@ -170,7 +170,7 @@ def can_access(role, method, path):
         return False
     section = category(path)
     if section == "noc" and method == "GET" and (path.startswith("/api/v1/noc/incidents/") or
-            path == "/api/v1/noc/service-health"):
+            path in ("/api/v1/noc/service-health", "/api/v1/noc/maintenance")):
         return True
     if section == "ports":
         return (method=="GET" and bool(re.fullmatch(r"/api/v1/ports/[1-9][0-9]*/detail",path))) or (

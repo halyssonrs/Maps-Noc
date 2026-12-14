@@ -1,3 +1,5 @@
+import { MaintenancePanel, type WindowRecord } from './MaintenancePanel';
+import { inMaintenance } from './maintenanceLayer';
 import type { RecordedIncident } from './noc';
 import { IncidentLab } from './IncidentLab';
 import { IncidentLocations } from './IncidentLocations';
@@ -69,14 +71,14 @@ function Stat({ label, value }: { label: string; value: number }) {
   return <div className="inv-record noc-stat"><span>{label}</span><strong>{value.toLocaleString('pt-BR')}</strong></div>;
 }
 
-export function NocPanel({ data, view, filters, live, canConfigure, onFilters, onOpenSplice, cables, inventory, onLocateIncident, onOpenIncident, onClose }: {
+export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaintenance, maintenance, onFilters, onOpenSplice, cables, inventory, onLocateIncident, onOpenIncident, onClose }: {
   data: Snapshot | null; view: ReturnType<typeof sliceNoc> | null; filters: Filters;
-  live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean;
+  live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean; canMuteMaintenance: boolean; maintenance: WindowRecord[];
   onFilters: (filters: Filters) => void; onClose: () => void;
   onOpenSplice?: (id: number) => void;
   cables: CableRecord[]; inventory: import('./inventory').Inventory | null; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
 }) {
-  const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health' | 'lab'>('live');
+  const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health' | 'lab' | 'maintenance'>('live');
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
   const cities = [...new Map(data?.sites.flatMap(site => site.city ? [[site.city.trim().toLocaleLowerCase('pt-BR'), site.city.trim()] as const] : [])).values()]
@@ -106,12 +108,13 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
         <button className="inv-secondary" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>Central de incidentes</button>
         <button className="inv-secondary" aria-pressed={tab === 'audit'} onClick={() => setTab('audit')}>Auditoria da rede</button>
         <button className="inv-secondary" aria-pressed={tab === 'lab'} onClick={() => setTab('lab')}>Laboratório de incidentes</button>
+        <button className="inv-secondary" aria-pressed={tab === 'maintenance'} onClick={() => setTab('maintenance')}>Manutenção programada</button>
         <button className="inv-secondary" aria-pressed={tab === 'health'} onClick={() => setTab('health')}>Saúde do sistema</button>
       </div>
       {tab !== 'lab' && live === 'unavailable' && <p role="status" className="inv-error">
         {data ? 'Fluxo indisponível. Exibindo a última leitura recebida.' : 'Aguardando conexão com o fluxo NOC.'}
       </p>}
-      {tab !== 'lab' && data && view && <>
+      {tab !== 'lab' && tab !== 'maintenance' && data && view && <>
         <form className="inv-form" aria-label="Filtros do painel NOC" onSubmit={event => event.preventDefault()}>
           <div className="inv-grid">
             <label>Cidade<select value={filters.city} onChange={event => onFilters({ ...noFilters, city: event.target.value })}>
@@ -130,6 +133,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           {view.scoped && <button type="button" className="inv-secondary" onClick={() => onFilters(noFilters)}>Limpar filtros</button>}
         </form>
         </> }
+      {tab === 'maintenance' && <MaintenancePanel inventory={inventory} backbone={data?.backbone} canEdit={canConfigure} canMute={canMuteMaintenance} />}
       {tab === 'lab' && <IncidentLab />}
       {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} />}
       {tab === 'audit' && <TopologyAuditPanel />}
@@ -162,8 +166,8 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
             <Stat label="ONUs afetadas" value={view.onus.filter(row => row.affected).length} />
             <Stat label="CTOs com impacto coletivo" value={collective.length} />
           </div>
-          {oltProblems.map(olt => <p className="inv-record" key={olt.id}>{olt.code} · {labels[olt.state]}</p>)}
-          {ponProblems.map(port => <p className="inv-record" key={port.id}>{oltNames.get(port.olt_id)} · PON {port.label} · {labels[port.state]}</p>)}
+          {oltProblems.map(olt => <p className="inv-record" key={olt.id}>{olt.code} · {labels[olt.state]}{inMaintenance(maintenance, { site: olt.site_id, olt: olt.id }) && ' · Janela ativa'}</p>)}
+          {ponProblems.map(port => <p className="inv-record" key={port.id}>{oltNames.get(port.olt_id)} · PON {port.label} · {labels[port.state]}{inMaintenance(maintenance, { pon: port.id, olt: port.olt_id, site: data.olts.find(row => row.id === port.olt_id)?.site_id }) && ' · Janela ativa'}</p>)}
           {collective.map(cto => <div className="inv-record" key={cto.id}><p>{cto.code} · {cto.affected}/{cto.onus.length} ONUs afetadas</p>
             {onOpenSplice && <button type="button" className="inv-secondary" onClick={() => onOpenSplice(cto.id)}>Examinar caminho óptico</button>}</div>)}
           <p className="inv-muted">O impacto usa o caminho óptico cadastrado e as leituras do Zabbix.</p>
@@ -199,7 +203,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, onFilters, o
           {view.backbone.length === 0 && <p className="inv-muted">Nenhum enlace associado aos POPs deste recorte.</p>}
           {view.backbone.map(link => <article className="inv-record" key={link.id}>
             <div className="inv-record-title"><strong>{link.code}</strong><span>{rate(link.capacity_bps)}</span></div>
-            <p>{labels[link.state]}</p>
+            <p>{labels[link.state]}{inMaintenance(maintenance, { link: link.id }) && ' · Janela ativa'}</p>
             <p>{[(['RX', link.rx_bps] as const), (['TX', link.tx_bps] as const)].map(([name, value]) =>
               value === null ? `${name} sem leitura` : `${name} ${rate(value)} (${(100 * value / link.capacity_bps).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)`).join(' · ')}</p>
             {canConfigure && <BackboneSettings key={JSON.stringify(link.mapping)} link={link} />}
