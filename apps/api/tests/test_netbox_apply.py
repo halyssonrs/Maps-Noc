@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from app.netbox_sync import apply_preview
+from app.netbox_plan import LocalState, reconcile_stamp
 
 
 class FakeCursor:
@@ -86,6 +87,7 @@ def make_preview() -> dict:
         "id": 1,
         "token": "t" * 64,
         "plan": items,
+        "parameters": {"reconcile_stamp": reconcile_stamp(LocalState())},
         "created_at": datetime.now(timezone.utc),
         "applied_at": None,
     }
@@ -119,7 +121,7 @@ def test_apply_rejects_wrong_token_without_changes():
     assert not any("INSERT INTO noc.site" in sql for sql, _ in db.calls)
 
 
-def test_apply_rejects_preview_with_json_string_plan():
+def test_apply_accepts_preview_with_json_string_plan():
     preview = make_preview()
     preview["plan"] = json.dumps(preview["plan"])
     db = ApplyDB(preview)

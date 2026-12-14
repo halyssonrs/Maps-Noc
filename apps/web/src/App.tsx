@@ -2,7 +2,7 @@ import { incidentCtoFeatures } from './incidentGeography';
 import { cableMapPalette } from './cableMapColors';
 import {
   Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, House, Layers3, MapPin,
-  Minus, MoveRight, Network, Pencil, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
+  Minus, MoveRight, Network, Pencil, PlugZap, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import type { FeatureCollection } from 'geojson';
@@ -32,6 +32,8 @@ import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
 import type { EditableRecord, MapPick } from './InventoryForm';
 import { networkFrom, nearestPole, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type CableRecord, type Trace } from './inventory';
+
+const IntegrationCenter = lazy(() => import('./IntegrationCenter'));
 
 const icons = {
   pop: House, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
@@ -114,6 +116,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
   const [netboxOpen, setNetboxOpen] = useState(false);
+  const [integrationsOpen, setIntegrationsOpen] = useState(false);
   const [initialHost, setInitialHost] = useState<string | null>(null);
   const [monitoring, setMonitoring] = useState<Status | null>(null);
   const [monitoringAvailable, setMonitoringAvailable] = useState(true);
@@ -248,10 +251,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     setEngineeringOpen(false); setEngineeringMinimized(false); setSimulationPreview(null); setEngineeringMarker(null);
   }
   useEffect(() => {
-    if (engineeringOpen && (inventoryOpen || nocOpen || monitoringOpen || radiusOpen || correlationOpen || sandboxOpen || netboxOpen || popWorkspaceId !== null || spliceEditorId !== null || cableView !== null || picker || editLocation)) {
+    if (engineeringOpen && (inventoryOpen || nocOpen || monitoringOpen || radiusOpen || correlationOpen || sandboxOpen || netboxOpen || integrationsOpen || popWorkspaceId !== null || spliceEditorId !== null || cableView !== null || picker || editLocation)) {
       closeEngineering();
     }
-  }, [engineeringOpen, inventoryOpen, nocOpen, monitoringOpen, radiusOpen, correlationOpen, sandboxOpen, netboxOpen, popWorkspaceId, spliceEditorId, cableView, picker, editLocation]);
+  }, [engineeringOpen, inventoryOpen, nocOpen, monitoringOpen, radiusOpen, correlationOpen, sandboxOpen, netboxOpen, integrationsOpen, popWorkspaceId, spliceEditorId, cableView, picker, editLocation]);
   function revealEngineeringMap() {
     setDrawer(false);
     if (!window.matchMedia('(min-width: 1120px)').matches) setEngineeringMinimized(true);
@@ -288,6 +291,16 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       map.current?.fit(features);
     }
   }
+  useEffect(() => {
+    if (integrationsOpen && (inventoryOpen || nocOpen || monitoringOpen || radiusOpen || correlationOpen ||
+        sandboxOpen || netboxOpen || (engineeringOpen && !engineeringMinimized) ||
+        popWorkspaceId !== null || spliceEditorId !== null || cableView !== null || picker || editLocation || trashOpen)) {
+      setIntegrationsOpen(false);
+    }
+  }, [integrationsOpen, inventoryOpen, nocOpen, monitoringOpen, radiusOpen, correlationOpen,
+    sandboxOpen, netboxOpen, engineeringOpen, engineeringMinimized, popWorkspaceId, spliceEditorId,
+    cableView, picker, editLocation, trashOpen]);
+
   const monitorActive = Boolean(inventory) || monitoringOpen;
   useEffect(() => {
     if (!monitorActive) return;
@@ -725,6 +738,14 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             setPopWorkspaceId(null); setSpliceEditorId(null); setCableView(null); setEditLocation(false); setDraft(null);
             setEngineeringOpen(true); setEngineeringMinimized(false);
           }}><Route size={16} /><span>Engenharia</span></button>
+          {role !== 'viewer' && <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Integrações" title="Integrações" aria-expanded={integrationsOpen}
+            onClick={() => {
+              if (integrationsOpen) { setIntegrationsOpen(false); return; }
+              setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
+              setCorrelationOpen(false); setNocOpen(false); setSandboxOpen(false); setNetboxOpen(false); setNocFilters(noFilters);
+              setPopWorkspaceId(null); setSpliceEditorId(null); setCableView(null); setEditLocation(false); setDraft(null);
+              setTrashOpen(false); closeEngineering(); setIntegrationsOpen(true);
+            }}><PlugZap size={16} /><span>Integrações</span></button>}
           {showingDemo && <div className="environment"><span />Dados fictícios</div>}
         </div>
       </header>
@@ -1052,6 +1073,14 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false); }}
           onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}
           onClose={() => { setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); }} />}
+        {integrationsOpen && <Suspense fallback={<aside className="inventory-panel"><p role="status">Carregando integrações…</p></aside>}>
+          <IntegrationCenter sites={inventory?.sites ?? []} onClose={() => setIntegrationsOpen(false)} onOpen={source => {
+            setIntegrationsOpen(false);
+            if (source === 'netbox') setNetboxOpen(true);
+            else if (source === 'radius') setRadiusOpen(true);
+            else openMonitoring(null);
+          }} />
+        </Suspense>}
         {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}

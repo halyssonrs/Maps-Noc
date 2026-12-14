@@ -164,6 +164,7 @@ def preview_detail(
         "token": row["token"],
         "parameters": json_value(row["parameters"]) or {},
         "counts": json_value(row["counts"]) or {},
+        "link_count": sum(bool(item.get("adopt_link")) for item in items),
         "created_at": row["created_at"],
         "applied_at": row["applied_at"],
         "total": len(filtered),
@@ -183,6 +184,9 @@ def apply_preview_endpoint(preview_id: int, body: ApplyRequest, db: Database) ->
                             "Token de confirmação não corresponde à prévia.") from None
     except RuntimeError as error:
         raise HTTPException(http_status.HTTP_409_CONFLICT, str(error)) from None
+    except (psycopg_errors.LockNotAvailable, psycopg_errors.DeadlockDetected):
+        raise HTTPException(http_status.HTTP_409_CONFLICT,
+                            "O inventário está sendo modificado. Gere uma nova prévia e tente novamente.") from None
     except psycopg_errors.UniqueViolation:
         raise HTTPException(http_status.HTTP_409_CONFLICT,
                             "O registro já existe no inventário local. Atualize a prévia e tente novamente.") from None

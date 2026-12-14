@@ -44,6 +44,7 @@ interface PreviewMeta {
   id: number;
   token: string;
   counts: NetBoxCounts;
+  link_count?: number;
   parameters: NetBoxPreview['parameters'];
   created_at: string;
   applied_at: string | null;
@@ -198,6 +199,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
         token: string;
         parameters: NetBoxPreview['parameters'];
         counts: NetBoxCounts;
+        link_count?: number;
         total: number;
       }>('/preview', {
         method: 'POST',
@@ -216,6 +218,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
         id: data.preview_id,
         token: data.token,
         counts: data.counts,
+        link_count: data.link_count,
         parameters: data.parameters,
         created_at: new Date().toISOString(),
         applied_at: null,
@@ -256,7 +259,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
       setMeta((current) => current ? { ...current, applied_at: new Date().toISOString() } : current);
       setPreview((current) => current ? { ...current, applied_at: new Date().toISOString(), counts: data.counts } : current);
       setConfirmed(false);
-      setNotice(`Importação aplicada: ${data.counts.create} criados, ${data.counts.update} atualizados, ${data.counts.skip} ignorados, ${data.counts.conflict} conflitos.`);
+      setNotice(`Importação aplicada: ${data.counts.create} criados, ${data.counts.update} atualizados, ${data.counts.skip} sem alteração física, ${data.counts.conflict} conflitos.`);
       setTab('imported');
       await loadImported();
     } catch (failure) {
@@ -267,7 +270,8 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
   }
 
   const counts = meta?.counts ?? { create: 0, update: 0, skip: 0, conflict: 0 };
-  const changes = counts.create + counts.update;
+  const newLinks = meta?.link_count ?? 0;
+  const changes = counts.create + counts.update + newLinks;
   const canApplyPreview = canApply && changes > 0 && confirmed && !applying && !meta?.applied_at;
 
   return (
@@ -372,13 +376,14 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
           <div className="netbox-tiles">
             <div className="netbox-tile netbox-tile-create"><span>Criar</span><strong>{counts.create}</strong></div>
             <div className="netbox-tile netbox-tile-update"><span>Atualizar</span><strong>{counts.update}</strong></div>
-            <div className="netbox-tile netbox-tile-skip"><span>Ignorar</span><strong>{counts.skip}</strong></div>
+            <div className="netbox-tile netbox-tile-skip"><span>Sem alteração física</span><strong>{counts.skip}</strong></div>
             <div className="netbox-tile netbox-tile-conflict"><span>Conflito</span><strong>{counts.conflict}</strong></div>
           </div>
 
+          {newLinks > 0 && <p className="inv-muted">Vínculos com registros locais existentes: {newLinks}. Nenhum desses registros será duplicado.</p>}
           {counts.conflict > 0 && (
             <p className="inv-error">
-              {counts.conflict} item(ns) em conflito não serão aplicados. Corrija no NetBox e gere uma nova prévia.
+              {counts.conflict} item(ns) em conflito não serão aplicados. Confira os dados dos dois inventários e gere uma nova prévia.
             </p>
           )}
 
@@ -410,7 +415,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
                   <tr key={`${item.object_type}-${item.netbox_id}`}>
                     <td>{item.object_type === 'rack_placement' ? 'Montagem no rack' : netBoxObjectLabels[item.object_type] ?? item.object_type}</td>
                     <td className="netbox-title">{item.title}</td>
-                    <td><span className={`netbox-action netbox-action-${item.action}`}>{netBoxActionLabels[item.action]}</span></td>
+                    <td><span className={`netbox-action netbox-action-${item.action}`}>{item.adopt_link ? (item.action === 'update' ? 'Vincular e atualizar' : 'Vincular existente') : netBoxActionLabels[item.action]}</span></td>
                     <td className="netbox-detail">{item.detail || (item.conflicts.length ? item.conflicts.join(', ') : '—')}</td>
                     <td>{item.local_id ? `#${item.local_id}` : '—'}</td>
                   </tr>
@@ -431,7 +436,7 @@ export function NetBoxPanel({ onClose, canApply = true }: { onClose: () => void;
           <div className="netbox-apply">
             <label className="netbox-confirm">
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-              Li o resumo e autorizo a criação/atualização apenas no inventário local.
+              Li o resumo e autorizo os vínculos e as alterações apenas no inventário local.
             </label>
             <button type="button" className="inv-danger netbox-block" onClick={() => void apply()} disabled={!canApplyPreview}>
               {applying ? 'Aplicando…' : 'Aplicar importação'}

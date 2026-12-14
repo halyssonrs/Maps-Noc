@@ -454,3 +454,16 @@ de Zabbix/RADIUS/cartografia precisam ser homologadas.
   Build e Compose base/produção passaram. Testes que exigem cartografia
   pública ou serviços reais foram deixados fora da rodada.
   Nenhuma VM operacional, equipamento externo ou Telegram real foi alterado.
+
+## Confiabilidade operacional — fase 1
+
+Central de integrações com testes explícitos de leitura das três fontes e
+lista paginada de vínculos pendentes. NetBox concilia unidades/portas por
+identidade verificada, permite vinculação sem novo cadastro e rejeita
+prévia vencida ou ambígua. Sem nova migração. Requer configurar credenciais
+e HTTPS válidos no ambiente autorizado; nenhum servidor real foi testado.
+[Guia](docs/central-integracoes.md).
+
+Validação: 287 testes da API em PostgreSQL/PostGIS descartável, seis
+testes de interface (incluindo celular, vínculo e rack), build e
+configuração Compose base/produção com sobreposição opcional.

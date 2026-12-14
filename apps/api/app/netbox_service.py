@@ -49,10 +49,12 @@ def _settings() -> tuple[str, float, str | bool]:
     return url, timeout, ca_bundle_from_environment()
 
 
-def build_client() -> NetBoxClient:
+def build_client(*, timeout_limit: float | None = None) -> NetBoxClient:
     url, timeout, verify = _settings()
     if not token_from_environment():
         raise NetBoxConfigurationError("Token do NetBox não configurado (NETBOX_TOKEN ou NETBOX_TOKEN_FILE).")
+    if timeout_limit is not None:
+        timeout = min(timeout, timeout_limit)
     # A verificação de certificado é obrigatória. Não existe variável para desligá-la.
     return NetBoxClient(url, timeout=timeout, verify=verify or True)
 
@@ -114,6 +116,7 @@ def create_preview(
         "token": token,
         "parameters": parameters,
         "counts": plan.counts,
+        "link_count": sum(item.adopt_link for item in plan.items),
         "total": len(plan.items),
     }
 

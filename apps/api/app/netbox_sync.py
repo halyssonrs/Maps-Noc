@@ -15,7 +15,7 @@ from typing import Any
 
 from psycopg import Connection
 
-from .netbox_plan import LocalState, Plan
+from .netbox_plan import LocalState, Plan, reconcile_stamp
 from .netbox_rack_plan import overlaps
 from .topology import lock_topology
 
@@ -72,7 +72,7 @@ def load_local(db: Connection) -> LocalState:
         """SELECT id, code, name, kind, site_id, vendor, model, serial_number, ip_address, template_id, mount_id, slot, slot_count, rack_height_u
            FROM noc.asset WHERE deleted_at IS NULL"""
     ).fetchall()
-    ports = db.execute("SELECT id, asset_id, label FROM noc.port").fetchall()
+    ports = db.execute("SELECT id, asset_id, label, kind FROM noc.port").fetchall()
     templates = db.execute("SELECT id, kind, vendor, model FROM noc.equipment_template").fetchall()
     objects = db.execute(
         """SELECT object_type, object_id, local_kind, local_id
@@ -94,6 +94,7 @@ def load_local(db: Connection) -> LocalState:
 
 
 def save_preview(db: Connection, parameters: dict[str, Any], plan: Plan, token: str) -> int:
+    parameters = {**parameters, "reconcile_stamp": plan.parameters["reconcile_stamp"]}
     row = db.execute(
         """INSERT INTO noc.netbox_preview (source_id, token, parameters, plan, counts)
            VALUES (%s, %s, %s::jsonb, %s::jsonb, %s::jsonb) RETURNING id""",
@@ -214,8 +215,8 @@ def _record(
                (source_id, object_type, object_id, payload, fingerprint, local_kind, local_id, last_action)
            VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s, %s)
            ON CONFLICT (source_id, object_type, object_id) DO UPDATE
-           SET payload = EXCLUDED.payload,
-               fingerprint = EXCLUDED.fingerprint,
+           SET payload = CASE WHEN EXCLUDED.payload = '{}'::jsonb THEN noc.netbox_object.payload ELSE EXCLUDED.payload END,
+               fingerprint = CASE WHEN EXCLUDED.payload = '{}'::jsonb THEN noc.netbox_object.fingerprint ELSE EXCLUDED.fingerprint END,
                local_kind = COALESCE(EXCLUDED.local_kind, noc.netbox_object.local_kind),
                local_id = COALESCE(EXCLUDED.local_id, noc.netbox_object.local_id),
                last_seen_at = now(),
@@ -339,8 +340,6 @@ def _apply_create(db: Connection, source: int, item: dict[str, Any]) -> int:
         local_kind, local_id = "asset", int(row["id"])
         if object_type == "rack":
             _sync_rack_layout(db, source, local_id, payload)
-        if payload.get("serial_number"):
-            _associate_zabbix(db, source, local_id, payload.get("serial_number"), payload.get("name"))
     elif object_type == "interface":
         asset_id = _asset_id_for_device(db, source, int(payload["device_netbox_id"]))
         if asset_id is None:
@@ -437,29 +436,11 @@ def _apply_update(db: Connection, source: int, item: dict[str, Any]) -> int | No
     return int(local_id)
 
 
-def _associate_zabbix(db: Connection, source: int, asset_id: int, serial: str | None, name: str | None) -> None:
-    """Vincula, quando existir, o host do Zabbix por serial ou nome."""
-    zabbix_source = db.execute("SELECT id FROM noc.integration_source WHERE code = 'zabbix'").fetchone()
-    if zabbix_source is None:
-        return
-    host = None
-    for value in dict.fromkeys(value for value in (serial, name) if value):
-        host = db.execute(
-            "SELECT id FROM noc.zabbix_host WHERE code = %s OR name = %s LIMIT 1", (value, value)
-        ).fetchone()
-        if host is not None:
-            break
-    if host is None:
-        return
-    db.execute(
-        """INSERT INTO noc.external_reference (source_id, object_kind, external_key, asset_id)
-           VALUES (%s, 'host', %s, %s)
-           ON CONFLICT (source_id, object_kind, external_key) DO NOTHING""",
-        (int(zabbix_source["id"]), str(host["id"]), asset_id),
-    )
+_LOCAL_KIND = {"site": "site", "rack": "asset", "device": "asset", "interface": "port"}
 
 
 def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]:
+    db.execute("SET LOCAL lock_timeout = '5s'")
     preview = db.execute("SELECT * FROM noc.netbox_preview WHERE id = %s FOR UPDATE", (preview_id,)).fetchone()
     if preview is None:
         raise LookupError("Prévia não encontrada.")
@@ -473,10 +454,15 @@ def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]
     items = json_value(preview["plan"])
     if not isinstance(items, list):
         raise RuntimeError("A prévia armazenada tem conteúdo inválido.")
-    if any(item["object_type"] in ("rack", "rack_placement") and item["action"] in ("create", "update") for item in items):
-        lock_topology(db)
-        # Rack layout must be rechecked against manual asset/slot edits at apply time.
-        db.execute("LOCK TABLE noc.asset IN SHARE ROW EXCLUSIVE MODE")
+    params = json_value(preview.get("parameters")) or {}
+    stamp = params.get("reconcile_stamp")
+    if not isinstance(stamp, str):
+        raise RuntimeError("Prévia anterior à conciliação. Gere uma nova análise.")
+    lock_topology(db)
+    # Serialize identity adoption against manual edits and other import applies.
+    db.execute("LOCK TABLE noc.site, noc.asset, noc.port IN SHARE ROW EXCLUSIVE MODE")
+    if reconcile_stamp(load_local(db)) != stamp:
+        raise RuntimeError("O inventário mudou depois da prévia. Gere uma nova análise.")
     counts = {"create": 0, "update": 0, "skip": 0, "conflict": 0}
     for item in items:
         action = item["action"]
@@ -492,7 +478,11 @@ def apply_preview(db: Connection, preview_id: int, token: str) -> dict[str, Any]
             _apply_update(db, source, item)
             counts["update"] += 1
         elif action == "skip":
-            _record(db, source, item, "skipped", None, item.get("local_id"))
+            local_id = item.get("local_id")
+            # No mapping for skipped items with records missing. A later corrected
+            # inventory may make them importable. Keep record-only metadata.
+            if local_id is not None or item["object_type"] in ("manufacturer", "device_type", "location"):
+                _record(db, source, item, "skipped", _LOCAL_KIND.get(item["object_type"]), local_id)
             counts["skip"] += 1
         else:
             _record(db, source, item, "conflict", None, None)

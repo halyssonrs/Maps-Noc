@@ -21,6 +21,7 @@ from .geogrid_import import router as geogrid_router
 from .splice_editor import catalog_profile, router as splice_editor_router
 from .cable_sangria import router as cable_sangria_router
 from .monitoring import router as monitoring_router
+from .integration_center import router as integration_center_router
 from .netbox_routes import router as netbox_router
 from .noc_dashboard import router as noc_router
 from .incident_heatmap import router as incident_heatmap_router
@@ -1136,6 +1137,7 @@ app.include_router(dio_router)
 app.include_router(deletion_router)
 app.include_router(monitoring_router)
 app.include_router(netbox_router)
+app.include_router(integration_center_router)
 app.include_router(radius_router)
 app.include_router(correlation_router)
 app.include_router(customer_locations_router)

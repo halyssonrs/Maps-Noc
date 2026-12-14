@@ -10,6 +10,7 @@ export interface NetBoxPlanItem {
   payload: Record<string, unknown>;
   fields: Record<string, unknown>;
   conflicts: string[];
+  adopt_link?: boolean;
 }
 
 export interface NetBoxCounts {
@@ -34,6 +35,7 @@ export interface NetBoxPreview {
   token: string;
   parameters: NetBoxParameters;
   counts: NetBoxCounts;
+  link_count?: number;
   created_at: string;
   applied_at: string | null;
   total: number;
@@ -75,6 +77,7 @@ export interface NetBoxPreviewPage {
   token: string;
   parameters: NetBoxParameters;
   counts: NetBoxCounts;
+  link_count?: number;
   created_at: string;
   applied_at: string | null;
   total: number;

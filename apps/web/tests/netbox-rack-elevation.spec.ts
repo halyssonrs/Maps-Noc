@@ -186,6 +186,10 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   expect(phoneScale.u).toBeLessThan(34);
   await page.getByRole('button', { name: 'Portas', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Portas de SW-LOCAL' })).toBeVisible();
+  await page.getByRole('button', { name: 'Integrações', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Ambiente do POP POP-RACK-FICTICIO' })).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Central de integrações' })).toBeVisible();
+
 });
 
 test('monta um gabinete de 18U com OLTs de diversos tamanhos e imagens de ponta a ponta', async ({page}, testInfo) => {

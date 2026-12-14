@@ -599,3 +599,13 @@ O catálogo estático de referências por identidade exata é exposto em GET /ap
 A contagem histórica não reconstrói evidências antigas que já tenham sido
 sobrescritas antes da retenção de IDs observados; a janela se refere ao
 horário de abertura, não ao número de dias em que o incidente ficou aberto.
+
+## Central de integrações e conciliação
+
+A central expõe sondas somente leitura com escopo fixo e classificação
+sanitizada de erros, sem receber URLs ou segredos da interface. A sonda
+Zabbix na API é opcional e isolada; o coletor mantém sua própria credencial.
+A auditoria de vínculos pagina unidades locais. A conciliação NetBox preserva
+IDs e portas, bloqueia múltiplas correspondências e revalida a identidade
+local sob bloqueio transacional antes de aplicar uma prévia confirmada.
+[Decisões e limites](central-integracoes.md).

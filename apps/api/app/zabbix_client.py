@@ -45,7 +45,7 @@ def endpoint_for(url):
 
 
 class ZabbixClient:
-    def __init__(self, url, token, ca_file=None):
+    def __init__(self, url, token, ca_file=None, *, timeout=10):
         self.endpoint = endpoint_for(url)
         self.token = token.strip()
         if not self.token or any(char.isspace() for char in self.token):
@@ -53,15 +53,16 @@ class ZabbixClient:
         self.opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context(cafile=ca_file)))
         self.version = ()
         self.request_id = 0
+        self.timeout = timeout
 
     @classmethod
-    def from_env(cls):
+    def from_env(cls, *, timeout=10):
         path = os.getenv("ZABBIX_TOKEN_FILE", "")
         try:
             token = Path(path).read_text(encoding="utf-8-sig") if path else ""
         except OSError:
             token = ""
-        return cls(os.getenv("ZABBIX_URL", ""), token, os.getenv("ZABBIX_CA_FILE") or None)
+        return cls(os.getenv("ZABBIX_URL", ""), token, os.getenv("ZABBIX_CA_FILE") or None, timeout=timeout)
 
     def call(self, method, params=None):
         if method not in READ_METHODS:
@@ -86,7 +87,7 @@ class ZabbixClient:
                 headers["Authorization"] = f"Bearer {self.token}"
         try:
             request = Request(self.endpoint, json.dumps(body).encode(), headers)
-            with self.opener.open(request, timeout=10) as response:
+            with self.opener.open(request, timeout=self.timeout) as response:
                 raw = response.read(MAX_RESPONSE + 1)
             if len(raw) > MAX_RESPONSE:
                 raise ZabbixError("Resposta do Zabbix excedeu o limite de coleta.")

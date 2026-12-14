@@ -907,3 +907,14 @@ de ativar. A base nunca é solicitada automaticamente; escolha Satélite
 no seletor. Na falha, usa a base esquemática preservando as camadas.
 O botão Google Maps é apenas [link oficial de direções](https://developers.google.com/maps/documentation/urls/get-started),
 não fonte de imagens.
+
+## Central de integrações e conciliação NetBox
+
+Abra **Integrações → Testar fontes** para verificar separadamente as fontes
+Zabbix, NetBox e RADIUS com credenciais já configuradas na VM. Os resultados
+classificam conectividade, TLS, autenticação/permissões e escopo, sem exibir
+credenciais. Em **Vínculos pendentes**, confira equipamentos por POP. O teste
+Zabbix na API exige habilitar a sobreposição opcional e uma credencial de
+leitura dedicada. A importação NetBox revisa identidade física e portas;
+vínculos existentes e conexões são preservados. Gere uma nova prévia após
+atualizar a API. [Guia completo](docs/central-integracoes.md).

@@ -1,0 +1,17 @@
+# Optional: API-side Zabbix read-only probe. The poller's secrets remain isolated.
+services:
+  api:
+    environment:
+      SOUL_ZABBIX_UI_PROBE: "true"
+      SOUL_ZABBIX_MODE: "${SOUL_ZABBIX_MODE:-live}"
+      ZABBIX_URL: "${ZABBIX_URL:-}"
+      ZABBIX_GROUP_IDS: "${ZABBIX_GROUP_IDS:-}"
+      ZABBIX_TOKEN_FILE: /run/soul-zabbix-probe/token
+      ZABBIX_CA_FILE: "${SOUL_ZABBIX_PROBE_CA_FILE:-}"
+    volumes:
+      - type: bind
+        source: ./.secrets/zabbix-probe
+        target: /run/soul-zabbix-probe
+        read_only: true
+        bind:
+          create_host_path: false

@@ -7,8 +7,10 @@ prévias no inventário local.
 
 from __future__ import annotations
 
+import json
 import os
 import ssl
+from urllib.parse import urlsplit
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -116,9 +118,21 @@ class NetBoxClient:
             cause = cause.__cause__
         return False
 
-    def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+    def _get(self, path: str, params: dict[str, Any] | None = None, *, max_bytes: int | None = None) -> Any:
+        raw = None
         try:
-            response = self._client.get(path, params=params)
+            if max_bytes is None:
+                response = self._client.get(path, params=params)
+            else:
+                # The test expects a single item. Bound incoming data even
+                # if an authorized server misbehaves and ignores limit=1.
+                with self._client.stream("GET", path, params=params) as response:
+                    if response.is_success:
+                        raw = bytearray()
+                        for chunk in response.iter_bytes(chunk_size=16_384):
+                            if len(raw) + len(chunk) > max_bytes:
+                                raise NetBoxError("A resposta excedeu o limite do teste de leitura.")
+                            raw.extend(chunk)
         except httpx.TimeoutException as error:
             raise NetBoxError("Tempo esgotado ao consultar o NetBox.") from error
         except httpx.ConnectError as error:
@@ -137,7 +151,7 @@ class NetBoxClient:
         if not response.is_success:
             raise NetBoxError(f"O NetBox respondeu com o status {response.status_code}.")
         try:
-            return response.json()
+            return response.json() if raw is None else json.loads(raw)
         except ValueError as error:
             raise NetBoxError("O NetBox retornou uma resposta não JSON.") from error
 
@@ -145,10 +159,19 @@ class NetBoxClient:
         """Percorre a paginação do NetBox (cursor em `next`) e devolve a lista plana."""
         url: str | None = path
         query = dict(params or {})
+        origin = urlsplit(self.base_url)
         items: list[Any] = []
         for _ in range(max_pages):
             if url is None:
                 break
+            # NetBox returns absolute next links. Never send the token to an
+            # address or path outside the configured API.
+            page = urlsplit(url)
+            if (page.netloc or page.scheme) and (
+                (page.scheme, page.netloc) != (origin.scheme, origin.netloc)
+                or not page.path.startswith(origin.path.rstrip("/") + "/")
+            ):
+                raise NetBoxError("O endereço de paginação saiu da API NetBox configurada.")
             data = self._get(url, query)
             if isinstance(data, list):
                 items.extend(data)
@@ -168,18 +191,19 @@ class NetBoxClient:
             raise NetBoxError("A resposta de status do NetBox é inválida.")
         return data
 
-    def check_inventory_access(self) -> None:
+    def check_inventory_access(self, *, resources: tuple[str, ...] = tuple(INVENTORY_ENDPOINTS)) -> None:
         """Valida as permissões de leitura sem baixar o inventário."""
-        for resource, path in INVENTORY_ENDPOINTS.items():
+        for resource in resources:
+            path = INVENTORY_ENDPOINTS[resource]
             try:
-                data = self._get(path, {"limit": 1})
+                data = self._get(path, {"limit": 1}, max_bytes=512 * 1024)
                 rows = data.get("results") if isinstance(data, dict) else data
                 if not isinstance(rows, list):
                     raise NetBoxError("A resposta não é uma lista de inventário.")
                 if resource == "sites" and not rows:
                     raise NetBoxError("Nenhum POP visível para este token.")
             except NetBoxError as error:
-                raise NetBoxError(f"/api/{path}: {error}") from None
+                raise type(error)(f"/api/{path}: {error}") from error
 
     def sites(self) -> list[dict[str, Any]]:
         return self.paginate(INVENTORY_ENDPOINTS["sites"])

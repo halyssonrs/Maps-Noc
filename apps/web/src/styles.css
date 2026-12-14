@@ -1315,3 +1315,9 @@ h3.inv-section-title { justify-content: flex-start; }
   .header-actions > button { flex-shrink: 0; }
   .search { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Keep every integration action reachable on a narrow phone. */
+@media (max-width: 480px) {
+  .header-actions { flex-wrap: wrap; overflow-x: visible; }
+  .header-actions .inventory-toggle[aria-label="Lixeira do inventário"] > span { display: none; }
+}

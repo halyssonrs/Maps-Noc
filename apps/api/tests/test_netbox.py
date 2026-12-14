@@ -352,6 +352,19 @@ def test_plan_second_pass_has_no_creates(netbox_payloads):
         (item.object_type, item.netbox_id): (item.object_type, 900000 + index)
         for index, item in enumerate(first.items) if item.action == "create"
     }
+    for item in first.items:
+        if item.action != "create":
+            continue
+        payload = item.payload
+        local_id = local.objects[(item.object_type, item.netbox_id)][1]
+        if item.object_type == "site":
+            local.sites.append({**payload, "id": local_id})
+        elif item.object_type == "device":
+            local.assets.append({**payload, "id": local_id,
+                                 "site_id": local.objects["site", payload["site_netbox_id"]][1]})
+        elif item.object_type == "interface":
+            local.ports.append({**payload, "id": local_id,
+                                "asset_id": local.objects["device", payload["device_netbox_id"]][1]})
     rack_id = local.objects["rack", 20][1]
     local.objects["rack", 20] = ("asset", rack_id)
     local.assets.append({"id": rack_id, "code": "rk-pop", "kind": "rack",
@@ -369,7 +382,7 @@ def test_plan_reuses_existing_site_device_and_port(netbox_payloads):
     local = LocalState(
         sites=[{"id": 777, "code": "pop-centro", "name": "POP Centro"}],
         assets=[
-            {"id": 555, "code": "OLT-POP-01", "kind": "olt", "site_id": 1,
+            {"id": 555, "code": "OLT-POP-01", "kind": "olt", "site_id": 777,
              "vendor": "Huawei", "model": "S5720", "serial_number": "FLTST01",
              "ip_address": None, "template_id": None},
         ],
