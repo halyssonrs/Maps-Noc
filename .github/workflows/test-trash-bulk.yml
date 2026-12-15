@@ -16,7 +16,6 @@ jobs:
           POSTGRES_USER: soul_admin
           POSTGRES_DB: soul_maps_noc
           POSTGRES_PASSWORD: test-password
-          POSTGRES_INITDB_ARGS: --locale=C.utf8 --encoding=UTF8
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U soul_admin -d soul_maps_noc" --health-interval 5s --health-timeout 5s --health-retries 15
     steps:
