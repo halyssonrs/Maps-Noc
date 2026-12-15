@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import {
   archiveEntity, entityLabel, permanentEntity, requestDeletionDetails, requestTrash,
-  restoreEntity, type DeletionDetails, type DeletableEntity, type DeletionTarget, type TrashItem,
+  restoreEntity, previewEmptyTrash, emptyTrash, type EmptyTrashPreview, type DeletionDetails, type DeletableEntity, type DeletionTarget, type TrashItem,
 } from './deletion';
 
 export type { DeletableEntity, DeletionTarget } from './deletion';
@@ -168,6 +168,56 @@ export function PermanentDialog({ target, role, onClose, onDone }: {
   </Modal>;
 }
 
+function EmptyTrashDialog({onClose,onDone}:{onClose:()=>void;onDone:(message:string)=>void}) {
+  const [plan,setPlan]=useState<EmptyTrashPreview|null>(null);
+  const [error,setError]=useState('');
+  const [confirmation,setConfirmation]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  async function load() {
+    setLoading(true);setError('');setPlan(null);setConfirmation('');
+    try{setPlan(await previewEmptyTrash());}
+    catch(e){setError(e instanceof Error?e.message:'Não foi possível gerar a prévia.');}
+    finally{setLoading(false);}
+  }
+  useEffect(()=>{void load();},[]);
+  async function apply() {
+    if(!plan||!plan.eligible||confirmation!=='ESVAZIAR'||busy)return;
+    setBusy(true);setError('');
+    try{
+      const result=await emptyTrash(plan.token,confirmation);
+      onDone(`Excluídos definitivamente: ${result.removed}. Preservados por dependências: ${result.blocked}.`);
+      onClose();
+    }catch(e){setError(e instanceof Error?e.message:'A limpeza não foi aplicada.');setPlan(null);setConfirmation('');}
+    finally{setBusy(false);}
+  }
+  return <Modal title="Esvaziar lixeira" wide onClose={()=>{if(!busy)onClose();}}>
+    <div className="modal-body">
+      <p className="modal-lead"><strong>A exclusão é definitiva e não pode ser desfeita.</strong> Faça um backup. Apenas registros já arquivados e sem dependências externas serão excluídos; itens protegidos permanecem. Nenhum registro de sistemas externos será alterado.</p>
+      {error&&<p className="inv-error" role="alert">{error} <button type="button" className="plain-button" onClick={()=>void load()} disabled={busy}>Gerar nova prévia</button></p>}
+      {loading&&<p role="status">Consultando dependências…</p>}
+      {plan&&<>
+        <p><strong>{plan.eligible} excluíveis · {plan.blocked} protegidos · {plan.total} no total</strong></p>
+        <div className="dependency-list">
+          {plan.items.map(item=><div className="dependency-row" key={item.entity+'-'+item.id}>
+            <span><strong>{item.code}</strong><small>{entityLabel(item.entity)} · {item.name}</small>
+              {!item.eligible&&<small>{item.reasons.join(' · ')}</small>}</span>
+            <span className={item.eligible?'tech-in-use':'tech-connected'}>{item.eligible?'Excluir definitivamente':'Preservar'}</span>
+          </div>)}
+        </div>
+        {!!plan.eligible&&<label className="modal-confirm">Digite <code>ESVAZIAR</code> para confirmar
+          <input value={confirmation} onChange={event=>setConfirmation(event.target.value)} autoComplete="off" disabled={busy}/></label>}
+      </>}
+    </div>
+    <footer className="modal-actions">
+      <button type="button" className="inv-secondary" onClick={onClose} disabled={busy}>Cancelar</button>
+      <button type="button" className="inv-danger" disabled={!plan?.eligible||confirmation!=='ESVAZIAR'||busy} onClick={()=>void apply()}>
+        <Trash2 size={15}/> {busy?'Excluindo…':'Excluir todos os elegíveis'}
+      </button>
+    </footer>
+  </Modal>;
+}
+
 export function TrashPanel({ role, onClose, onChanged }: {
   role?: 'admin' | 'operator' | 'viewer'; onClose: () => void; onChanged: () => void;
 }) {
@@ -177,6 +227,7 @@ export function TrashPanel({ role, onClose, onChanged }: {
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [permanent, setPermanent] = useState<DeletionTarget | null>(null);
+  const [bulkOpen,setBulkOpen] = useState(false);
   const canPermanent = role === 'admin' || role === undefined;
 
   async function load() {
@@ -208,13 +259,14 @@ export function TrashPanel({ role, onClose, onChanged }: {
     }
   }
 
-  return <Modal title="Lixeira do inventário" onClose={onClose} wide>
+  return <Modal title="Lixeira do inventário" onClose={()=>{if(!bulkOpen && !permanent)onClose();}} wide>
     <div className="modal-body">
       <p className="modal-lead">Registros arquivados ficam aqui por prazo operacional. A restauração desfaz o arquivamento; a exclusão definitiva exige administrador e confirmação do código.</p>
       {message && <p className={message.error ? 'inv-error' : 'inv-success'} role="status">{message.text}</p>}
       {error && <p className="inv-error" role="alert">{error} <button type="button" className="plain-button" onClick={() => void load()}>Tentar novamente</button></p>}
       {loading && <p role="status">Carregando lixeira…</p>}
       {!loading && !error && items.length === 0 && <p className="inv-muted">A lixeira está vazia.</p>}
+      {canPermanent && !loading && items.length>0 && <button type="button" className="inv-danger" disabled={busyId!==null} onClick={()=>setBulkOpen(true)}><Trash2 size={15}/> Esvaziar lixeira</button>}
       <div className="trash-list">
         {items.map((item) => <div className="trash-item" key={`${item.entity}-${item.id}`}>
           <span className="trash-icon"><Trash2 size={16} /></span>
@@ -234,6 +286,7 @@ export function TrashPanel({ role, onClose, onChanged }: {
       </div>
     </div>
     <footer className="modal-actions"><button type="button" className="inv-secondary" onClick={onClose}>Fechar</button></footer>
+    {bulkOpen && <EmptyTrashDialog onClose={()=>setBulkOpen(false)} onDone={text=>{setMessage({text});void load();onChanged();}}/>}
     {permanent && <PermanentDialog target={permanent} role={canPermanent ? 'admin' : role} onClose={() => setPermanent(null)}
       onDone={() => { setMessage({ text: 'Registro excluído definitivamente.' }); void load(); onChanged(); }} />}
   </Modal>;

@@ -80,3 +80,12 @@ export async function requestTrash(): Promise<TrashItem[]> {
   const data = await requestInventory<{ items: TrashItem[] }>('/trash');
   return data.items;
 }
+export interface EmptyTrashItem extends TrashItem {eligible:boolean;reasons:string[]}
+export interface EmptyTrashPreview {total:number;eligible:number;blocked:number;items:EmptyTrashItem[];token:string}
+
+export async function previewEmptyTrash():Promise<EmptyTrashPreview>{
+  return requestInventory<EmptyTrashPreview>('/trash/empty/preview',{method:'POST'});
+}
+export async function emptyTrash(token:string,confirmation:string):Promise<{removed:number;blocked:number;total:number}>{
+  return requestInventory<{removed:number;blocked:number;total:number}>('/trash/empty',{method:'POST',body:JSON.stringify({token,confirmation})});
+}
