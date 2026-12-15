@@ -634,3 +634,8 @@ e confirmação administrativa revalidada sob trava. Equipamentos elegíveis
 vão à lixeira, referências órfãs e dependências exclusivamente NetBox são
 liberadas, cadastros locais protegidos e POPs pausados até nova confirmação.
 Códigos arquivados permanecem reservados. [Guia](docs/netbox-limpeza.md).
+
+
+### Esvaziar lixeira em lote
+
+Prévia de dependências e ordem de exclusão, confirmação textual de administrador, revalidação e purga transacional com auditoria. Preserva bloqueados, itens ativos, referências NetBox e históricos; não concede DELETE adicional nem muda o esquema.

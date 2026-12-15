@@ -790,3 +790,8 @@ confirmada dos POPs selecionados é invalidada, suspendendo o worker até
 nova revisão manual. O planejador reserva também códigos arquivados e inclui
 todos os vínculos no carimbo de conciliação, invalidando prévias anteriores.
 [Operação](netbox-limpeza.md).
+
+
+### Purga em lote da lixeira
+
+A API reutiliza a função de purga individual e a avaliação de dependências, construindo a ordem topológica dos itens arquivados elegíveis. Inclui guardas de montagem NetBox, vínculos NetBox e manutenção. Confirmação administrativa ESVAZIAR e carimbo da prévia revalidado sob a trava de topologia e bloqueios de inventário; se uma purga falhar, toda a transação é revertida. Não remove em cascata outros ativos nem concede novo privilégio.

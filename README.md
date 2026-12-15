@@ -1051,3 +1051,8 @@ lixeira, quais referências órfãs serão liberadas e quais cadastros locais
 serão preservados. Nenhuma exclusão física definitiva, cabo/ligação local
 ou alteração no NetBox é feita. O coletor aguarda nova importação confirmada
 do POP limpo. [Procedimento e limites](docs/netbox-limpeza.md).
+
+
+### Esvaziar lixeira
+
+Na **Lixeira**, o administrador pode gerar a prévia de exclusão em lote, revisar todos os itens elegíveis e protegidos, fazer backup e digitar `ESVAZIAR`. A operação é definitiva, limitada a 2000 registros já arquivados e remove primeiro os filhos que também estão na lixeira. Referências manuais, históricas e NetBox protegidas impedem a exclusão; a operação nunca remove registros ativos ou escreve em sistemas externos. Se qualquer dependência mudar, a prévia precisa ser renovada. Sem nova migração.

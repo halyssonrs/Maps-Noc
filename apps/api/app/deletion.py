@@ -1,4 +1,8 @@
+import hashlib
+import json
 from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from psycopg import Connection
@@ -328,9 +332,8 @@ def conflict(entity: DeletableEntity, row: dict, dependencies: list[dict], owned
     )
 
 
-@router.get("/trash")
-def trash(db: Annotated[Connection, Depends(database, scope="function")]):
-    rows = db.execute(
+def trash_rows(db: Connection, limit: int = 500):
+    return db.execute(
         """
         SELECT entity, id, code, name, deleted_at FROM (
             SELECT 'sites' AS entity, id, code, name, deleted_at FROM noc.site WHERE deleted_at IS NOT NULL
@@ -344,10 +347,147 @@ def trash(db: Annotated[Connection, Depends(database, scope="function")]):
             SELECT 'equipment-templates', id, code, name, deleted_at FROM noc.equipment_template WHERE deleted_at IS NOT NULL
             UNION ALL
             SELECT 'cable-templates', id, code, name, deleted_at FROM noc.cable_template WHERE deleted_at IS NOT NULL
-        ) items ORDER BY deleted_at DESC LIMIT 500
-        """
+        ) items ORDER BY deleted_at DESC, entity, id LIMIT %s
+        """, (limit,)
     ).fetchall()
-    return {"items": rows}
+
+
+@router.get("/trash")
+def trash(db: Annotated[Connection, Depends(database, scope="function")]):
+    return {"items": trash_rows(db)}
+
+
+MAX_TRASH_BATCH = 2000
+BULK_ENTITY = {table: entity for entity, table in ENTITY_TABLE.items()}
+
+
+def extra_bulk_dependencies(db, entity, record_id):
+    """Additional guards for records retained in current NetBox/maintenance metadata."""
+    rows = []
+    table = ENTITY_TABLE[entity]
+    if table == "asset":
+        for row in db.execute("""SELECT a.id,a.code FROM noc.netbox_rack_placement p
+            JOIN noc.asset a ON a.id=p.asset_id WHERE p.rack_id=%s""",(record_id,)).fetchall():
+            rows.append(dependency("asset",row["id"],row["code"],None,"montagem de equipamento no rack NetBox"))
+    if table in {"site","asset","equipment_template"}:
+        linked = db.execute("""SELECT count(*) AS n FROM noc.netbox_object o
+            WHERE (o.local_kind=%s AND o.local_id=%s)
+               OR (%s='asset' AND o.local_kind='port' AND o.local_id IN
+                   (SELECT id FROM noc.port WHERE asset_id=%s))""",
+            (table,record_id,table,record_id)).fetchone()["n"]
+        if linked:
+            rows.append(dependency("netbox_reference",record_id,None,None,
+                                   "referência NetBox: limpe a importação primeiro"))
+    if table in {"site","asset"}:
+        windows=db.execute("""SELECT count(*) AS n FROM noc.maintenance_window
+             WHERE ((%s='site' AND scope='pop') OR (%s='asset' AND scope='olt')) AND target_id=%s
+             OR (%s='asset' AND scope='pon' AND target_id IN (SELECT id FROM noc.port WHERE asset_id=%s))""",
+             (table,table,record_id,table,record_id)).fetchone()["n"]
+        if windows:
+            rows.append(dependency("maintenance",record_id,None,None,"histórico de manutenção"))
+    return rows
+
+
+def bulk_order(nodes, dependencies):
+    """Topologically order deletions; a protected child protects its parent."""
+    edges={}
+    reasons={}
+    for key in nodes:
+        edges[key]=set()
+        reasons[key]=[]
+        for dep in dependencies.get(key,[]):
+            if not dep.get("permanent_blocking"):
+                continue
+            child=(BULK_ENTITY.get(dep["entity"]),dep["id"])
+            if child in nodes:
+                edges[key].add(child)
+            else:
+                reasons[key].append(dep["relation"])
+    order=[]
+    done=set()
+    remaining=set(nodes)
+    while remaining:
+        ready=sorted(k for k in remaining if not reasons[k] and edges[k]<=done)
+        if not ready:
+            break
+        order.extend(ready)
+        done.update(ready)
+        remaining.difference_update(ready)
+    for key in remaining:
+        if not reasons[key]:
+            reasons[key].append("Depende de outro registro protegido ou vínculo circular.")
+    return order,{key:sorted(set(reasons[key])) for key in sorted(remaining)}
+
+
+def bulk_trash_preview(db):
+    rows=trash_rows(db,MAX_TRASH_BATCH+1)
+    if len(rows)>MAX_TRASH_BATCH:
+        raise HTTPException(409,"Lixeira acima do limite seguro de 2000 itens; reduza o lote individualmente.")
+    nodes={(r["entity"],r["id"]):r for r in rows}
+    deps={}
+    for entity,rid in nodes:
+        _,_,_,permanent=dependency_rows(db,entity,rid)
+        deps[entity,rid]=permanent+extra_bulk_dependencies(db,entity,rid)
+    order,blocked=bulk_order(nodes,deps)
+    items=[{**nodes[key],"eligible":True,"reasons":[]} for key in order]
+    items.extend({**nodes[key],"eligible":False,"reasons":value} for key,value in blocked.items())
+    result={"total":len(nodes),"eligible":len(order),"blocked":len(blocked),"items":items}
+    result["token"]=hashlib.sha256(json.dumps(result,sort_keys=True,default=str).encode()).hexdigest()
+    return result
+
+
+class EmptyTrashRequest(BaseModel):
+    token:str=Field(min_length=64,max_length=64)
+    confirmation:str=Field(min_length=8,max_length=8)
+
+
+def require_bulk_admin(request):
+    if request.state.account.get("role")!="admin":
+        raise HTTPException(403,"Somente administradores podem esvaziar a lixeira.")
+
+
+@router.post("/trash/empty/preview")
+def preview_empty_trash(request:Request,db:Annotated[Connection,Depends(database,scope="function")]):
+    require_bulk_admin(request)
+    return bulk_trash_preview(db)
+
+
+@router.post("/trash/empty")
+def empty_trash(body:EmptyTrashRequest, request:Request,db:Annotated[Connection,Depends(database,scope="function")]):
+    require_bulk_admin(request)
+    if body.confirmation!="ESVAZIAR":
+        raise HTTPException(422,"Confirme digitando ESVAZIAR.")
+    try:
+        with db.transaction():
+            db.execute("SET LOCAL lock_timeout='5s'")
+            db.execute("SET LOCAL statement_timeout='30s'")
+            lock_topology(db)
+            db.execute("""LOCK TABLE noc.site,noc.asset,noc.port,noc.cable,noc.customer,
+                noc.equipment_template,noc.cable_template,noc.netbox_object,noc.netbox_rack_placement
+                IN SHARE ROW EXCLUSIVE MODE""")
+            plan=bulk_trash_preview(db)
+            if body.token!=plan["token"] or not plan["eligible"]:
+                raise HTTPException(409,"A lixeira ou suas dependências mudaram. Gere uma nova prévia.")
+            removed=0
+            for item in plan["items"]:
+                if not item["eligible"]:
+                    continue
+                entity,rid=item["entity"],item["id"]
+                # Recheck after each earlier child has been removed. No cascade
+                # outside the normal confirmed single-item purge is authorized.
+                _,_,_,remaining=dependency_rows(db,entity,rid)
+                if remaining or extra_bulk_dependencies(db,entity,rid):
+                    raise HTTPException(409,f"{item['code']} ainda possui dependências. Nada foi excluído.")
+                status=db.execute("SELECT noc.purge_inventory_record(%s,%s,%s) AS status",
+                                  (entity,rid,item["code"])).fetchone()["status"]
+                if status!="ok":
+                    raise HTTPException(409,"Um registro mudou. Nada foi excluído; gere outra prévia.")
+                audit_operation(db,request.state.account.get("id"),"inventory.bulk_permanent_delete",200,
+                                request.state.request_id,entity,rid,{"code":item["code"],"name":item["name"]})
+                removed+=1
+            return {"removed":removed,"blocked":plan["blocked"],"total":plan["total"]}
+    except (ForeignKeyViolation,RaiseException):
+        raise HTTPException(409,"Ainda há dependências ou registros protegidos. Nenhum item da limpeza foi excluído.") from None
 
 
 @router.get("/{entity}/{record_id}/dependencies")
