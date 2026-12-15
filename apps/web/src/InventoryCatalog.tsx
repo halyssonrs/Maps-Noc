@@ -1,5 +1,6 @@
-import { EquipmentPhoto, catalogEquipmentVisual, OltPhotoReference, NetworkPhotoReference } from './EquipmentPhoto';
+import { EquipmentPhoto, catalogEquipmentVisual, OltPhotoReference, NetworkPhotoReference, AuxiliaryPhotoReference } from './EquipmentPhoto';
 import { findOltPanel } from './oltPanelCatalog';
+import { findAuxiliaryPanel } from './auxiliaryPanelCatalog';
 import { findNetworkPanel } from './networkPanelCatalog';
 import { BookOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -424,6 +425,8 @@ export function InventoryCatalog({ data, onSaved }: { data: Inventory; onSaved: 
         <OltPhotoReference panel={findOltPanel(item)!} /></small>}
       {findNetworkPanel(item) && <small>{item.has_image ? 'Foto cadastrada · ' : 'Imagem frontal de referência · '}
         <NetworkPhotoReference panel={findNetworkPanel(item)!} /></small>}
+      {findAuxiliaryPanel(item) && <small>{item.has_image ? 'Foto cadastrada · ' : 'Ilustração de referência · '}
+        <AuxiliaryPhotoReference panel={findAuxiliaryPanel(item)!} /></small>}
       {item.dimensions_mm && Object.keys(item.dimensions_mm).length > 0 && <p>
         {[item.dimensions_mm.width, item.dimensions_mm.height, item.dimensions_mm.depth].map(value => value ?? '—').join(' × ')} mm
       </p>}

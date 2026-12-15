@@ -795,3 +795,7 @@ todos os vínculos no carimbo de conciliação, invalidando prévias anteriores.
 ### Purga em lote da lixeira
 
 A API reutiliza a função de purga individual e a avaliação de dependências, construindo a ordem topológica dos itens arquivados elegíveis. Inclui guardas de montagem NetBox, vínculos NetBox e manutenção. Confirmação administrativa ESVAZIAR e carimbo da prévia revalidado sob a trava de topologia e bloqueios de inventário; se uma purga falhar, toda a transação é revertida. Não remove em cascata outros ativos nem concede novo privilégio.
+
+### Catálogo visual de infraestrutura auxiliar
+
+`auxiliaryPanelCatalog.ts` reúne fabricantes, modelos e aliases expressos, inclusive a variante de exibição Windows-1252 de descrições UTF-8. Não utiliza identificação por substring ou nomes físicos de ativos. `EquipmentPhoto` oferece arte vetorial original local e referência técnica clicável quando não existe foto cadastrada. Referências de famílias sem revisão definida (DIO, organizador e gaveta) não propagam fotografias de outro modelo por alias. As imagens do catálogo prevalecem; a associação é visual, não ativa interfaces nem modifica posições, dimensões ou dados do NetBox. Não há requisição automática de imagem a servidores de fabricantes.

@@ -5,6 +5,8 @@ import { oltPanelImage } from './oltPanelImage';
 import { fitRackPhoto } from './rackPhotoBounds';
 import { findNetworkPanel, networkPanelSource, type NetworkPanelProfile } from './networkPanelCatalog';
 import { networkPanelImage } from './networkPanelImage';
+import { findAuxiliaryPanel, type AuxiliaryPanelProfile } from './auxiliaryPanelCatalog';
+import { auxiliaryPanelImage } from './auxiliaryPanelImage';
 
 const normalize = (value: string | null) => (value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
@@ -19,6 +21,7 @@ export interface EquipmentVisual {
   has_image?: boolean;
   panel?: OltPanelProfile;
   networkPanel?: NetworkPanelProfile;
+  auxiliaryPanel?: AuxiliaryPanelProfile;
 }
 
 // NetBox can describe a known physical device with a generic logical role.
@@ -29,17 +32,19 @@ function references(equipment: Pick<Asset, 'kind' | 'vendor' | 'model'>) {
   const networkPanel = findNetworkPanel(generic ? { ...equipment, kind: 'switch' } : equipment)
     ?? (generic ? findNetworkPanel({ ...equipment, kind: 'router' }) : undefined);
   // Fail closed if the same identity ever resolves to two distinct device families.
-  return panel && networkPanel ? {} : { panel, networkPanel };
+  const auxiliaryPanel = findAuxiliaryPanel(equipment);
+  return [panel, networkPanel, auxiliaryPanel].filter(Boolean).length > 1 ? {} : { panel, networkPanel, auxiliaryPanel };
 }
 
 function referenceIdentity(visual: ReturnType<typeof references>) {
-  const profile = visual.panel ?? visual.networkPanel;
-  return profile ? JSON.stringify([visual.panel ? 'olt' : 'network', normalize(profile.vendor), normalize(profile.model)]) : null;
+  if (visual.auxiliaryPanel?.familyOnly) return null;
+  const profile = visual.panel ?? visual.networkPanel ?? visual.auxiliaryPanel;
+  return profile ? JSON.stringify([visual.panel ? 'olt' : visual.networkPanel ? 'network' : 'auxiliary', normalize(profile.vendor), normalize(profile.model)]) : null;
 }
 
 export function catalogEquipmentVisual(template: EquipmentTemplate): EquipmentVisual | undefined {
-  const { panel, networkPanel } = references(template);
-  return template.has_image || panel || networkPanel ? { id: template.id, has_image: template.has_image, panel, networkPanel } : undefined;
+  const { panel, networkPanel, auxiliaryPanel } = references(template);
+  return template.has_image || panel || networkPanel || auxiliaryPanel ? { id: template.id, has_image: template.has_image, panel, networkPanel, auxiliaryPanel } : undefined;
 }
 
 export function createEquipmentPhotoLookup(templates: EquipmentTemplate[]) {
@@ -63,12 +68,13 @@ export function createEquipmentPhotoLookup(templates: EquipmentTemplate[]) {
     const fallback = template?.kind === asset.kind && !key ? references(template) : {};
     const panel = actual.panel ?? fallback.panel;
     const networkPanel = actual.networkPanel ?? fallback.networkPanel;
-    if (template?.has_image && template.kind === asset.kind) return { id: template.id, has_image: true, panel, networkPanel };
+    const auxiliaryPanel = actual.auxiliaryPanel ?? fallback.auxiliaryPanel;
+    if (template?.has_image && template.kind === asset.kind) return { id: template.id, has_image: true, panel, networkPanel, auxiliaryPanel };
     const reference = referenceIdentity(actual);
     const aliasPhoto = reference && (asset.template_id != null || !key || byIdentity.get(key) !== null)
       ? photosByReference.get(reference) : undefined;
-    if (aliasPhoto) return { id: aliasPhoto.id, has_image: true, panel, networkPanel };
-    return panel || networkPanel ? { id: template?.id, panel, networkPanel } : undefined;
+    if (aliasPhoto) return { id: aliasPhoto.id, has_image: true, panel, networkPanel, auxiliaryPanel };
+    return panel || networkPanel || auxiliaryPanel ? { id: template?.id, panel, networkPanel, auxiliaryPanel } : undefined;
   };
 }
 
@@ -84,7 +90,14 @@ export function EquipmentPhoto({ template, className, alt = '', children, fitRac
     loading="lazy" decoding="async" draggable={false} /> : template?.networkPanel ?
       <NetworkFrontImage key={template.networkPanel.model} profile={template.networkPanel} className={className} alt={alt} fitRack={fitRack}>
         {children}
-      </NetworkFrontImage> : children;
+      </NetworkFrontImage> : template?.auxiliaryPanel ?
+      <img className={className} src={auxiliaryPanelImage(template.auxiliaryPanel)}
+        data-auxiliary-panel={template.auxiliaryPanel.model} data-panel-origin="illustration"
+        alt={alt ? alt + ' (ilustração de referência)' : ''}
+        title={template.auxiliaryPanel.vendor + ' ' + template.auxiliaryPanel.model +
+          (template.auxiliaryPanel.familyOnly ? ' · família, modelo exato não informado' : '') +
+          ' · ilustração de referência, não é o painel instalado'}
+        loading="lazy" decoding="async" draggable={false} /> : children;
   return template?.has_image && template.id != null ? <CatalogImage key={template.id} templateId={template.id} className={className} alt={alt} fitRack={fitRack}>
     {fallback}
   </CatalogImage> : fallback;
@@ -121,4 +134,9 @@ export function NetworkPhotoReference({panel}:{panel:NetworkPanelProfile}){
   const upstream=networkPanelSource(panel);
   return <>{upstream&&<><a href={upstream} target="_blank" rel="noopener noreferrer">Imagem NetBox Community (CC0)</a> · </>}
     <a href={panel.reference} target="_blank" rel="noopener noreferrer">Ficha do fabricante</a></>;
+}
+
+export function AuxiliaryPhotoReference({panel}: {panel: AuxiliaryPanelProfile}) {
+  return <>{panel.familyOnly ? 'Família de equipamento, versão não especificada. ' : ''}
+    <a href={panel.reference} target="_blank" rel="noopener noreferrer">Imagem e referência técnica</a></>;
 }

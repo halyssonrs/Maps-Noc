@@ -2,6 +2,7 @@ import { OltCatalogPicker } from './OltCatalogPicker';
 import { NetworkPanelPicker } from './NetworkPanelPicker';
 import { EquipmentIdentityEditor } from './EquipmentIdentityEditor';
 import { AutomaticPortFields, readPortPlan } from './AutomaticPortFields';
+import { findAuxiliaryPanel } from './auxiliaryPanelCatalog';
 import { findNetworkPanel } from './networkPanelCatalog';
 import { opticalOltOutput, PopOltPanel } from './PopOltPanel';
 import { OpticalSchematic } from './CtoSchematic';
@@ -11,7 +12,7 @@ import { externalLinks } from './dioTopology';
 import { RackElevation } from './RackElevation';
 import { usePortLeds, PortLed, portLedState } from './PortLed';
 import { PortDetail } from './PortDetail';
-import { createEquipmentPhotoLookup, EquipmentPhoto, NetworkPhotoReference } from './EquipmentPhoto';
+import { createEquipmentPhotoLookup, EquipmentPhoto, NetworkPhotoReference, AuxiliaryPhotoReference } from './EquipmentPhoto';
 import { ArchiveDialog, type DeletionTarget } from './deletionUi';
 import { hasAutomaticCode, matchesModel } from './inventory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
@@ -606,6 +607,9 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
             {selectedAsset && <EquipmentPhoto template={photoFor(selectedAsset)}
               className="pop-equipment-photo-detail" alt={`Foto frontal · ${selectedAsset.vendor ?? ''} ${selectedAsset.model ?? selectedAsset.code}`} />}
             {selectedAsset && findNetworkPanel(selectedAsset) && <p className="pop-muted">Imagem frontal de referência. <NetworkPhotoReference panel={findNetworkPanel(selectedAsset)!} /></p>}
+            {selectedAsset && findAuxiliaryPanel(selectedAsset) && <p className="pop-muted">
+              {photoFor(selectedAsset)?.has_image ? 'Foto cadastrada. ' : 'Ilustração de referência. '}
+              <AuxiliaryPhotoReference panel={findAuxiliaryPanel(selectedAsset)!} /></p>}
             {selectedAsset && <div className="pop-detail-grid">
               <div className="pop-detail"><span>Fabricante</span><strong>{selectedAsset.vendor ?? '—'}</strong></div>
               <div className="pop-detail"><span>Modelo</span><strong>{selectedAsset.model ?? '—'}</strong></div>

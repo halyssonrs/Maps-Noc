@@ -639,3 +639,9 @@ Códigos arquivados permanecem reservados. [Guia](docs/netbox-limpeza.md).
 ### Esvaziar lixeira em lote
 
 Prévia de dependências e ordem de exclusão, confirmação textual de administrador, revalidação e purga transacional com auditoria. Preserva bloqueados, itens ativos, referências NetBox e históricos; não concede DELETE adicional nem muda o esquema.
+
+### Referências visuais de infraestrutura auxiliar
+
+Expandir a apresentação dos equipamentos importados com aliases explícitos e ilustrações independentes para alimentação, organização, distribuição e equipamentos compactos. Preservar imagem cadastrada, foto hEX existente, papel técnico registrado e posições do rack; não inferir portas a partir de imagens. Verificação em inventário sintético.
+
+Validação: 13 testes de interface selecionados passaram (dois testes longos repetidos com prazo ampliado); build e Compose OK. API sem alterações: 377/378 na suíte com PostgreSQL/PostGIS descartável; o único teste KMZ falhou por contagem na suíte e passou isoladamente em um banco novo. A instalação operacional não foi testada.

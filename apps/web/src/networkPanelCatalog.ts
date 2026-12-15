@@ -67,7 +67,7 @@ export const networkPanelCatalog:NetworkPanelProfile[]=[
   mw('CSS318-16G-2S+IN','css318-16g-2s-plus-in','png',mtSwitch,'switch',null),
   mw('RB2011UiAS-2HnD','rb2011uias-2hnd','png',mtRouter,'router',null),
   mw('hEX S','hex-s','jpg','https://mikrotik.com/product/hex_s','router',null,['RB760iGS']),
-  mw('hEX','hex','jpg','https://mikrotik.com/product/RB750Gr3','router',null,['RB750Gr3']),
+  mw('hEX','hex','jpg','https://mikrotik.com/product/RB750Gr3','router',null,['RB750Gr3','Router board 750 GR3','RouterBOARD 750Gr3']),
   md('CCR1016-12G',mtRouter,12,0,0,true),
   md('CCR1036-12G-4S','https://mikrotik.com/product/CCR1036-12G-4S-149',12,4,0,true),
   md('CCR1036-12G-4S-EM','https://mikrotik.com/product/CCR1036-12G-4S-EM',12,4,0,true),

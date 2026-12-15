@@ -1056,3 +1056,7 @@ do POP limpo. [Procedimento e limites](docs/netbox-limpeza.md).
 ### Esvaziar lixeira
 
 Na **Lixeira**, o administrador pode gerar a prévia de exclusão em lote, revisar todos os itens elegíveis e protegidos, fazer backup e digitar `ESVAZIAR`. A operação é definitiva, limitada a 2000 registros já arquivados e remove primeiro os filhos que também estão na lixeira. Referências manuais, históricas e NetBox protegidas impedem a exclusão; a operação nunca remove registros ativos ou escreve em sistemas externos. Se qualquer dependência mudar, a prévia precisa ser renovada. Sem nova migração.
+
+### Referências visuais de acessórios de POP
+
+O rack reconhece descrições completas e aliases explícitos de conversores ALGcom FC-48-12-10-ST e FC-48-24-05-ST, bateria Moura 12MN105, Intelbras iM5 SC, DIO e gaveta Fibracem, equalizador e patch panel PoE JFA, Huawei ETP4890-A2 90A, organizador Rosenberger e TP-Link TL-WR820N. A RB750Gr3 reutiliza a imagem comunitária hEX. Para os demais, o catálogo oferece arte original ilustrativa e links para referências técnicas; os itens sem versão precisa são marcados como referência de família. Fotos cadastradas têm prioridade. Não são alterados portas, conexões ou posições do inventário; não há migração.
