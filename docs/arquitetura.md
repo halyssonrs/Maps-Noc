@@ -809,3 +809,31 @@ A política Python em `port_compatibility.py` unifica as categorias de portas ad
 A migração 050 substitui o trigger de tipo de porta sem UPDATE/DELETE de dados. Admite Ethernet em ONU e DIO/ODF e óptica em servidor, quando documentadas; o serviço PPPoE continua exigindo a entrada óptica da ONU. As importações são somente leitura do NetBox e não inventam interfaces. API exige schema 050.
 
 Os modelos explícitos de servidor/equipamentos genéricos e painéis com portas Ethernet podem ser completados pelo editor existente. Um painel com portas de cobre cadastradas no catálogo não recebe pares ópticos por dedução da capacidade.
+
+## Defesa de API e integrações em camadas
+
+Depois da autorização HTTP, a API limita a leitura prévia do corpo e reserva
+capacidade por processo para importações e consultas externas. O conector
+NetBox limita tamanhos de página/coleção e fixa a rota autorizada; os
+endpoints REST do RADIUS preservam a origem do token. A separação entre
+perfil de desenvolvimento, produção privada e interface HTTPS no
+Windows via túnel SSH está descrita no
+[guia de acesso protegido](seguranca-integracoes.md).
+
+### Autenticação multifator e central de segurança (051)
+
+A migração 051 complementa sessões com UUID público desvinculado do token,
+horário de emissão, verificação do fator e autorização sensível; adiciona
+sementes TOTP cifradas, inscrição pendente vinculada à sessão e hashes de
+códigos de recuperação aleatórios. A chave Fernet permanece fora do banco.
+O bloqueio de conta global e a trava por fator coordenam troca de senha,
+inscrição, consumo de códigos e revogação. Sessões legadas não têm prova
+multifator; quando a exigência é habilitada, não autorizam administradores.
+O cadastro é realizado antes dessa exigência; o CLI administrativo permite
+recuperação sem enfraquecer a política.
+
+A central exige sessão administrativa válida e não expõe hashes de tokens.
+Uma autorização para operação irreversível exige senha e fator se
+cadastrado; expira em dois minutos e é consumida na mesma transação que a
+purga ou revogação. As regras de confirmação de escopo e dependências não
+mudam. Modo local sem login continua explicitamente identificado como tal.

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
+import { ReauthFields, confirmIdentity, emptyCredentials } from './users/SecurityCenter';
 import {
   archiveEntity, entityLabel, permanentEntity, requestDeletionDetails, requestTrash,
   restoreEntity, previewEmptyTrash, emptyTrash, type EmptyTrashPreview, type DeletionDetails, type DeletableEntity, type DeletionTarget, type TrashItem,
@@ -128,18 +129,24 @@ export function PermanentDialog({ target, role, onClose, onDone }: {
   const [actionError, setActionError] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
-  const canDelete = role === 'admin' && Boolean(data) && !data?.permanent_blocking && confirm === data?.code;
+  const [credentials,setCredentials]=useState(emptyCredentials);
+  const protectedMode=import.meta.env.VITE_SOUL_AUTH_REQUIRED === 'true';
+  const canDelete = (!protectedMode || !!credentials.password) && role === 'admin' && Boolean(data) && !data?.permanent_blocking && confirm === data?.code;
   async function remove() {
     if (!canDelete || !data || busy) return;
     setBusy(true);
     setActionError('');
     try {
+      if (protectedMode) {
+        const verification=confirmIdentity(credentials);setCredentials(emptyCredentials());await verification;
+      }
       await permanentEntity(target.entity, target.id, data.code);
       onDone();
       onClose();
     } catch (failure) {
       setActionError(failure instanceof Error ? failure.message : 'Não foi possível excluir definitivamente.');
     } finally {
+      setCredentials(emptyCredentials());
       setBusy(false);
     }
   }
@@ -158,6 +165,7 @@ export function PermanentDialog({ target, role, onClose, onDone }: {
         <input value={confirm} onChange={(event) => setConfirm(event.target.value.trim())}
           placeholder={data?.code ?? target.code} autoComplete="off" />
       </label>
+      {protectedMode && <ReauthFields value={credentials} onChange={setCredentials} disabled={busy}/>}
     </div>
     <footer className="modal-actions">
       <button type="button" className="inv-secondary" onClick={onClose}>Cancelar</button>
@@ -172,6 +180,8 @@ function EmptyTrashDialog({onClose,onDone}:{onClose:()=>void;onDone:(message:str
   const [plan,setPlan]=useState<EmptyTrashPreview|null>(null);
   const [error,setError]=useState('');
   const [confirmation,setConfirmation]=useState('');
+  const [credentials,setCredentials]=useState(emptyCredentials);
+  const protectedMode=import.meta.env.VITE_SOUL_AUTH_REQUIRED === 'true';
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   async function load() {
@@ -182,14 +192,15 @@ function EmptyTrashDialog({onClose,onDone}:{onClose:()=>void;onDone:(message:str
   }
   useEffect(()=>{void load();},[]);
   async function apply() {
-    if(!plan||!plan.eligible||confirmation!=='ESVAZIAR'||busy)return;
+    if(!plan||!plan.eligible||confirmation!=='ESVAZIAR'||busy||(protectedMode&&!credentials.password))return;
     setBusy(true);setError('');
     try{
+      if(protectedMode){const verification=confirmIdentity(credentials);setCredentials(emptyCredentials());await verification;}
       const result=await emptyTrash(plan.token,confirmation);
       onDone(`Excluídos definitivamente: ${result.removed}. Preservados por dependências: ${result.blocked}.`);
       onClose();
     }catch(e){setError(e instanceof Error?e.message:'A limpeza não foi aplicada.');setPlan(null);setConfirmation('');}
-    finally{setBusy(false);}
+    finally{setCredentials(emptyCredentials());setBusy(false);}
   }
   return <Modal title="Esvaziar lixeira" wide onClose={()=>{if(!busy)onClose();}}>
     <div className="modal-body">
@@ -208,10 +219,11 @@ function EmptyTrashDialog({onClose,onDone}:{onClose:()=>void;onDone:(message:str
         {!!plan.eligible&&<label className="modal-confirm">Digite <code>ESVAZIAR</code> para confirmar
           <input value={confirmation} onChange={event=>setConfirmation(event.target.value)} autoComplete="off" disabled={busy}/></label>}
       </>}
+      {protectedMode&&!!plan?.eligible&&<ReauthFields value={credentials} onChange={setCredentials} disabled={busy}/>}
     </div>
     <footer className="modal-actions">
       <button type="button" className="inv-secondary" onClick={onClose} disabled={busy}>Cancelar</button>
-      <button type="button" className="inv-danger" disabled={!plan?.eligible||confirmation!=='ESVAZIAR'||busy} onClick={()=>void apply()}>
+      <button type="button" className="inv-danger" disabled={!plan?.eligible||confirmation!=='ESVAZIAR'||busy||(protectedMode&&!credentials.password)} onClick={()=>void apply()}>
         <Trash2 size={15}/> {busy?'Excluindo…':'Excluir todos os elegíveis'}
       </button>
     </footer>

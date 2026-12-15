@@ -1,0 +1,47 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 60s
+		}
+	}
+}
+
+https://localhost:8443 {
+	bind 127.0.0.1
+	tls internal
+	header {
+		-X-Powered-By
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; worker-src 'self' blob:; connect-src 'self' wss://localhost:8443 https://tiles.openfreemap.org; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+
+	handle /api/v1/* {
+		request_body {
+			max_size 3MB
+		}
+		reverse_proxy 127.0.0.1:18000 {
+			header_up X-Soul-Client {remote_host}
+		}
+	}
+
+	handle /internal/* {
+		respond 404
+	}
+
+	handle {
+		root * ./apps/web/dist
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

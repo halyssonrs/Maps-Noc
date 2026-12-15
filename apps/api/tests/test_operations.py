@@ -26,7 +26,12 @@ def accounts(monkeypatch):
         for role, name in accounts.items():
             manage(db, name, "create", role, passwords)
         db.execute("DELETE FROM noc.login_attempt")
-    return accounts, password
+    try:
+        yield accounts, password
+    finally:
+        with database.connect_database() as db:
+            db.execute("DELETE FROM noc.operator_session WHERE account_id IN (SELECT id FROM noc.operator_account WHERE username=ANY(%s))", (list(accounts.values()),))
+            db.execute("UPDATE noc.operator_account SET role='viewer', active=false WHERE username=ANY(%s)", (list(accounts.values()),))
 
 
 def client():

@@ -1074,3 +1074,24 @@ Em **Visão do rack → Cabeamento**, selecione **Cordão óptico** ou **Cabo Et
 - Não se conectam portas no mesmo equipamento, POPs diferentes, portas ocupadas, portas de mídia diferente nem módulos/cordões avulsos como se fossem equipamentos ativos. Baterias, fontes e acessórios sem portas de dados não ganham interfaces fictícias. A velocidade, o conector, a fibra, a polaridade e os módulos reais devem ser conferidos antes do registro; não é configuração de rede.
 
 A migração 050 habilita o cadastro explícito de portas ópticas de servidores, LAN Ethernet de ONUs e RJ45 em painéis DIO/ODF que realmente tenham essa interface. NetBox e cadastro manual usam as mesmas categorias; revise a prévia das interfaces que antes eram rejeitadas. Não altera portas nem ligações existentes, e não cria automaticamente cabos. Atualize API e Windows e aplique a migração com backup verificado.
+
+### Central de segurança e autenticação administrativa (051)
+
+Com a interface autenticada em HTTPS, abra **Segurança** como administrador.
+Cadastre um autenticador TOTP (por exemplo, Google Authenticator ou
+Microsoft Authenticator) e salve os dez códigos de recuperação de uso
+único. O limite de três administradores permanece. Após cadastrar e testar
+todas as contas administrativas ativas, exija o 2FA seguindo o
+[guia de ativação e recuperação](docs/mfa-admin.md). A central lista sessões
+ativas, permite revogar outras sessões e mostra atividades de segurança.
+Confirme a identidade novamente antes de excluir registros definitivamente,
+esvaziar a lixeira ou desfazer uma importação GeoGrid.
+
+O perfil opcional [HTTPS no Windows](docs/seguranca-integracoes.md) mantém a
+interface no Windows, usando o túnel SSH para a VM. A API preserva as
+integrações externas somente leitura, aplica limites de requisições e
+impede que a paginação do NetBox saia da coleção autorizada. O atualizador
+revisa a sobreposição Compose e recusa desativar proteções existentes.
+Migração 051 necessária. A ativação do login/2FA e a confiança HTTPS na
+estação operacional são etapas explícitas; o modo local continua sem login
+e não deve ser utilizado de forma compartilhada.

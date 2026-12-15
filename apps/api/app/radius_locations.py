@@ -8,12 +8,12 @@ import os
 from contextlib import closing
 from math import isfinite
 from time import monotonic
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from urllib.request import Request, build_opener
 
 import psycopg
 
-from .radius_sources import NoRedirect, secret
+from .radius_sources import NoRedirect, rest_origin, secret
 
 
 def valid_point(lon, lat):
@@ -52,12 +52,7 @@ def mysql_locations(users):
 
 def rest_locations(users):
     config = json.loads(secret("rest.json"))
-    endpoint = urlsplit(config["locations_url"])
-    base = urlsplit(config["url"])
-    if (endpoint.scheme != "https" or not endpoint.hostname or endpoint.username is not None
-            or endpoint.password is not None or endpoint.query or endpoint.fragment
-            or (endpoint.hostname, endpoint.port or 443) != (base.hostname, base.port or 443)
-            or base.scheme != "https"):
+    if rest_origin(config["locations_url"]) != rest_origin(config["url"]):
         raise ValueError("Endpoint de coordenadas deve ter a mesma origem HTTPS autorizada.")
     headers = {"Accept": "application/json"}
     if config.get("token"):

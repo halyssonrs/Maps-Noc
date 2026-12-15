@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FeatureCollection, LineString, Point } from 'geojson';
 import { cableMapColor, cableMapPalette } from './cableMapColors';
 import { PendingCtos } from './PendingCtos';
+import { ReauthFields, confirmIdentity, emptyCredentials } from './users/SecurityCenter';
 import { InventoryPages } from './InventoryPages';
 import { requestInventory, type Asset, type PendingCto } from './inventory';
 
@@ -40,6 +41,8 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
   const [report, setReport] = useState<Report | null>(null);
   const [pending, setPending] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const [credentials,setCredentials]=useState(emptyCredentials);
+  const protectedMode=import.meta.env.VITE_SOUL_AUTH_REQUIRED==='true';
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState<Status | ''>('');
@@ -171,10 +174,12 @@ export function GeogridImport({ onMap, onSaved, canUndo, pendingCtos, poles }: {
         {canUndo && !report.undone_at && !confirmUndo && <button type="button" className="inv-danger" disabled={pending} onClick={() => setConfirmUndo(true)}>Desfazer lote</button>}
       </div>}
       {report && confirmUndo && !report.undone_at && <div className="inv-record inv-stack">
-        <p>Remover os registros criados pelo lote {report.id}?</p>
+        <p>Remover definitivamente os registros criados pelo lote {report.id}?</p>
+        {protectedMode&&<ReauthFields value={credentials} onChange={setCredentials} disabled={pending}/>}
         <div className="inv-actions">
-          <button type="button" className="inv-secondary" onClick={() => setConfirmUndo(false)}>Cancelar</button>
-          <button type="button" className="inv-danger" disabled={pending} onClick={() => void run(async () => {
+          <button type="button" className="inv-secondary" onClick={() => {setConfirmUndo(false);setCredentials(emptyCredentials());}}>Cancelar</button>
+          <button type="button" className="inv-danger" disabled={pending||(protectedMode&&!credentials.password)} onClick={() => void run(async () => {
+            if(protectedMode){const verification=confirmIdentity(credentials);setCredentials(emptyCredentials());await verification;}
             const undone = await requestInventory<Report>(`/geogrid/imports/${report.id}/undo`, { method: 'POST' });
             setReport(undone); setConfirmUndo(false);
             setBatches(current => current.map(batch => batch.id === undone.id ? undone : batch));

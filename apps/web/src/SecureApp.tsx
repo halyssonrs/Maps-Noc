@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { LogOut, Network, ScrollText, Users } from 'lucide-react';
+import { LogOut, Network, ScrollText, Users, ShieldCheck } from 'lucide-react';
 import { App } from './App';
 import { UsersPanel } from './users/UsersPanel';
+import { SecurityCenter } from './users/SecurityCenter';
 import { stateLabels, type EquipmentState } from './monitoring';
 
 type Account = { username: string; role: 'admin' | 'operator' | 'viewer' };
@@ -83,7 +84,8 @@ export function SecureApp() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [section, setSection] = useState<'map' | 'audit' | 'users'>('map');
+  const [factorRequired, setFactorRequired] = useState(false);
+  const [section, setSection] = useState<'map' | 'audit' | 'users' | 'security'>('map');
 
   const sessionRevision = useRef(0);
   const check = useCallback(async () => {
@@ -121,22 +123,44 @@ export function SecureApp() {
     event.preventDefault();
     const form = event.currentTarget;
     const credentials = new FormData(form);
+    const otp = String(credentials.get('otp') ?? '').trim();
+    let keepCredentials = false;
     setBusy(true);
     setError('');
     try {
       const response = await fetch(base + '/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: String(credentials.get('username')).trim().toLowerCase(), password: credentials.get('password') }),
+        body: JSON.stringify({ username: String(credentials.get('username')).trim().toLowerCase(), password: credentials.get('password'), ...(otp ? { otp } : {}) }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (response.ok) { sessionRevision.current++; setAccount(await response.json()); }
-      else if (response.status === 429) setError('Muitas tentativas. Aguarde alguns minutos.');
-      else if (response.status === 401 || response.status === 422) setError('Credenciais inválidas.');
+      if (response.ok) {
+        sessionRevision.current++;
+        setAccount(await response.json());
+        setFactorRequired(false);
+      } else if (response.status === 401 || response.status === 403) {
+        const failure = await response.json().catch(() => ({}));
+        if (response.status === 401 && failure.detail?.code === 'mfa_required') {
+          keepCredentials = true;
+          setFactorRequired(true);
+          setError(otp ? 'Código inválido ou já utilizado. Tente outro código.' : '');
+        } else if (response.status === 403 && failure.detail?.code === 'mfa_enrollment_required') {
+          setFactorRequired(false);
+          setError('A autenticação em dois fatores ainda não foi configurada para esta conta. Procure o responsável pelo Maps NOC.');
+        } else {
+          setFactorRequired(false);
+          setError('Credenciais inválidas.');
+        }
+      } else if (response.status === 429) setError('Muitas tentativas. Aguarde alguns minutos.');
+      else if (response.status === 422) setError('Credenciais inválidas.');
       else setError('A autenticação está indisponível.');
     } catch {
       setError('A autenticação está indisponível.');
     } finally {
-      form.reset();
+      if (!keepCredentials) form.reset();
+      else {
+        const field = form.elements.namedItem('otp');
+        if (field instanceof HTMLInputElement) { field.value = ''; field.focus(); }
+      }
       setBusy(false);
     }
   }
@@ -166,6 +190,11 @@ export function SecureApp() {
           <form className="inv-form" onSubmit={event => void login(event)}>
             <label>Usuário<input name="username" autoComplete="username" required maxLength={64} /></label>
             <label>Senha<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
+            {factorRequired && <>
+              <p>Confirme com o código do aplicativo autenticador ou um código de recuperação.</p>
+              <label>Código de autenticação<input name="otp" type="text" autoComplete="one-time-code"
+                autoCapitalize="off" spellCheck={false} maxLength={64} required autoFocus /></label>
+            </>}
             {error && <p className="inv-error" role="alert">{error}</p>}
             <button className="inv-secondary" disabled={busy}>Entrar</button>
           </form>}
@@ -178,6 +207,7 @@ export function SecureApp() {
       <div className="inv-tabs">
         {account.role === 'admin' && <>
           <button aria-pressed={section === 'users'} onClick={() => setSection(section === 'users' ? 'map' : 'users')}><Users size={15} />{section === 'users' ? 'Voltar ao mapa' : 'Usuários'}</button>
+          <button aria-pressed={section === 'security'} onClick={() => setSection(section === 'security' ? 'map' : 'security')}><ShieldCheck size={15}/>{section === 'security' ? 'Voltar ao mapa' : 'Segurança'}</button>
           <button aria-pressed={section === 'audit'} onClick={() => setSection(section === 'audit' ? 'map' : 'audit')}><ScrollText size={15} />{section === 'audit' ? 'Voltar ao mapa' : 'Auditoria'}</button>
         </>}
         <button disabled={busy} onClick={() => void logout()}><LogOut size={15} /> Sair</button>
@@ -186,6 +216,7 @@ export function SecureApp() {
     {error && <p className="inv-error" role="alert">{error}</p>}
     {account.role === 'viewer' ? <Overview /> :
       account.role === 'admin' && section === 'users' ? <UsersPanel /> :
-      account.role === 'admin' && section === 'audit' ? <AuditLog /> : <App role={account.role} />}
+      account.role === 'admin' && section === 'audit' ? <AuditLog /> :
+      account.role === 'admin' && section === 'security' ? <SecurityCenter /> : <App role={account.role} />}
   </div>;
 }

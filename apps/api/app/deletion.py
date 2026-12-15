@@ -455,6 +455,8 @@ def preview_empty_trash(request:Request,db:Annotated[Connection,Depends(database
 @router.post("/trash/empty")
 def empty_trash(body:EmptyTrashRequest, request:Request,db:Annotated[Connection,Depends(database,scope="function")]):
     require_bulk_admin(request)
+    from .security_center import require_recent_reauth
+    require_recent_reauth(db, request)
     if body.confirmation!="ESVAZIAR":
         raise HTTPException(422,"Confirme digitando ESVAZIAR.")
     try:
@@ -579,6 +581,8 @@ def permanent_record(
 ):
     if request.state.account.get("role") != "admin":
         raise HTTPException(403, "Apenas administradores podem excluir definitivamente.")
+    from .security_center import require_recent_reauth
+    require_recent_reauth(db, request)
     lock_topology(db)
     row = get_record(db, entity, record_id)
     if not row["deleted_at"]:

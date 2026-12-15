@@ -661,3 +661,31 @@ Validação: 38 testes API selecionados em PostgreSQL/PostGIS descartável, 4 te
 Ampliar conexões físicas entre equipamentos de rede, servidores, dispositivos genéricos, portas LAN de ONU e painéis documentados. Respeitar tipo de porta, POP, direção de passagem óptica e ocupação externa; permitir splitters com continuidade interna sem confundir PON com uplink de dados. Migração 050 substitui apenas validação de tipo, amplia importação e cadastro explícito. Nenhuma criação de interfaces por imagem, criação automática de ligações ou escrita externa.
 
 Validação: migração 049→050 e reaplicação idempotente, 421 testes da API em PostgreSQL/PostGIS descartável antes do ajuste final de catálogos; 71 testes direcionados passaram na versão final em banco novo e o teste integrado também passou com a conta soul_api. Interface: 10 testes passaram, 1 ignorado por depender do ambiente integrado; a edição de modelo genérico também passou na repetição final. Build e Compose OK; inspeção visual sintética. Nenhum acesso à instalação operacional.
+
+### Segurança administrativa (051)
+
+- Autenticação de dois fatores TOTP com inscrição autenticada, chave
+  cifradora externa ao banco, códigos de recuperação de uso único, proteção
+  contra repetição, revogação de sessões antigas e obrigatoriedade
+  administrativa após inscrição e teste das contas. CLI de recuperação.
+- Central de segurança com sessões ativas, revogação e eventos recentes;
+  reautenticação consumida transacionalmente em purgas e reversão de lotes.
+- API com limites de corpo, concorrência e testes manuais de integração;
+  paginação NetBox limitada à coleção HTTPS configurada e origem REST RADIUS
+  validada. Perfil HTTPS local no Windows preserva o túnel SSH; atualização
+  do Compose não deve reduzir autenticação ou 2FA.
+- Guias: [2FA](docs/mfa-admin.md) e [HTTPS no Windows/integrações](docs/seguranca-integracoes.md).
+  Homologação Windows/VM real, ativação da exigência de 2FA e validação de
+  rede/firewall do provedor continuam pendentes. Nenhuma credencial ou dado
+  operacional usado em testes.
+
+Validação desta entrega: 450 testes de API em PostgreSQL/PostGIS
+descartável; 6 testes de autenticação/central também com a conta limitada
+soul_api. Migração 050→051 e reaplicação confirmadas. Sete testes Playwright
+de autenticação, cadastro 2FA, central e purga protegida passaram; no perfil
+local, o teste de esvaziamento passou (dois testes de exclusão que requerem
+integração completa não foram executados nessa rodada de navegador). Build
+TypeScript/Vite, configurações Compose base, produção e Windows e validação
+do Caddy passaram. Um ensaio HTTPS local em Linux com CA descartável
+confirmou proteção de inventário e origem e bloqueio de rotas internas.
+Não constitui auditoria ou homologação da VM/Windows operacional.

@@ -62,10 +62,16 @@ def rest(query, size, cutoff):
     return rest_page(json.loads(secret("rest.json")), query, size, cutoff)
 
 
-def rest_page(config, query, size, cutoff):
-    endpoint = urlsplit(config["url"])
-    if endpoint.scheme != "https" or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
+def rest_origin(url):
+    endpoint = urlsplit(url)
+    if (endpoint.scheme != "https" or not endpoint.hostname or endpoint.username is not None
+            or endpoint.password is not None or endpoint.query or endpoint.fragment):
         raise ValueError("Endpoint HTTPS inválido")
+    return endpoint.hostname, endpoint.port or 443
+
+
+def rest_page(config, query, size, cutoff):
+    rest_origin(config["url"])
     params = {"limit": size, "offset": query.offset}
     if query.username:
         params["username"] = query.username
@@ -157,6 +163,8 @@ def rest_summary(usernames):
     from types import SimpleNamespace
     config = json.loads(secret("rest.json"))
     # The optional endpoint supplies exactly one prioritized row per username.
+    if rest_origin(config["url"]) != rest_origin(config["summary_url"]):
+        raise ValueError("Endpoint resumido deve ter a mesma origem HTTPS autorizada.")
     summary = {**config, "url": config["summary_url"]}
     results = {}
     seen = set()

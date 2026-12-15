@@ -14,7 +14,7 @@ case "${1:---check}" in
     *) echo 'Uso: bash scripts/update-vm.sh [--check | --apply SHA_COMPLETO]' >&2; exit 2 ;;
 esac
 [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || exit 2
-for command in git docker flock curl age sha256sum; do
+for command in git docker flock curl age sha256sum python3 python3; do
     command -v "$command" >/dev/null || { echo "Ferramenta ausente: $command" >&2; exit 1; }
 done
 gitdir=$(git rev-parse --absolute-git-dir)
@@ -32,6 +32,11 @@ case "${SOUL_VM_INTEGRATION_PROBES:-0}" in
     1) compose+=(-f compose.integration-probes.yaml); expected_files+=",$(pwd -P)/compose.integration-probes.yaml" ;;
     *) echo 'SOUL_VM_INTEGRATION_PROBES deve ser 0 ou 1.' >&2; exit 2 ;;
 esac
+case "${SOUL_VM_WINDOWS_SECURE:-0}" in
+    0) ;;
+    1) compose+=(-f compose.windows-secure.yaml); expected_files+=",$(pwd -P)/compose.windows-secure.yaml" ;;
+    *) echo 'SOUL_VM_WINDOWS_SECURE deve ser 0 ou 1.' >&2; exit 2 ;;
+esac
 compose+=(--profile inventory)
 "${docker[@]}" info --format '{{.ServerVersion}}' </dev/null >/dev/null || {
     echo 'Sem acesso não interativo ao Docker. Confira a sessão e, se necessário, rode sudo -v antes.' >&2; exit 1;
@@ -42,9 +47,29 @@ if [[ -n "$existing_api" ]]; then
     [[ "$existing_api" =~ ^[a-f0-9]{12,64}$ ]] || { echo 'Há mais de uma API no projeto; confira manualmente.' >&2; exit 1; }
     actual_files=$("${docker[@]}" inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$existing_api")
     [[ "$actual_files" == "$expected_files" ]] || {
-        echo 'Arquivos Compose da API não coincidem. Se usa a sobreposição de sondas, preserve-a com SOUL_VM_INTEGRATION_PROBES=1; outras sobreposições exigem atualização própria.' >&2; exit 1;
+        echo 'Arquivos Compose da API não coincidem. Preserve sondas com SOUL_VM_INTEGRATION_PROBES=1 ou HTTPS Windows com SOUL_VM_WINDOWS_SECURE=1. Outras sobreposições exigem atualização própria.' >&2; exit 1;
     }
+    current_flags=$("${docker[@]}" inspect --format '{{range .Config.Env}}{{if eq . "SOUL_AUTH_REQUIRED=true"}}auth {{end}}{{if eq . "SOUL_MFA_ADMIN_REQUIRED=true"}}mfa {{end}}{{end}}' "$existing_api")
 fi
+verify_security_flags() {
+    local flags
+    # Read only the two security switches; never print any Compose values.
+    flags=$("${compose[@]}" config --format json </dev/null | python3 -c '
+import json, sys
+env = json.load(sys.stdin)["services"]["api"]["environment"]
+print(" ".join(label for key, label in (
+    ("SOUL_AUTH_REQUIRED", "auth"), ("SOUL_MFA_ADMIN_REQUIRED", "mfa")
+) if env.get(key) == "true"))
+')
+    if [[ "${SOUL_VM_WINDOWS_SECURE:-0}" == 1 && " $flags " != *" auth "* ]]; then
+        echo 'Modo HTTPS do Windows exige autenticação da API.' >&2; exit 1
+    fi
+    if [[ "${current_flags:-}" == *"auth "* && " $flags " != *" auth "* ||
+          "${current_flags:-}" == *"mfa "* && " $flags " != *" mfa "* ]]; then
+        echo 'Atualização interrompida: a nova configuração desativaria login ou 2FA obrigatório.' >&2; exit 1
+    fi
+}
+verify_security_flags
 postgres=$("${compose[@]}" ps --status running -q postgres)
 [[ "$postgres" =~ ^[a-f0-9]{12,64}$ ]] || { echo 'PostgreSQL do projeto não está em execução.' >&2; exit 1; }
 # Require a healthy, already provisioned inventory volume in this checkout. Never create a stack by accident.
@@ -76,6 +101,7 @@ bash scripts/backup.sh base --project-name "$project"
 }
 git merge --ff-only "$target"
 "${compose[@]}" config --quiet
+verify_security_flags
 "${compose[@]}" build api </dev/null
 "${compose[@]}" run -T --rm --no-deps inventory-migrate </dev/null
 "${compose[@]}" up -d --no-deps api </dev/null

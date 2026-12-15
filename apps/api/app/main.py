@@ -61,8 +61,10 @@ from .schemas import (
     decode_catalog_image,
     ServiceCreate,
 )
+from .request_limits import RequestLimits
 from .security import enabled
 from .security import router as auth_router
+from .security_center import router as security_center_router
 from .user_admin import router as user_admin_router
 from .topology import (
     CTO_OCCUPANCY,
@@ -78,6 +80,7 @@ app = FastAPI(
     version="0.3.0",
     openapi_url=None if enabled() else "/openapi.json",
 )
+app.add_middleware(RequestLimits)
 app.middleware("http")(observe)
 
 
@@ -1145,6 +1148,7 @@ app.include_router(onu_import_router)
 app.include_router(customer_locations_router)
 app.include_router(operations_router)
 app.include_router(auth_router)
+app.include_router(security_center_router)
 app.include_router(user_admin_router)
 app.include_router(incident_heatmap_router)
 app.include_router(noc_router)

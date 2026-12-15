@@ -205,7 +205,7 @@ def test_extended_catalog_ports_and_splitter_continuity_in_real_database():
         return r.json().get("id")
     # Exercise the actual trigger introduced in migration 050.
     with connect_database() as db:
-        assert SCHEMA_REQUIRED==50
+        assert SCHEMA_REQUIRED >= 50
         assert db.execute("SELECT EXISTS(SELECT FROM noc.schema_migration WHERE version=50) AS present").fetchone()["present"]
     for role,kind in [("server","optical"),("ont","ethernet"),("odf","ethernet"),("dio","ethernet")]:
         assert _supports_import_port(role,kind)

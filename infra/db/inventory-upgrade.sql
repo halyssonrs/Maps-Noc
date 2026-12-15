@@ -317,6 +317,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 50) AS rack_port
     \ir /opt/soul/migrations/050_rack_port_compatibility.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 51) AS operator_mfa_upgraded \gset
+\if :operator_mfa_upgraded
+\else
+    \ir /opt/soul/migrations/051_operator_mfa.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -355,6 +361,11 @@ GRANT SELECT, INSERT ON noc.port_history TO soul_api;
 GRANT SELECT ON noc.schema_migration, noc.operator_account TO soul_api;
 GRANT EXECUTE ON FUNCTION noc.create_web_account(text, text, text, text, uuid) TO soul_api;
 GRANT SELECT, INSERT, DELETE ON noc.operator_session TO soul_api;
+GRANT UPDATE (reauthenticated_at) ON noc.operator_session TO soul_api;
+GRANT SELECT, INSERT ON noc.operator_mfa TO soul_api;
+GRANT UPDATE (last_step) ON noc.operator_mfa TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.operator_mfa_pending TO soul_api;
+GRANT SELECT, INSERT, DELETE ON noc.operator_mfa_recovery TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.login_attempt TO soul_api;
 GRANT SELECT, INSERT ON noc.audit_event TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.gis_project TO soul_api;

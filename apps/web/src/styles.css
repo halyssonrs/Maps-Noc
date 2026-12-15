@@ -1323,3 +1323,11 @@ h3.inv-section-title { justify-content: flex-start; }
   .header-actions { flex-wrap: wrap; overflow-x: visible; }
   .header-actions .inventory-toggle[aria-label="Lixeira do inventário"] > span { display: none; }
 }
+
+.local-security-badge { color:#f5ca78; background:#342817; border:1px solid #6d5125; border-radius:4px; padding:2px 5px; font-size:10px; }
+.security-center { width:min(100%, 880px); }
+.security-center h1, .security-center h2 { display:flex; align-items:center; gap:8px; }
+.security-center h2 { font-size:18px; font-weight:650; }
+.security-center section { padding:16px; border:1px solid var(--line); border-radius:10px; }
+.security-verification { border:1px solid var(--line); padding:12px; border-radius:8px; min-width:0; }
+.security-verification legend { padding:0 6px; font-weight:600; }

@@ -39,9 +39,13 @@ services:
     environment:
       PGDATABASE: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
       SOUL_AUTH_REQUIRED: "true"
+      SOUL_MFA_ADMIN_REQUIRED: "${SOUL_MFA_ADMIN_REQUIRED:-false}"
+      SOUL_MFA_KEY_FILE: "${SOUL_MFA_KEY_FILE:-}"
       SOUL_PUBLIC_ORIGIN: "https://${SOUL_DOMAIN:?defina SOUL_DOMAIN}"
       SOUL_RADIUS_SOURCE: "${SOUL_RADIUS_SOURCE:-disabled}"
       SOUL_EXPECT_ZABBIX: "${SOUL_EXPECT_ZABBIX:-false}"
+    volumes:
+      - ./.secrets/mfa:/run/soul-mfa:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/ready', timeout=4)"]
       interval: 15s
@@ -118,6 +122,9 @@ services:
       PGDATABASE: "${SOUL_DATABASE_NAME:-soul_maps_noc}"
       PGUSER: soul_admin
       SOUL_DB_PASSWORD_FILE: /run/secrets/postgres_password
+      SOUL_MFA_KEY_FILE: "${SOUL_MFA_KEY_FILE:-}"
+    volumes:
+      - ./.secrets/mfa:/run/soul-mfa:ro
     secrets: [postgres_password]
     networks: [data]
     logging: *logs

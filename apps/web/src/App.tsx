@@ -770,6 +770,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <div className="brand-mark"><Network size={22} strokeWidth={2.25} /></div>
           <span className="brand-word">SOUL <span>Maps</span></span>
           <span className="brand-tag">NOC</span>
+          {!role && <span className="local-security-badge" title="Modo local de desenvolvimento: sem autenticação. Não exponha a interface na rede.">Sem login</span>}
         </div>
         <SearchBox onSelect={locate} inventoryResults={inventoryResults} inventoryOnly={Boolean(project || gisScope.site || gisScope.olt || gisScope.pon)} allowDemo={showingDemo} />
         <div className="header-actions">

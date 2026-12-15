@@ -110,6 +110,7 @@ case "$1" in
             *State.Health*) echo healthy ;;
             *config_files*) echo "${MOCK_CONFIG_FILES:-$(pwd -P)/compose.yaml}" ;;
             *Mounts*) echo soul-maps-noc-limpo_postgres_data ;;
+            *Config.Env*) echo "" ;;
             *) exit 99 ;;
         esac
         ;;
@@ -120,6 +121,7 @@ case "$1" in
             *" ps --status running -q postgres") echo aaaaaaaaaaaa ;;
             *" exec -T postgres "*) printf 'synthetic dump fixture\n' ;;
             *" port api 8000") echo '127.0.0.1:8000' ;;
+            *" config --format json") echo '{"services":{"api":{"environment":{}}}}' ;;
             *" config --quiet"|*" build api"|*" run -T --rm --no-deps inventory-migrate"|*" up -d --no-deps api") ;;
             *) exit 99 ;;
         esac

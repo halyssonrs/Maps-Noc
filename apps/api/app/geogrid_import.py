@@ -364,6 +364,8 @@ def import_report(batch_id: Key, db: Database):
 def undo_import(batch_id: Key, request: Request, db: Database):
     if request.state.account.get("role") != "admin":
         raise HTTPException(403, "Apenas administradores podem desfazer um lote.")
+    from .security_center import require_recent_reauth
+    require_recent_reauth(db, request)
     db.execute("SELECT noc.lock_geogrid_inventory()")
     if db.execute(
         "SELECT 1 FROM noc.geogrid_pending_cto WHERE batch_id = %s AND resolved_at IS NOT NULL", (batch_id,),

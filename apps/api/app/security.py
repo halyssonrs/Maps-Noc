@@ -4,6 +4,7 @@ import re
 import secrets
 import time
 from typing import Annotated
+from urllib.parse import quote, urlencode
 from uuid import uuid4
 
 import psycopg
@@ -15,6 +16,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
+from . import mfa
 from .db import connect_database, database
 
 
@@ -52,12 +54,26 @@ def audit_operation(db, actor, action, outcome, request_id, entity_type=None, en
     )
 
 
+Password = Annotated[str, Field(min_length=1, max_length=256)]
+Otp = Annotated[str, Field(min_length=1, max_length=24)]
+
+
 class Login(BaseModel):
     username: Username
-    password: Annotated[str, Field(min_length=1, max_length=256)]
+    password: Password
+    otp: Otp | None = None
 
 
-def throttle(db, username, address):
+class MfaSetup(BaseModel):
+    password: Password
+
+
+class MfaConfirm(MfaSetup):
+    setup_token: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{43}$")]
+    otp: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+
+
+def throttle(db, username, address, *, purpose="login"):
     period = int(time.time()) // 300
     db.execute("DELETE FROM noc.login_attempt WHERE period < %s", (period - 1,))
     allowed = True
@@ -66,10 +82,32 @@ def throttle(db, username, address):
         row = db.execute(
             """INSERT INTO noc.login_attempt (bucket, period) VALUES (%s, %s)
                ON CONFLICT (period, bucket) DO UPDATE SET attempts = noc.login_attempt.attempts + 1
-               RETURNING attempts""", (digest(bucket), period),
+               RETURNING attempts""", (digest(bucket if purpose == "login" else f"{purpose}:{bucket}"), period),
         ).fetchone()
         allowed = allowed and row["attempts"] <= limit
     return allowed
+
+
+def client_address(request):
+    return request.headers.get("X-Soul-Client", "")[:64] or (request.client.host if request.client else "local")
+
+
+def issue_session(db, request, account_id, *, factor_verified=False):
+    token = secrets.token_urlsafe(32)
+    db.execute("DELETE FROM noc.operator_session WHERE expires_at <= now()")
+    prior = request.cookies.get(cookie_name)
+    if prior:
+        db.execute("DELETE FROM noc.operator_session WHERE token_hash = %s", (digest(prior),))
+    db.execute(
+        """INSERT INTO noc.operator_session (token_hash, account_id, expires_at, mfa_verified_at)
+           VALUES (%s, %s, now() + interval '8 hours', CASE WHEN %s THEN now() END)""",
+        (digest(token), account_id, factor_verified),
+    )
+    return token
+
+
+def set_session_cookie(response, token):
+    response.set_cookie(cookie_name, token, max_age=session_hours * 3600, secure=True, httponly=True, samesite="strict")
 
 
 @router.post("/login")
@@ -77,7 +115,7 @@ def login(data: Login, request: Request, response: Response):
     if not enabled():
         raise HTTPException(404)
     request_id = request.state.request_id
-    address = request.headers.get("X-Soul-Client", "")[:64] or (request.client.host if request.client else "local")
+    address = client_address(request)
     try:
         with connect_database() as db:
             allowed = throttle(db, data.username, address)
@@ -98,30 +136,121 @@ def login(data: Login, request: Request, response: Response):
                 # Coordinate session creation with the account management command.
                 db.execute("SELECT pg_advisory_xact_lock_shared(821006)")
                 current = db.execute("SELECT * FROM noc.operator_account WHERE id = %s", (account["id"],)).fetchone()
-                if not current["active"] or current["password_hash"] != account["password_hash"]:
+                if not current or not current["active"] or current["password_hash"] != account["password_hash"]:
                     account = None
                 else:
                     account = current
+            token = None
+            detail = "Credenciais inválidas."
+            status = 401
             if account and account["active"]:
-                token = secrets.token_urlsafe(32)
-                db.execute("DELETE FROM noc.operator_session WHERE expires_at <= now()")
-                prior = request.cookies.get(cookie_name)
-                if prior:
-                    db.execute("DELETE FROM noc.operator_session WHERE token_hash = %s", (digest(prior),))
-                db.execute(
-                    "INSERT INTO noc.operator_session VALUES (%s, %s, now() + interval '8 hours')",
-                    (digest(token), account["id"]),
-                )
-                audit(db, account["id"], "login", 200, request_id)
-            else:
-                token = None
-                audit(db, None, "login", 401, request_id)
+                mfa.lock_factor(db, account["id"])
+                has_factor = mfa.enrolled(db, account["id"])
+                if has_factor and not mfa.verify_factor(db, account["id"], data.otp):
+                    detail = {"code": "mfa_required", "message": "Informe um código válido do autenticador ou de recuperação."}
+                elif not has_factor and account["role"] == "admin" and mfa.required():
+                    status = 403
+                    detail = {"code": "mfa_enrollment_required", "message": "2FA não cadastrado. Solicite a configuração pelo responsável da instalação."}
+                else:
+                    token = issue_session(db, request, account["id"], factor_verified=has_factor)
+                    status = 200
+            audit(db, account["id"] if account and account["active"] else None, "login", status, request_id)
     except (psycopg.Error, OSError):
         raise HTTPException(503, "Autenticação indisponível.") from None
     if not token:
-        raise HTTPException(401, "Credenciais inválidas.")
-    response.set_cookie(cookie_name, token, max_age=session_hours * 3600, secure=True, httponly=True, samesite="strict")
+        raise HTTPException(status, detail)
+    set_session_cookie(response, token)
     return {"username": data.username, "role": account["role"]}
+
+
+def check_enrollment_password(request, password):
+    actor = request.state.account
+    with connect_database() as db:
+        allowed = throttle(db, actor["username"], client_address(request), purpose="mfa-enrollment")
+    if not allowed:
+        raise HTTPException(429, "Muitas tentativas. Aguarde alguns minutos.")
+    with connect_database() as db:
+        account = db.execute(
+            "SELECT password_hash FROM noc.operator_account WHERE id = %s AND active AND role = 'admin'",
+            (actor["id"],),
+        ).fetchone()
+    try:
+        hasher.verify(account["password_hash"] if account else dummy_hash, password)
+    except VerifyMismatchError:
+        account = None
+    if not account:
+        raise HTTPException(401, "Senha inválida.")
+    return account["password_hash"]
+
+
+def lock_enrollment_session(db, request, expected_password_hash):
+    account_id = request.state.account["id"]
+    db.execute("SELECT pg_advisory_xact_lock_shared(821006)")
+    mfa.lock_factor(db, account_id)
+    session_hash = digest(request.cookies.get(cookie_name, ""))
+    row = db.execute(
+        """SELECT a.password_hash FROM noc.operator_session s
+           JOIN noc.operator_account a ON a.id = s.account_id
+           WHERE s.token_hash = %s AND a.id = %s AND s.expires_at > now() AND a.active AND a.role = 'admin'
+           FOR UPDATE OF s""",
+        (session_hash, account_id),
+    ).fetchone()
+    if not row or row["password_hash"] != expected_password_hash:
+        raise HTTPException(401, "Entre novamente para configurar o 2FA.")
+    if mfa.enrolled(db, account_id):
+        raise HTTPException(409, "O 2FA já está configurado para esta conta.")
+    if mfa.required():
+        raise HTTPException(403, "O cadastro de 2FA deve ser concluído antes de ativar a obrigatoriedade.")
+    return account_id, session_hash
+
+
+@router.get("/mfa/status")
+def mfa_status(request: Request, db: Database):
+    return {
+        "available": mfa.available(),
+        "enrolled": mfa.enrolled(db, request.state.account["id"]),
+        "required": mfa.required(),
+    }
+
+
+@router.post("/mfa/setup")
+def mfa_setup(data: MfaSetup, request: Request, db: Database):
+    password_hash = check_enrollment_password(request, data.password)
+    account_id, session_hash = lock_enrollment_session(db, request, password_hash)
+    secret = mfa.generate_secret()
+    setup_token = secrets.token_urlsafe(32)
+    db.execute(
+        """INSERT INTO noc.operator_mfa_pending (account_id, encrypted_secret, setup_hash, session_hash, expires_at)
+           VALUES (%s, %s, %s, %s, now() + interval '10 minutes')
+           ON CONFLICT (account_id) DO UPDATE SET encrypted_secret = EXCLUDED.encrypted_secret,
+             setup_hash = EXCLUDED.setup_hash, session_hash = EXCLUDED.session_hash, expires_at = EXCLUDED.expires_at""",
+        (account_id, mfa.encrypt_secret(secret), digest(setup_token), session_hash),
+    )
+    issuer = "Maps NOC"
+    label = f"{quote(issuer, safe='')}:{quote(request.state.account['username'], safe='')}"
+    query = urlencode({"secret": secret, "issuer": issuer, "algorithm": "SHA1", "digits": 6, "period": 30})
+    return {"secret": secret, "setup_token": setup_token, "otpauth_uri": f"otpauth://totp/{label}?{query}"}
+
+
+@router.post("/mfa/confirm")
+def mfa_confirm(data: MfaConfirm, request: Request, response: Response, db: Database):
+    password_hash = check_enrollment_password(request, data.password)
+    account_id, session_hash = lock_enrollment_session(db, request, password_hash)
+    pending = db.execute(
+        """SELECT encrypted_secret FROM noc.operator_mfa_pending
+           WHERE account_id = %s AND session_hash = %s AND setup_hash = %s AND expires_at > now()""",
+        (account_id, session_hash, digest(data.setup_token)),
+    ).fetchone()
+    if not pending:
+        raise HTTPException(409, "Configuração expirada. Gere uma nova chave.")
+    step = mfa.current_step(mfa.decrypt_secret(pending["encrypted_secret"]), data.otp)
+    if step is None:
+        raise HTTPException(401, "Código do autenticador inválido.")
+    codes = mfa.install_factor(db, account_id, pending["encrypted_secret"], step, replace=False)
+    token = issue_session(db, request, account_id, factor_verified=True)
+    audit(db, account_id, "mfa_enrolled", 200, request.state.request_id)
+    set_session_cookie(response, token)
+    return {"recovery_codes": codes}
 
 
 @router.get("/session")
@@ -186,7 +315,10 @@ def session_account(db, token):
     return db.execute(
             """SELECT a.id, a.username, a.role
                FROM noc.operator_session s JOIN noc.operator_account a ON a.id = s.account_id
-               WHERE s.token_hash = %s AND s.expires_at > now() AND a.active""", (digest(token),),
+               WHERE s.token_hash = %s AND s.expires_at > now() AND a.active
+                 AND (s.mfa_verified_at IS NOT NULL OR (NOT (%s AND a.role = 'admin')
+                     AND NOT EXISTS (SELECT 1 FROM noc.operator_mfa m WHERE m.account_id = a.id)))""",
+            (digest(token), mfa.required()),
         ).fetchone()
 
 

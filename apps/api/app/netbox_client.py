@@ -10,12 +10,17 @@ from __future__ import annotations
 import json
 import os
 import ssl
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import httpx
+
+
+MAX_PAGE_BYTES = 8 * 1024 * 1024
+MAX_COLLECTION_BYTES = 48 * 1024 * 1024
+MAX_COLLECTION_ROWS = 100_000
 
 
 INVENTORY_ENDPOINTS = {
@@ -81,16 +86,27 @@ class NetBoxClient:
         base = base_url.strip().rstrip("/")
         if base.endswith("/api"):
             base = base[: -len("/api")]
+        parsed = urlsplit(base)
+        loopback = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (
+            not parsed.hostname or parsed.username is not None or parsed.password is not None
+            or parsed.query or parsed.fragment
+            or (parsed.scheme != "https" and not (parsed.scheme == "http" and loopback))
+            or verify is False
+        ):
+            raise ValueError("Use uma URL HTTPS do NetBox com verificação de certificado.")
         self.base_url = base + "/api"
         self.timeout = timeout
         self.verify = verify
         auth_scheme = "Bearer" if token.startswith("nbt_") else "Token"
         self._client = httpx.Client(
             base_url=self.base_url,
-            headers={"Authorization": f"{auth_scheme} {token}", "Accept": "application/json"},
+            headers={"Authorization": f"{auth_scheme} {token}", "Accept": "application/json",
+                     "Accept-Encoding": "identity"},
             timeout=timeout,
             verify=verify,
             follow_redirects=False,
+            trust_env=False,
         )
 
     @property
@@ -118,21 +134,21 @@ class NetBoxClient:
             cause = cause.__cause__
         return False
 
-    def _get(self, path: str, params: dict[str, Any] | None = None, *, max_bytes: int | None = None) -> Any:
-        raw = None
+    def _get(
+        self, path: str, params: dict[str, Any] | None = None, *,
+        max_bytes: int = MAX_PAGE_BYTES, budget: list[int] | None = None,
+    ) -> Any:
+        raw = bytearray()
+        limit = min(max_bytes, budget[0]) if budget is not None else max_bytes
         try:
-            if max_bytes is None:
-                response = self._client.get(path, params=params)
-            else:
-                # The test expects a single item. Bound incoming data even
-                # if an authorized server misbehaves and ignores limit=1.
-                with self._client.stream("GET", path, params=params) as response:
-                    if response.is_success:
-                        raw = bytearray()
-                        for chunk in response.iter_bytes(chunk_size=16_384):
-                            if len(raw) + len(chunk) > max_bytes:
-                                raise NetBoxError("A resposta excedeu o limite do teste de leitura.")
-                            raw.extend(chunk)
+            with self._client.stream("GET", path, params=params) as response:
+                if response.is_success:
+                    if response.headers.get("Content-Encoding", "identity").strip().lower() != "identity":
+                        raise NetBoxError("O NetBox respondeu com compactação não solicitada.")
+                    for chunk in response.iter_bytes(chunk_size=16_384):
+                        if len(raw) + len(chunk) > limit:
+                            raise NetBoxError("A resposta excedeu o limite de leitura do NetBox.")
+                        raw.extend(chunk)
         except httpx.TimeoutException as error:
             raise NetBoxError("Tempo esgotado ao consultar o NetBox.") from error
         except httpx.ConnectError as error:
@@ -150,8 +166,10 @@ class NetBoxClient:
             raise NetBoxNotFoundError("O recurso ou a instância do NetBox não foi encontrada.")
         if not response.is_success:
             raise NetBoxError(f"O NetBox respondeu com o status {response.status_code}.")
+        if budget is not None:
+            budget[0] -= len(raw)
         try:
-            return response.json() if raw is None else json.loads(raw)
+            return json.loads(raw)
         except ValueError as error:
             raise NetBoxError("O NetBox retornou uma resposta não JSON.") from error
 
@@ -159,7 +177,9 @@ class NetBoxClient:
         """Percorre a paginação do NetBox (cursor em `next`) e devolve a lista plana."""
         url: str | None = path
         query = dict(params or {})
-        origin = urlsplit(self.base_url)
+        start = urljoin(self.base_url + "/", path)
+        origin = urlsplit(start)
+        budget = [MAX_COLLECTION_BYTES]
         items: list[Any] = []
         total = None
         seen = set()
@@ -170,17 +190,19 @@ class NetBoxClient:
             # address or path outside the configured API.
             if not isinstance(url, str) or not url or url in seen:
                 raise NetBoxError("O NetBox retornou uma paginação inválida ou repetida.")
-            seen.add(url)
-            page = urlsplit(url)
-            if (page.netloc or page.scheme) and (
-                (page.scheme, page.netloc) != (origin.scheme, origin.netloc)
-                or not page.path.startswith(origin.path.rstrip("/") + "/")
-            ):
+            candidate = urljoin(start if url.startswith("?") else self.base_url + "/", url)
+            page = urlsplit(candidate)
+            if (page.scheme, page.netloc, page.path) != (origin.scheme, origin.netloc, origin.path) or page.fragment:
                 raise NetBoxError("O endereço de paginação saiu da API NetBox configurada.")
-            data = self._get(url, query)
+            if candidate in seen:
+                raise NetBoxError("O NetBox retornou uma paginação inválida ou repetida.")
+            seen.add(candidate)
+            data = self._get(candidate, query, budget=budget)
             if isinstance(data, list):
                 if items or total is not None or any(not isinstance(row, dict) for row in data):
                     raise NetBoxError("O NetBox alterou o formato no meio da paginação.")
+                if len(data) > MAX_COLLECTION_ROWS:
+                    raise NetBoxError("A coleção do NetBox excedeu o limite de registros.")
                 return data
             if (not isinstance(data, dict) or "next" not in data or not isinstance(data.get("results"), list)
                 or any(not isinstance(row, dict) for row in data["results"])):
@@ -190,6 +212,8 @@ class NetBoxClient:
                 if type(count) is not int or count < 0 or (total is not None and total != count):
                     raise NetBoxError("O total do NetBox mudou durante a paginação.")
                 total = count
+            if (total is not None and total > MAX_COLLECTION_ROWS) or len(items) + len(data["results"]) > MAX_COLLECTION_ROWS:
+                raise NetBoxError("A coleção do NetBox excedeu o limite de registros.")
             items.extend(data["results"])
             url = data.get("next")
             query = None
