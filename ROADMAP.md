@@ -689,3 +689,45 @@ TypeScript/Vite, configurações Compose base, produção e Windows e validaçã
 do Caddy passaram. Um ensaio HTTPS local em Linux com CA descartável
 confirmou proteção de inventário e origem e bloqueio de rotas internas.
 Não constitui auditoria ou homologação da VM/Windows operacional.
+
+### Gestão de ocorrências e ordens de serviço (052)
+
+Ordem única por incidente persistente real, atribuição à equipe e etapas
+de reconhecimento, atendimento e conclusão/cancelamento. Controle de
+revisão para evitar sobrescrever trabalho concorrente, notas, medição óptica
+e fotos de campo com limites e remoção de metadados. A recuperação por
+telemetria permanece independente do estado de atendimento.
+[Guia](docs/ordens-de-servico.md).
+
+### Desempenho do mapa para redes grandes
+
+Recorte com margem dos marcadores no zoom de detalhe, preservação do
+inventário completo, fontes de mapa com IDs estáveis e atualização
+incremental. O agrupamento no panorama, as camadas e os caminhos documentados
+continuam disponíveis. Medição sintética não representa latência da rede
+do provedor ou da API em produção. [Guia](docs/mapa-em-escala.md).
+
+### Relatórios gerenciais e disponibilidade observada (053)
+
+Relatórios por POP/PON, recorte temporal em dias UTC, disponibilidade no
+tempo observado e cobertura, horas offline e sem evidência, incidentes
+abertos/recuperados, reincidência por PON e tempo até recuperação. Cadastro
+atual de ONUs e capacidade de CTO do POP. Exportações PDF e Excel sem PII
+de assinantes. Captura local conservadora de estados PON validados em modo
+live; intervalos sem leitura, mudança de estado ou evidência vencida
+não são preenchidos por hipótese. Não se retroage histórico nem infere SLA.
+[Guia](docs/relatorios-gerenciais.md).
+
+Validação integrada: 462 testes da suíte API em PostgreSQL/PostGIS
+descartável; 25 testes direcionados finais (incluindo a captura de
+telemetria e operações com papel soul_api restrito), com dois testes de
+exportação repetidos após acabamento do PDF. Atualização 051→052→053
+e reaplicação preservaram as versões únicas. Treze testes Chromium
+direcionados (12 na rodada integrada e o de relatório repetido com
+rótulos acessíveis) passaram. Build, Compose base, produção e HTTPS
+Windows passaram. Cenário de 12 mil marcadores: 2,49 MB de coleção integral
+contra 245 kB no recorte de detalhe (redução de cerca de 90% no volume
+entre aplicação e worker cartográfico; não de toda a latência do sistema).
+A mudança de um estado enviou 145 bytes. Fotos, PDF e painel foram
+inspecionados com registros fictícios. Não houve teste com equipamentos,
+VM Windows/Ubuntu operacional, dados de clientes nem avisos reais.

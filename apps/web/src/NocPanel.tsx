@@ -8,9 +8,12 @@ import { TopologyAuditPanel } from './TopologyAuditPanel';
 import { ServiceHealthPanel } from './ServiceHealthPanel';
 import type { CableRecord } from './inventory';
 import { Activity, Settings2, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { sampleTime, rate } from './monitoring';
 import { noFilters, sliceNoc, type Backbone, type Filters, type MapState, type Snapshot } from './noc';
+
+const WorkOrdersPanel = lazy(() => import('./WorkOrdersPanel').then(module => ({default: module.WorkOrdersPanel})));
+const ManagementReportsPanel = lazy(() => import('./ManagementReportsPanel').then(module => ({default: module.ManagementReportsPanel})));
 
 const labels: Record<MapState, string> = {
   online: 'Online', offline: 'Offline', affected: 'Impacto óptico estimado',
@@ -78,7 +81,12 @@ export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaint
   onOpenSplice?: (id: number) => void;
   cables: CableRecord[]; inventory: import('./inventory').Inventory | null; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
 }) {
-  const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health' | 'lab' | 'maintenance'>('live');
+  const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health' | 'lab' | 'maintenance' | 'orders' | 'reports'>('live');
+  const [orderIncident, setOrderIncident] = useState<number | undefined>();
+  function openOrder(incident: RecordedIncident) {
+    if (incident.mode !== 'live') return;
+    setOrderIncident(incident.id); setTab('orders');
+  }
   const [diagnosticLimit, setDiagnosticLimit] = useState(first);
   const [alarmLimit, setAlarmLimit] = useState(first);
   const cities = [...new Map(data?.sites.flatMap(site => site.city ? [[site.city.trim().toLocaleLowerCase('pt-BR'), site.city.trim()] as const] : [])).values()]
@@ -99,7 +107,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaint
   return <aside className="inventory-panel" aria-label="Painel NOC">
     <div className="inventory-head">
       <div className="inventory-heading-icon"><Activity size={20} /></div>
-      <div><h2>Painel NOC</h2><p>{tab === 'lab' ? 'Simulação isolada' : live === 'live' ? 'Ao vivo' : live === 'connecting' ? 'Conectando…' : 'Reconectando…'}</p></div>
+      <div><h2>Painel NOC</h2><p>{tab === 'orders' ? 'Gestão de atendimento' : tab === 'reports' ? 'Indicadores históricos' : tab === 'lab' ? 'Simulação isolada' : live === 'live' ? 'Ao vivo' : live === 'connecting' ? 'Conectando…' : 'Reconectando…'}</p></div>
       <button type="button" className="plain-button" aria-label="Fechar painel NOC" onClick={onClose}><X size={20} /></button>
     </div>
     <div className="inventory-body inv-stack">
@@ -109,12 +117,14 @@ export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaint
         <button className="inv-secondary" aria-pressed={tab === 'audit'} onClick={() => setTab('audit')}>Auditoria da rede</button>
         <button className="inv-secondary" aria-pressed={tab === 'lab'} onClick={() => setTab('lab')}>Laboratório de incidentes</button>
         <button className="inv-secondary" aria-pressed={tab === 'maintenance'} onClick={() => setTab('maintenance')}>Manutenção programada</button>
+        <button className="inv-secondary" aria-pressed={tab === 'orders'} onClick={() => {setOrderIncident(undefined);setTab('orders');}}>Ordens de serviço</button>
+        <button className="inv-secondary" aria-pressed={tab === 'reports'} onClick={() => setTab('reports')}>Relatórios gerenciais</button>
         <button className="inv-secondary" aria-pressed={tab === 'health'} onClick={() => setTab('health')}>Saúde do sistema</button>
       </div>
-      {tab !== 'lab' && live === 'unavailable' && <p role="status" className="inv-error">
+      {tab !== 'lab' && tab !== 'orders' && tab !== 'reports' && live === 'unavailable' && <p role="status" className="inv-error">
         {data ? 'Fluxo indisponível. Exibindo a última leitura recebida.' : 'Aguardando conexão com o fluxo NOC.'}
       </p>}
-      {tab !== 'lab' && tab !== 'maintenance' && data && view && <>
+      {tab !== 'lab' && tab !== 'maintenance' && tab !== 'orders' && tab !== 'reports' && data && view && <>
         <form className="inv-form" aria-label="Filtros do painel NOC" onSubmit={event => event.preventDefault()}>
           <div className="inv-grid">
             <label>Cidade<select value={filters.city} onChange={event => onFilters({ ...noFilters, city: event.target.value })}>
@@ -135,7 +145,9 @@ export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaint
         </> }
       {tab === 'maintenance' && <MaintenancePanel inventory={inventory} backbone={data?.backbone} canEdit={canConfigure} canMute={canMuteMaintenance} />}
       {tab === 'lab' && <IncidentLab />}
-      {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} />}
+      {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} onWorkOrder={openOrder} />}
+      {tab === 'orders' && <Suspense fallback={<p role="status">Carregando ordens de serviço…</p>}><WorkOrdersPanel key={orderIncident ?? 'all'} incidentId={orderIncident} onResetIncident={() => setOrderIncident(undefined)} /></Suspense>}
+      {tab === 'reports' && <Suspense fallback={<p role="status">Carregando relatórios…</p>}><ManagementReportsPanel /></Suspense>}
       {tab === 'audit' && <TopologyAuditPanel />}
       {tab === 'health' && <ServiceHealthPanel />}
       {tab === 'live' && data && view && <>
@@ -155,7 +167,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaint
         <section className="inv-stack" aria-label="Histórico de incidentes">
           <h3>Histórico de incidentes</h3>
           {!view.incidents.length && <p className="inv-muted">Nenhum incidente registrado neste recorte.</p>}
-          {view.incidents.slice(0, 15).map(incident => <IncidentCard key={incident.id} incident={incident} onOpen={onOpenIncident} />)}
+          {view.incidents.slice(0, 15).map(incident => <IncidentCard key={incident.id} incident={incident} onOpen={onOpenIncident} onWorkOrder={openOrder} />)}
           <button type="button" className="inv-secondary" onClick={() => setTab('history')}>Consultar histórico completo</button>
         </section>
         <section className="inv-stack" aria-label="Impacto na rede óptica">

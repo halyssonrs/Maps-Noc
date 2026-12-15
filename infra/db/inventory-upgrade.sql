@@ -323,6 +323,18 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 51) AS operator_
     \ir /opt/soul/migrations/051_operator_mfa.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 52) AS work_orders_upgraded \gset
+\if :work_orders_upgraded
+\else
+    \ir /opt/soul/migrations/052_work_orders.sql
+\endif
+
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 53) AS pon_availability_upgraded \gset
+\if :pon_availability_upgraded
+\else
+    \ir /opt/soul/migrations/053_pon_availability.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';
@@ -377,6 +389,9 @@ GRANT EXECUTE ON FUNCTION noc.lock_geogrid_inventory(), noc.undo_geogrid_import(
 GRANT SELECT, INSERT, UPDATE ON noc.splice_layout TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.catalog_type_code TO soul_api;
 GRANT SELECT, INSERT, UPDATE ON noc.optical_incident, noc.incident_telegram_outbox TO soul_api;
+GRANT SELECT, INSERT, UPDATE ON noc.work_order TO soul_api;
+GRANT SELECT, INSERT ON noc.work_order_event TO soul_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON noc.pon_availability_daily, noc.pon_availability_last TO soul_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON noc.netbox_rack_layout, noc.netbox_rack_placement TO soul_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA noc TO soul_api;
 COMMIT;

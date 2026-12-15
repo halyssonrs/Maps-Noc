@@ -1095,3 +1095,29 @@ revisa a sobreposição Compose e recusa desativar proteções existentes.
 Migração 051 necessária. A ativação do login/2FA e a confiança HTTPS na
 estação operacional são etapas explícitas; o modo local continua sem login
 e não deve ser utilizado de forma compartilhada.
+
+### Gestão operacional e relatórios
+
+No **Painel NOC → Central de incidentes**, um incidente persistente real
+pode abrir sua ordem de serviço. Em **Ordens de serviço**, acompanhe o
+reconhecimento, equipe responsável, atendimento e encerramento. A conclusão
+do serviço não força a recuperação do alarme: a telemetria continua
+independente. Anotações, medidas dBm/comprimento de onda e fotos de campo
+fazem parte do histórico. Não se criam ordens a partir de demonstrações.
+Migração 052: [guia de ordens de serviço](docs/ordens-de-servico.md).
+
+Em mapas densos, o zoom de panorama mantém agrupamentos; no zoom de
+detalhe, a fonte de marcadores apresenta a região visível com margem.
+Identificadores estáveis permitem atualizar apenas feições alteradas.
+O inventário, os cabos, as buscas e o rastreamento permanecem completos;
+não se deve interpretar o recorte visual como perda de registros.
+[Desempenho do mapa](docs/mapa-em-escala.md).
+
+Abra **Painel NOC → Relatórios gerenciais** para consultar POPs e PONs em
+7, 30 ou 90 dias, incidentes reais, reincidência, MTTR, capacidade do
+inventário e horas online/offline observadas. Exporta PDF e planilha XLSX
+sem dados individuais dos assinantes. Migração 053: a cobertura da
+disponibilidade começa com observações verificadas do coletor Zabbix em
+modo live; dias sem dados não recebem disponibilidade fictícia. A média
+por POP é ponderada pelas PON-horas observadas, não é SLA contratual.
+[Guia dos relatórios](docs/relatorios-gerenciais.md).

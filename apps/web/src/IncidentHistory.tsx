@@ -5,7 +5,7 @@ import { sampleTime } from './monitoring';
 const confidence = { none: 'Não determinada', low: 'Baixa', medium: 'Média' };
 const impactLabels = { affected: 'Afetada', mixed: 'Parcial', potential: 'Possivelmente afetada' };
 
-export function IncidentCard({ incident, onOpen }: { incident: RecordedIncident; onOpen: (row: RecordedIncident) => void }) {
+export function IncidentCard({ incident, onOpen, onWorkOrder }: { incident: RecordedIncident; onOpen: (row: RecordedIncident) => void; onWorkOrder?: (row: RecordedIncident) => void }) {
   const impact = incident.impact;
   const elapsed = incident.resolved_at === null ? null : Math.max(0, incident.resolved_at - incident.opened_at);
   return <article className="inv-record inv-stack">
@@ -35,11 +35,12 @@ export function IncidentCard({ incident, onOpen }: { incident: RecordedIncident;
     {Object.values(incident.telegram).some(state => ['failed', 'uncertain', 'skipped'].includes(state ?? '')) &&
       <small className="inv-error">Aviso Telegram não confirmado ou não enviado.</small>}
     <button className="inv-secondary" type="button" onClick={() => onOpen(incident)}>Ver incidente no mapa</button>
+    {incident.mode === 'live' && onWorkOrder && <button className="inv-secondary" type="button" onClick={() => onWorkOrder(incident)}>Ordem de serviço deste incidente</button>}
   </article>;
 }
 
 type Page = { mode: string; incidents: RecordedIncident[]; next_before: number | null };
-export function IncidentHistory({ filters, onOpen }: { filters: Filters; onOpen: (row: RecordedIncident) => void }) {
+export function IncidentHistory({ filters, onOpen, onWorkOrder }: { filters: Filters; onOpen: (row: RecordedIncident) => void; onWorkOrder?: (row: RecordedIncident) => void }) {
   const [status, setStatus] = useState('all');
   const [cto, setCto] = useState('');
   const [cable, setCable] = useState('');
@@ -107,7 +108,7 @@ export function IncidentHistory({ filters, onOpen }: { filters: Filters; onOpen:
       {page.mode !== 'live' && page.mode !== 'demo' && <p className="inv-muted">Modo de fontes inativo ou incompatível; histórico não misturado.</p>}
       <p>{page.incidents.length} incidente(s) carregado(s)</p>
       {page.incidents.length === 0 && !loading && <p className="inv-muted">Nenhum incidente no recorte consultado.</p>}
-      {page.incidents.map(row => <IncidentCard key={row.id} incident={row} onOpen={onOpen} />)}
+      {page.incidents.map(row => <IncidentCard key={row.id} incident={row} onOpen={onOpen} onWorkOrder={onWorkOrder} />)}
       {page.next_before !== null && <button className="inv-secondary" disabled={loading} type="button" onClick={() => setCursor(page.next_before)}>Carregar mais incidentes</button>}
     </>}
   </section>;

@@ -12,6 +12,7 @@ import { installMaintenance, syncMaintenance } from './maintenanceLayer';
 import { installPreventive, syncPreventive } from './preventiveLayer';
 import { center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
+import { containsViewport, denseMapThreshold, detailedMapZoom, paddedViewport, type Viewport } from './mapPerformance';
 import {
   clusterLayer, clusterSource, installLayers, selectableLayers, syncImports, syncNetwork, syncPaths, syncSearch, syncTrace, syncSuspects, type MapLayers,
 } from './mapLayers';
@@ -63,6 +64,22 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   const target = useRef<HTMLDivElement>(null);
   const instance = useRef<LibreMap | null>(null);
   const zoomTarget = useRef<number | null>(null);
+  const renderedViewport = useRef<Viewport | null>(null);
+  function syncViewport(map: LibreMap, state: MapLayers, onlyMoved = false) {
+    const last = renderedViewport.current;
+    let next = last;
+    if ((state.network?.nodes.length ?? 0) < denseMapThreshold || map.getZoom() < detailedMapZoom) {
+      next = null;
+    } else {
+      const bounds = map.getBounds();
+      const viewport = { west: bounds.getWest(), east: bounds.getEast(), south: bounds.getSouth(), north: bounds.getNorth() };
+      if (!last || !containsViewport(last, viewport)) next = paddedViewport(viewport);
+    }
+    if (!onlyMoved || next !== last) {
+      renderedViewport.current = next;
+      syncNetwork(map, state.visible, state.network, next, state.networkStatus);
+    }
+  }
   const baseRef = useRef(base);
   baseRef.current = base;
   const currentBaseRef = useRef<BaseId | null>(null);
@@ -162,7 +179,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       syncPreventive(map, state.preventive);
       installMaintenance(map);
       syncMaintenance(map, state.maintenance);
-      syncNetwork(map, state.visible, state.network);
+      syncViewport(map, state);
       syncImports(map, state.imports);
       syncPaths(map, state.paths, state.draft);
       syncSearch(map, state.searchPoint);
@@ -190,6 +207,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     });
 
     map.on('movestart', () => setReady(false));
+    map.on('moveend', () => syncViewport(map, latest.current, true));
     map.on('idle', () => setReady(true));
     map.on('zoomend', () => {
       zoomTarget.current = null;
@@ -428,8 +446,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
 
   useEffect(() => {
     const map = instance.current;
-    if (map) syncNetwork(map, props.visible, props.network);
-  }, [props.visible, props.network]);
+    if (map) syncViewport(map, props);
+  }, [props.visible, props.network, props.networkStatus]);
 
   useEffect(() => {
     instance.current?.getSource<GeoJSONSource>(clusterSource)?.setClusterOptions({

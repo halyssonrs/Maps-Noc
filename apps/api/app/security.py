@@ -301,6 +301,10 @@ def can_access(role, method, path):
     if section == "noc" and method == "GET" and (path.startswith("/api/v1/noc/incidents/") or
             path in ("/api/v1/noc/service-health", "/api/v1/noc/maintenance")):
         return True
+    if section == "noc" and method in ("GET", "POST") and (path == "/api/v1/noc/work-orders" or path.startswith("/api/v1/noc/work-orders/")):
+        return True
+    if section == "noc" and method == "GET" and path == "/api/v1/noc/reports/management":
+        return True
     if section == "ports":
         return (method=="GET" and bool(re.fullmatch(r"/api/v1/ports/[1-9][0-9]*/detail",path))) or (
             method=="PATCH" and bool(re.fullmatch(r"/api/v1/ports/[1-9][0-9]*/optical",path)))

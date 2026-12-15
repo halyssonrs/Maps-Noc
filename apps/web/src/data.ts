@@ -40,11 +40,11 @@ export const categories = [
 ] as const;
 
 function asset(coordinates: Coordinate, kind: PointKind, name: string, detail: string, marker_icon?: string): Feature<Point, NetworkInfo> {
-  return { type: 'Feature', properties: { kind, name, detail, ...(marker_icon ? { marker_icon } : {}) }, geometry: { type: 'Point', coordinates } };
+  return { type: 'Feature', id: `demo:${kind}:${name}`, properties: { kind, name, detail, ...(marker_icon ? { marker_icon } : {}) }, geometry: { type: 'Point', coordinates } };
 }
 
 function connection(coordinates: Coordinate[], kind: 'fiber' | 'backbone', name: string, detail: string): Feature<LineString, NetworkInfo> {
-  return { type: 'Feature', properties: { kind, name, detail }, geometry: { type: 'LineString', coordinates } };
+  return { type: 'Feature', id: `demo:${kind}:${name}`, properties: { kind, name, detail }, geometry: { type: 'LineString', coordinates } };
 }
 
 export const assets = [

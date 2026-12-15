@@ -1,11 +1,13 @@
 import { paintHardwareSprite } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerColors, markerHousingColor, markerSprite, opticalMarkerKinds, paintOpticalMarker, type MarkerColor } from './assetMapSymbols';
 import { defaultCableMapColor } from './cableMapColors';
-import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
+import type { Feature, FeatureCollection, Geometry, LineString, Point } from 'geojson';
 import type { ExpressionSpecification, GeoJSONSource, Map } from 'maplibre-gl';
 import {
-  assets, categories, connections, featureCollection, type Coordinate, type NetworkKind, type PointKind,
+  assets, categories, connections, featureCollection, type Coordinate, type NetworkInfo, type NetworkKind, type PointKind,
 } from './data';
+import { networkDiff, nodesInViewport, type Viewport } from './mapPerformance';
+import type { MapState } from './noc';
 import type { networkFrom } from './inventory';
 import { installBackboneTraffic } from './backboneTraffic';
 
@@ -32,6 +34,7 @@ export interface MapLayers {
   draft: Path | null;
   searchPoint: Coordinate | null;
   network?: ReturnType<typeof networkFrom>;
+  networkStatus?: ReadonlyMap<number, MapState>;
   trace: FeatureCollection | null;
   suspects?: FeatureCollection | null;
 }
@@ -259,14 +262,44 @@ function updateSource(map: Map, id: string, data: FeatureCollection): void {
   map.getSource<GeoJSONSource>(id)?.setData(data);
 }
 
-export function syncNetwork(map: Map, visible: MapLayers['visible'], network?: MapLayers['network']): void {
-  updateSource(map, 'noc-links', featureCollection((network?.lines ?? connections).filter(({ properties }) => visible[properties.kind])));
-  const visibleNodes = (network?.nodes ?? assets).filter(({ properties }) => visible[properties.kind]);
-  const hardwareSprites = new Set(visibleNodes.map(({ properties }) => properties.marker_icon).filter(
-    (sprite): sprite is string => Boolean(sprite?.startsWith('hw:')),
-  ));
-  for (const sprite of hardwareSprites) canvasIcon(map, sprite, ctx => paintHardwareSprite(ctx, sprite));
-  updateSource(map, nodes, featureCollection(visibleNodes));
+type Node = Feature<Point, NetworkInfo>;
+type Line = Feature<LineString, NetworkInfo>;
+const rendered = new WeakMap<GeoJSONSource, (Node | Line)[]>();
+const lineVisibility = new WeakMap<GeoJSONSource, { lines: Line[]; fiber: boolean; backbone: boolean }>();
+
+export function updateNetworkSource(source: GeoJSONSource, features: (Node | Line)[]): void {
+  const previous = rendered.get(source);
+  if (previous === features) return;
+  const diff = previous ? networkDiff(previous, features) : null;
+  if (!diff) source.setData({ type: 'FeatureCollection', features });
+  else if (diff.add?.length || diff.remove?.length || diff.update?.length) source.updateData(diff);
+  rendered.set(source, features);
+}
+
+export function syncNetwork(map: Map, visible: MapLayers['visible'], network?: MapLayers['network'],
+                            viewport: Viewport | null = null, status?: MapLayers['networkStatus']): void {
+  const lines = network?.lines ?? connections;
+  const linkSource = map.getSource<GeoJSONSource>('noc-links');
+  if (linkSource) {
+    const last = lineVisibility.get(linkSource);
+    if (!last || last.lines !== lines || last.fiber !== visible.fiber || last.backbone !== visible.backbone) {
+      updateNetworkSource(linkSource, lines.filter(({ properties }) => visible[properties.kind]));
+      lineVisibility.set(linkSource, { lines, fiber: visible.fiber, backbone: visible.backbone });
+    }
+  }
+  const nodeSource = map.getSource<GeoJSONSource>(nodes);
+  if (!nodeSource) return;
+  const sprites = new Set<string>();
+  const visibleNodes = nodesInViewport(network?.nodes ?? assets, viewport).flatMap(feature => {
+    const { properties } = feature;
+    if (!visible[properties.kind]) return [];
+    if (properties.marker_icon?.startsWith('hw:')) sprites.add(properties.marker_icon);
+    const next = properties.asset_id == null ? undefined : status?.get(properties.asset_id);
+    return [next && next !== properties.operational_status
+      ? { ...feature, properties: { ...properties, operational_status: next } } : feature];
+  });
+  for (const sprite of sprites) canvasIcon(map, sprite, ctx => paintHardwareSprite(ctx, sprite));
+  updateNetworkSource(nodeSource, visibleNodes);
 }
 
 export function syncImports(map: Map, imports: ImportLayer[]): void {

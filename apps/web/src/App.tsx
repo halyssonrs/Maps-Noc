@@ -1,3 +1,4 @@
+import { stableNetworkScope, type NetworkScope } from './mapPerformance';
 import { maintenanceFeatures } from './maintenanceLayer';
 import { incidentCtoFeatures } from './incidentGeography';
 import { cableMapPalette } from './cableMapColors';
@@ -383,29 +384,42 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const maintenanceMap = useMemo(() => inventoryForMap && nocData && nocView
     ? maintenanceFeatures(inventoryForMap, nocData, nocView, activeMaintenance, visible)
     : null, [inventoryForMap, nocData, nocView, activeMaintenance, visible]);
+  const mapShowCustomers = visible.customer && !nocOpen;
+  // The live snapshot changes even when the selected region hasn't changed.
+  // Compare only membership so those updates can retain spatial projection.
+  const mapScopeCache = useRef<NetworkScope | null>(null);
+  const mapScope = useMemo(() => {
+    const next = nocView?.scoped ? {
+      sites: nocView.sites, assets: nocView.assets, customers: new Set(nocView.customers.keys()), cables: nocView.cables,
+      backbone: new Set(nocView.backbone.map(link => link.id)),
+    } : null;
+    const stable = stableNetworkScope(mapScopeCache.current, next);
+    mapScopeCache.current = stable;
+    return stable;
+  }, [nocView]);
   const network = useMemo(() => {
     const inventory = inventoryForMap;
     if (!inventory) return demoEnabled && !role ? undefined : { nodes: [], lines: [] };
+    const projected = mapScope ? {
+      ...inventory,
+      sites: inventory.sites.filter(row => mapScope.sites.has(row.id)),
+      assets: inventory.assets.filter(row => mapScope.assets.has(row.id)),
+      customers: mapShowCustomers ? inventory.customers.filter(row => mapScope.customers.has(row.id)) : [],
+      cables: inventory.cables.filter(row => mapScope.cables.has(row.id)),
+      backbone: inventory.backbone.filter(row => mapScope.backbone.has(row.id)),
+    } : inventory;
+    return networkFrom(projected, undefined, undefined, mapShowCustomers);
+  }, [inventoryForMap, role, mapScope, mapShowCustomers]);
+  const networkStatus = useMemo(() => {
     const status = new Map<number, MapState>([...operational].map(([id, item]) => [id, item.status]));
-    if (!nocData || !nocView) return networkFrom(inventory, status, undefined, visible.customer && !nocOpen);
+    if (!nocData || !nocView) return status;
     function visibleState(state: MapState): MapState {
       return noc.state === 'live' || state === 'unavailable' ? state : 'stale';
     }
     for (const [id, state] of Object.entries(nocData.asset_states)) status.set(Number(id), visibleState(state));
-    for (const cto of nocView.ctos) {
-      if (cto.down) status.set(cto.id, visibleState('affected'));
-    }
-    const linkStates = new Map(nocView.backbone.map(link => [link.id, visibleState(link.state)]));
-    const visibleInventory = nocView.scoped ? {
-      ...inventory,
-      sites: inventory.sites.filter(row => nocView.sites.has(row.id)),
-      assets: inventory.assets.filter(row => nocView.assets.has(row.id)),
-      customers: visible.customer && !nocOpen ? inventory.customers.filter(row => nocView.customers.has(row.id)) : [],
-      cables: inventory.cables.filter(row => nocView.cables.has(row.id)),
-      backbone: inventory.backbone.filter(row => linkStates.has(row.id)),
-    } : inventory;
-    return networkFrom(visibleInventory, status, linkStates, visible.customer && !nocOpen);
-  }, [inventoryForMap, operational, role, nocData, nocView, noc.state, visible.customer, nocOpen]);
+    for (const cto of nocView.ctos) if (cto.down) status.set(cto.id, visibleState('affected'));
+    return status;
+  }, [operational, nocData, nocView, noc.state]);
   const trafficGeometry = useMemo(() => {
     if (!inventoryForMap) return [];
     const inScope = new Set(nocView?.backbone.map(link => link.id));
@@ -979,7 +993,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <div className="map-viewport">
             <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
               draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} preventive={preventiveLayer} maintenance={maintenanceMap} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
+              network={network} networkStatus={networkStatus} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} preventive={preventiveLayer} maintenance={maintenanceMap} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={(index, point) => setPicker(current => {
                 if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;

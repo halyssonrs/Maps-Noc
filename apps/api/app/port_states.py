@@ -1,6 +1,8 @@
 """Read per-interface states from the local Zabbix cache, never from cabling."""
 from collections import Counter, defaultdict
 from decimal import InvalidOperation
+from hashlib import sha256
+import json
 
 from .zabbix_metrics import matching_templates, quality, scaled_value, target_for, vendor_name
 
@@ -19,7 +21,7 @@ def cache_keys(ports, rules):
     return sorted(exact), sorted(patterns)
 
 
-def compute_port_states(ports, hosts, items, rules, sync, now):
+def compute_port_states(ports, hosts, items, rules, sync, now, *, include_identity=False):
     """Return only unambiguous, fresh observations, with an expiration deadline.
 
     Host reachability, power, traffic, inventory occupancy and passive optical
@@ -72,6 +74,12 @@ def compute_port_states(ports, hosts, items, rules, sync, now):
             continue
         expires = min(now + SYNC_MAX_AGE, last + SYNC_MAX_AGE, item["sample_at"] + age)
         if state in ("online", "offline") and expires > now:
-            result["ports"].append({"port_id": port["id"], "state": state, "sample_at": item["sample_at"],
-                                    "valid_for_seconds": expires - now})
+            reading = {"port_id": port["id"], "state": state, "sample_at": item["sample_at"],
+                       "valid_for_seconds": expires - now}
+            if include_identity:
+                # Internal fingerprint preventing continuity across remappings.
+                identity = [host["id"], item["key"], str(rule["online_value"]),
+                            str(rule["offline_value"]), age]
+                reading["identity"] = sha256(json.dumps(identity).encode()).hexdigest()
+            result["ports"].append(reading)
     return result

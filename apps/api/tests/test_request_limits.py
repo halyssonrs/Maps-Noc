@@ -119,3 +119,40 @@ def test_anonymous_and_viewer_cannot_enter_inventory_or_integration_routes(monke
 ])
 def test_operator_cannot_enter_admin_routes(method, path):
     assert not security.can_access("operator", method, path)
+
+
+def test_report_concurrency_is_bounded(monkeypatch):
+    application = FastAPI()
+    application.add_middleware(limits.RequestLimits)
+    monkeypatch.setattr(limits, "MAX_REPORTS", 1)
+    started, release = threading.Event(), threading.Event()
+    url = "/api/v1/noc/reports/management"
+
+    @application.get(url)
+    def report():
+        started.set()
+        assert release.wait(5)
+        return {"ok": True}
+
+    with TestClient(application) as api, concurrent.futures.ThreadPoolExecutor() as pool:
+        running = pool.submit(api.get, url)
+        try:
+            assert started.wait(5)
+            assert api.get(url).status_code == 429
+        finally:
+            release.set()
+        assert running.result(timeout=5).status_code == 200
+        assert api.get(url).status_code == 200
+
+
+def test_report_and_order_permissions():
+    report = "/api/v1/noc/reports/management"
+    orders = "/api/v1/noc/work-orders"
+    for path in (report, orders, orders + "/1"):
+        assert not security.can_access("viewer", "GET", path)
+        assert security.can_access("admin", "GET", path)
+        assert security.can_access("operator", "GET", path)
+    assert security.can_access("operator", "POST", orders)
+    assert not security.can_access("operator", "DELETE", orders + "/1")
+    assert not security.can_access("operator", "POST", report)
+    assert not security.can_access("operator", "GET", report + "/unexpected")

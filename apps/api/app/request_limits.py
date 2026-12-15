@@ -9,6 +9,7 @@ MAX_BODY_BYTES = 3_000_000  # Keep in sync with the 3 MB production ingress cap.
 BODY_TIMEOUT_SECONDS = 25
 MAX_BODY_READS = 8
 MAX_IMPORTS = 2
+MAX_REPORTS = 2
 MAX_SOURCE_QUERIES = 4
 MAX_MANUAL_PROBES = 12
 PROBE_WINDOW_SECONDS = 60
@@ -28,7 +29,7 @@ def within(path, prefix):
 class RequestLimits:
     def __init__(self, app):
         self.app = app
-        self.readers = self.imports = self.queries = 0
+        self.readers = self.imports = self.queries = self.reports = 0
         self.probes = deque()
 
     async def __call__(self, scope, receive, send):
@@ -44,6 +45,7 @@ class RequestLimits:
         method, path = scope["method"], scope["path"].rstrip("/")
         write = method in WRITE_METHODS
         is_import = write and any(within(path, prefix) for prefix in IMPORT_PREFIXES)
+        report = method == "GET" and path == "/api/v1/noc/reports/management"
         probe = method == "POST" and within(path, "/api/v1/integrations") and path.endswith("/test")
         external = (
             probe
@@ -56,7 +58,8 @@ class RequestLimits:
 
         # These counters have no await between admission and acquisition and
         # are deliberately local to one ASGI worker. The production API uses one.
-        if is_import and self.imports >= MAX_IMPORTS or external and self.queries >= MAX_SOURCE_QUERIES:
+        if (is_import and self.imports >= MAX_IMPORTS or external and self.queries >= MAX_SOURCE_QUERIES
+                or report and self.reports >= MAX_REPORTS):
             return await reject(429, "Operações em andamento. Tente novamente.", 3)
         if probe:
             now = time.monotonic()
@@ -70,6 +73,8 @@ class RequestLimits:
             self.imports += 1
         if external:
             self.queries += 1
+        if report:
+            self.reports += 1
         try:
             lengths = [value for key, value in scope["headers"] if key == b"content-length"]
             if len(lengths) > 1 or (lengths and (len(lengths[0]) > 18 or not lengths[0].isdigit())):
@@ -91,6 +96,8 @@ class RequestLimits:
                 self.imports -= 1
             if external:
                 self.queries -= 1
+            if report:
+                self.reports -= 1
 
     async def _bounded_call(self, scope, receive, send, reject, declared):
         body = bytearray()

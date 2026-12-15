@@ -837,3 +837,25 @@ Uma autorização para operação irreversível exige senha e fator se
 cadastrado; expira em dois minutos e é consumida na mesma transação que a
 purga ou revogação. As regras de confirmação de escopo e dependências não
 mudam. Modo local sem login continua explicitamente identificado como tal.
+
+### Operação em escala: ordens, mapa e relatórios (052–053)
+
+Uma ordem acompanha um incidente real, mas modela a atividade humana
+separadamente da recuperação determinada pelo monitoramento. Alterações
+transacionais controlam revisão, transições e trilha de eventos; fotos
+são decodificadas, redimensionadas e reencodadas antes de persistir, sem
+metadados originais. O papel operacional não pode apagar o histórico.
+
+A projeção de marcadores no zoom detalhado utiliza índice espacial em
+memória com margem de visualização. Não é um recorte destrutivo do
+inventário nem muda os caminhos ópticos. A fonte GeoJSON utiliza
+identificadores estáveis para adicionar/remover/alterar feições sem
+substituir todo o conjunto quando a modificação é esparsa.
+
+O histórico gerencial conserva intervalos de estado PON confirmados por
+observações consecutivas válidas do coletor live, distribuídos em dias
+UTC; lacunas e transições sem instante comprovado não ganham cobertura.
+O processamento é local, independente de Telegram e sem consultas
+remotas adicionais. Relatórios não alteram dados e as exportações não
+contêm nomes, coordenadas ou logins de clientes. Os intervalos conhecidos
+não equivalem a SLA quando a cobertura é incompleta.

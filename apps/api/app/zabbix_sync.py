@@ -120,7 +120,7 @@ def insert_rows(db, table, fields, rows):
 
 def save_snapshot(db, snapshot, mode, started_at, now):
     db.execute("SELECT pg_advisory_xact_lock(821004)")
-    checkpoint = db.execute("SELECT last_success FROM noc.zabbix_sync").fetchone()
+    checkpoint = db.execute("SELECT last_success, mode, failure FROM noc.zabbix_sync").fetchone()
     if checkpoint["last_success"] is not None and checkpoint["last_success"] > now:
         return
     for table in ("zabbix_problem", "zabbix_item", "zabbix_host", "zabbix_group"):
@@ -133,3 +133,4 @@ def save_snapshot(db, snapshot, mode, started_at, now):
             insert_rows(db, table, fields, batch)
     db.execute("UPDATE noc.zabbix_sync SET mode = %s, last_success = %s, last_attempt = %s, failure = NULL",
                (mode, now, started_at))
+    return checkpoint

@@ -30,6 +30,8 @@ from .integration_center import router as integration_center_router
 from .netbox_routes import router as netbox_router
 from .preventive_optics import router as preventive_router
 from .noc_dashboard import router as noc_router
+from .work_orders import router as work_orders_router
+from .management_reports import router as management_reports_router
 from .incident_heatmap import router as incident_heatmap_router
 from .operations import observe
 from .operations import router as operations_router
@@ -1152,6 +1154,8 @@ app.include_router(security_center_router)
 app.include_router(user_admin_router)
 app.include_router(incident_heatmap_router)
 app.include_router(noc_router)
+app.include_router(work_orders_router)
+app.include_router(management_reports_router)
 app.include_router(optical_sandbox_router)
 app.include_router(bidirectional_budget_router)
 app.include_router(gis_router)

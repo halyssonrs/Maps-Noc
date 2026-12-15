@@ -465,7 +465,7 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
         : isHardwareKind(record.kind) ? hardwareSprite(record.kind, record.marker_color, [record.vendor, record.model].filter(Boolean).join(" "), record.marker_style) : undefined })),
     ...(includeCustomers ? data.customers : []).filter(record => record.geometry).map((record) => ({ record, kind: 'customer' as const, description: inventoryTitles.customer, status: undefined, assetId: undefined, markerIcon: undefined })),
   ].map(({ record, kind, description, status, assetId, markerIcon }) => ({
-    type: 'Feature', geometry: record.geometry!,
+    type: 'Feature', id: `${assetId !== undefined ? 'asset' : kind === 'customer' ? 'customer' : 'site'}:${record.id}`, geometry: record.geometry!,
     properties: {
       kind, name: record.code, detail: [description, record.name === record.code ? '' : record.name].filter(Boolean).join(' · '),
       ...(assetId !== undefined ? { asset_id: assetId } : {}),
@@ -479,10 +479,10 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
   for (const fiber of data.fibers) capacity.set(fiber.cable_id, (capacity.get(fiber.cable_id) ?? 0) + 1);
   const lines: Feature<LineString, NetworkInfo>[] = [
     ...data.cables.map(({ id, code, name, geometry, map_color }): Feature<LineString, NetworkInfo> => ({
-      type: 'Feature', geometry, properties: { kind: 'fiber', name: code, detail: name, map_color: cableMapColor(capacity.get(id) ?? 0, map_color) },
+      type: 'Feature', id: `cable:${id}`, geometry, properties: { kind: 'fiber', name: code, detail: name, map_color: cableMapColor(capacity.get(id) ?? 0, map_color) },
     })),
     ...data.backbone.map(({ id, code, capacity_bps, geometry }): Feature<LineString, NetworkInfo> => ({
-      type: 'Feature', geometry, properties: { kind: 'backbone', name: code, detail: `${capacity_bps / 1e9} Gbps` },
+      type: 'Feature', id: `backbone:${id}`, geometry, properties: { kind: 'backbone', name: code, detail: `${capacity_bps / 1e9} Gbps` },
     })),
   ];
   return { nodes, lines };
