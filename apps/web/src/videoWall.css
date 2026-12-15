@@ -1,0 +1,83 @@
+/* Keep the existing MapLibre container mounted and allow the same camera to
+   return to the normal workspace. The wall never renders editing panels. */
+.map-panel.video-wall {
+  position: fixed; inset: 0; z-index: 2100;
+  width: auto; height: auto; border: 0;
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(300px,26vw);
+  grid-template-rows: auto minmax(0,1fr); gap: 12px; padding: 12px;
+  background: var(--surface, #0b1119); color: var(--ink, #e8eff7);
+  overflow: hidden;
+}
+.map-panel.video-wall:fullscreen { width: 100%; height: 100%; }
+.video-wall-active .topbar,
+.video-wall-active .maps-shell-workspace > :not(.workspace),
+.video-wall-active .workspace > :not(.map-panel),
+.video-wall > .map-header, .video-wall > .map-register-bar, .video-wall > .map-footer,
+.video-wall .map-viewport > :not(.map-canvas,.webgl-error) { display: none; }
+.video-wall .map-viewport {
+  grid-column: 1; grid-row: 2; min-width: 0; border: 1px solid var(--line); border-radius: 16px;
+}
+.video-wall[data-layout="bottom"] { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) minmax(0,min(35vh,340px)); }
+.video-wall[data-cards="false"] { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+.video-wall-bar {
+  grid-column: 1 / -1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 9px 18px;
+  padding: 13px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+}
+.video-wall-title { display: flex; align-items: center; gap: 12px; margin-inline-end: auto; }
+.video-wall-title p, .video-wall-kicker { color: var(--muted); font-size: 12px; letter-spacing: .06em; margin: 0; }
+.video-wall-title h1 { margin: 0; font-size: clamp(21px,2vw,33px); line-height: 1.1; letter-spacing: -.035em; font-weight: 740; }
+.video-wall-mark {
+  display: grid; place-items: center; width: 41px; height: 41px; flex: none; color: var(--accent);
+  border-radius: 12px; background: var(--accent-soft,#192c39); border: 1px solid var(--line);
+}
+.video-wall-status { display: grid; gap: 2px; font-size: clamp(12px, 1vw, 17px); font-weight: 650; }
+.video-wall-status span { display: flex; align-items: center; gap: 7px; }
+.video-wall-status small { color: var(--muted); font-weight: 400; }
+.video-wall-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.video-wall-status[data-source='live'] i { background: var(--positive,#62d5ad); }
+.video-wall-status[data-source='stale'] i, .video-wall-status[data-source='demo'] i { background: var(--warning,#ffd273); }
+.video-wall-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.video-wall-actions button, .video-wall-bar select, .video-wall-card select {
+  min-height: 37px; border: 1px solid var(--line-strong,var(--line)); border-radius: 9px;
+  padding: 5px 10px; display: inline-flex; align-items: center; gap: 7px;
+  background: var(--surface-raised,#1a2735); color: inherit; font: inherit; font-size: 13px;
+}
+.video-wall-actions button:hover { background: var(--surface-hover,#223447); }
+.video-wall-feedback { width: 100%; margin: 0; color: var(--warning,#ffd273); }
+.video-wall-settings { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 9px; }
+.video-wall-settings legend { padding: 0 5px; font-size: 12px; color: var(--muted); }
+.video-wall-settings label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.video-wall-cards { grid-column: 2; grid-row: 2; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.video-wall[data-layout='bottom'] .video-wall-cards { grid-column: 1; grid-row: 3; flex-direction: row; }
+.video-wall-card { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; padding: clamp(12px,1.1vw,22px); min-width: 0; flex: 1 0 auto; font-size: clamp(12px,1vw,18px); overflow-wrap: anywhere; }
+.video-wall[data-layout="bottom"] .video-wall-card { flex: 1 1 0; overflow-y: auto; }
+.video-wall-card h2 { display: flex; align-items: center; gap: 9px; font-size: clamp(16px,1.3vw,24px); margin: 0 0 5px; font-weight: 700; }
+.video-wall-card h2 svg { flex: none; color: var(--accent); }
+.video-wall-card small { color: var(--muted); display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.video-wall-card small svg { flex: none; }
+.video-wall-card .video-wall-kicker { letter-spacing: 0; }
+.video-wall-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.video-wall-stats > div { flex: 1; padding: 7px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-sunken,#0d151e); display: grid; min-width: 86px; }
+.video-wall-stats strong { font-size: clamp(19px,1.65vw,31px); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.video-wall-stats span, .video-wall-card li span { font-size: .85em; color: var(--muted); }
+.video-wall-card [data-alert="true"] { color: var(--negative,#ff9d99); }
+.video-wall-card ul { display: grid; gap: 5px; list-style: none; margin: 8px 0 0; padding: 0; }
+.video-wall-card li { display: grid; padding: 6px 0 2px; border-top: 1px solid var(--line); }
+.video-wall-link { display: flex; gap: 7px; justify-content: space-between; }
+.video-wall-card meter { width: 100%; height: 9px; accent-color: var(--accent); }
+.video-wall-empty { margin: 10px 0 0; padding: 9px; background: var(--surface-sunken,#0d151e); color: var(--muted); border-radius: 8px; }
+.video-wall-scope { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.video-wall-scope select { max-width: 100%; }
+@media (max-width: 860px) {
+  .map-panel.video-wall { padding: 6px; gap: 6px; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) minmax(0,35dvh); }
+  .video-wall[data-cards='false'] { grid-template-rows: auto minmax(0,1fr); }
+  .video-wall-bar { padding: 8px; gap: 6px; }
+  .video-wall-actions { justify-content: flex-start; }
+  .video-wall-card, .video-wall[data-layout='bottom'] .video-wall-card { flex: 0 0 min(max(250px,48%),100%); overflow-y: auto; }
+  .video-wall-cards, .video-wall[data-layout='bottom'] .video-wall-cards { grid-column: 1; grid-row: 3; flex-direction: row; gap: 6px; scroll-snap-type: x proximity; }
+  .video-wall-card { scroll-snap-align: start; }
+}
+@media (max-height: 550px) {
+  .map-panel.video-wall { overflow-y: auto; }
+  .video-wall .map-viewport { min-height: 150px; }
+}

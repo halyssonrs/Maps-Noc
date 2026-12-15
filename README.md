@@ -1121,3 +1121,26 @@ disponibilidade começa com observações verificadas do coletor Zabbix em
 modo live; dias sem dados não recebem disponibilidade fictícia. A média
 por POP é ponderada pelas PON-horas observadas, não é SLA contratual.
 [Guia dos relatórios](docs/relatorios-gerenciais.md).
+
+### Interface operacional e videowall
+
+O menu principal recolhível organiza Mapa, Monitoramento, Inventário,
+Engenharia, Integrações e, para administradores autenticados, Administração.
+Expanda para favoritar funções, use os atalhos e recolha as camadas para
+ampliar a região cartográfica. Alterne entre tema claro e escuro sem mudar
+a cartografia, os LEDs, as imagens de equipamento ou o padrão de fibras.
+
+A pesquisa encontra POPs, equipamentos, cabos e portas existentes, inclusive
+equipamentos sem coordenadas. No painel de detalhes, percorra os vínculos
+documentados POP → rack → equipamento → porta → cabo → caixa/CTO; volte e
+avance sem perder o contexto. Abra os editores e diagramas já disponíveis
+quando precisar alterar registros.
+
+Em **Monitoramento → Videowall**, acompanhe o mapa, alarmes, incidentes,
+disponibilidade observada e tráfego validado em uma apresentação somente
+leitura, personalizável e com tela cheia. Não exibe clientes nem interpreta
+falta de evidência como falha ou ausência de incidentes. Acesse o
+[guia da interface operacional](docs/interface-operacional.md),
+[aparência](docs/aparencia-interface.md),
+[navegação contextual](docs/navegacao-contextual.md)
+e [videowall](docs/videowall-noc.md). Sem migração nova: schema 053.

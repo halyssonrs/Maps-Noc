@@ -859,3 +859,27 @@ O processamento é local, independente de Telegram e sem consultas
 remotas adicionais. Relatórios não alteram dados e as exportações não
 contêm nomes, coordenadas ou logins de clientes. Os intervalos conhecidos
 não equivalem a SLA quando a cobertura é incompleta.
+
+### Interface operacional, navegação e videowall
+
+O menu principal usa entradas agrupadas e permissões já existentes; em
+sessão administrativa, o mapa fica montado durante a navegação interna
+para preservar câmera, camadas e estado de trabalho. Favoritos e opções
+visuais guardam apenas IDs de áreas e preferências no navegador. O tema
+utiliza tokens de cor semânticos, preservando as paletas técnicas e a
+cartografia. [Interface operacional](interface-operacional.md) e
+[aparência](aparencia-interface.md).
+
+A navegação contextual deriva índices de relações do inventário recebido,
+usando identidade por tipo e ID. Hierarquia, portas e extremidades de
+cabo só são mostradas onde há vínculo documentado. A lista de visitas é
+limitada e não é persistida; localizar é ação explícita separada da
+navegação. [Detalhes](navegacao-contextual.md).
+
+O videowall usa o mesmo mapa e conexão WebSocket, não uma segunda sessão
+de coleta. Oculta ações e camadas de edição, prévias temporárias e
+pontos de assinantes. Valida a origem, atualidade e expiração dos retratos
+operacionais; o relatório gerencial por POP usa a API existente e separa
+cobertura de disponibilidade. Consulta somente enquanto a aba está
+visível. [Videowall](videowall-noc.md). Nenhuma nova migração, endpoint ou
+escrita nos sistemas externos.

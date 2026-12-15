@@ -731,3 +731,27 @@ entre aplicação e worker cartográfico; não de toda a latência do sistema).
 A mudança de um estado enviou 145 bytes. Fotos, PDF e painel foram
 inspecionados com registros fictícios. Não houve teste com equipamentos,
 VM Windows/Ubuntu operacional, dados de clientes nem avisos reais.
+
+### Modernização da interface operacional
+
+- Menu principal agrupado por áreas, modo recolhido, favoritos e atalhos;
+  organização móvel e acesso administrativo por perfil.
+- Tema claro/escuro em controles e superfícies da aplicação, com
+  representação técnica independente (diagramas, fibras, rack e mapa).
+- Busca e navegação contextual entre POP, rack, equipamento, porta e
+  cabo, com vínculos existentes, histórico, detalhes redimensionáveis e
+  localização explícita.
+- Videowall somente leitura com mapa, alarmes/incidentes, disponibilidade
+  observada por POP e tráfego recente; cartões configuráveis e tela cheia.
+  Sem estados inventados a partir de ausência de dados ou demonstração.
+
+[Guia de uso](docs/interface-operacional.md). Alteração de frontend,
+sem mudança de schema (053); homologação em ambiente operacional pendente.
+
+Validação: 463 testes Pytest com PostgreSQL/PostGIS descartável; 52 cenários
+Chromium aprovados (13 novos, 7 de segurança/autenticação e 32 regressões
+do mapa, rack, cabos, fusões, integrações e operação); testes que requerem
+cartografia externa ou ambiente de integração completo não foram executados.
+Build TypeScript/Vite e configuração Compose base/produção/HTTPS Windows
+verificados. Temas e menu móvel inspecionados com registros fictícios.
+Nenhum servidor operacional ou dado real foi alterado.

@@ -1,0 +1,114 @@
+/* Application chrome palette. Physical equipment, cabling, chart traces and map
+   basemaps keep their own rendering palettes. Semantic text always includes a label. */
+:root {
+  --surface: light-dark(#f1f5f9, #0b1119);
+  --panel: light-dark(#fff, #101823);
+  --surface-raised: light-dark(#f5f8fc, #172231);
+  --surface-sunken: light-dark(#edf2f7, #0c1521);
+  --surface-hover: light-dark(#e0e9f2, #23364b);
+  --line: light-dark(#cbd7e3, #233142);
+  --line-strong: light-dark(#879fb5, #3f566d);
+  --ink: light-dark(#132438, #e8eff7);
+  --ink-soft: light-dark(#334d64, #c5d5e4);
+  --muted: light-dark(#51667c, #9baabd);
+  --accent: light-dark(#006379, #65d9ee);
+  --accent-soft: light-dark(#dbeff4, #173948);
+  --positive: light-dark(#0c6241, #71e4ab);
+  --positive-soft: light-dark(#e0f3e9, #163a2d);
+  --warning: light-dark(#805000, #ffd075);
+  --warning-soft: light-dark(#fff0d2, #42301b);
+  --negative: light-dark(#a42542, #ff8393);
+  --negative-soft: light-dark(#fbe6ec, #442730);
+  --violet: light-dark(#5931a5, #c6adff);
+  --violet-soft: light-dark(#eee6fb, #30244b);
+  --action: light-dark(#005d72, #83deec);
+  --action-hover: light-dark(#004b60, #a7ebf5);
+  --on-action: light-dark(#fff, #0b2934);
+  --shadow-float: 0 12px 30px light-dark(#1a38552b, #02070c88);
+  --radius-control: 7px;
+  --radius-panel: 12px;
+}
+
+:root[data-theme='light'] { color-scheme: light; }
+
+/* The schematic sheets are paper-like even in a dark workspace. The rack and
+   React Flow canvas keep their physical contrast and cable/LED colors. */
+:where(.cto-sheet, .pop-dio-panel, .pop-olt-panel) { color-scheme: light; }
+:where(.splice-workspace, .rack-wire-board, .rack-visual, .rack-cabinet) { color-scheme: dark; }
+
+.theme-control {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--ink-soft);
+  background: var(--panel);
+}
+/* Swatches keep the underlying color but gain a visible keyline on light UI. */
+:root[data-theme='light'] .layer-icon {
+  color: color-mix(in srgb, var(--layer-color), #142a43 51%);
+}
+:root[data-theme='light'] .map-key i {
+  outline: 1px solid #435b7499;
+  outline-offset: 0;
+}
+:root[data-theme='light'] :is(.map-register, .base-switcher-trigger) {
+  box-shadow: 0 1px 4px #22395626;
+}
+
+.theme-control:hover, .theme-control[aria-pressed='true'] {
+  border-color: var(--line-strong);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.inv-primary, .inv-secondary, .inv-danger { border-radius: var(--radius-control); min-height: 36px; }
+.inv-primary { color: var(--on-action); background: var(--action); border-color: var(--action); }
+.inv-primary:hover:not(:disabled) { background: var(--action-hover); }
+.inv-secondary { color: var(--ink); background: var(--surface-raised); border-color: var(--line-strong); }
+.inv-secondary:hover:not(:disabled) { background: var(--surface-hover); }
+.inv-danger { color: var(--negative); background: var(--negative-soft); border-color: currentColor; }
+.inv-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--negative-soft), var(--negative) 11%); }
+.inv-form :is(input:not([type=range], [type=checkbox], [type=radio]), select, textarea) {
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--ink);
+}
+.inv-error { color: var(--negative); background: var(--negative-soft); }
+.inv-success { color: var(--positive); background: var(--positive-soft); }
+.inv-form, .inv-record, .netbox-card, .modal-card, .pop-modal, .cable-diagram { border-radius: var(--radius-panel); }
+:where(.netbox-table, .optical-power-card table, .pop-port-table) {
+  font-variant-numeric: tabular-nums;
+}
+:where(.netbox-table, .optical-power-card table) :is(th, td) { padding: .55rem .65rem; }
+:where(.netbox-table, .optical-power-card table) th { color: var(--ink); background: var(--surface-raised); }
+
+.ops-login .ops-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+}
+.ops-login-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+@media (min-width: 1440px) {
+  .inventory-panel { width: min(460px, 100%); }
+  .netbox-panel { width: min(640px, 100%); }
+}
+@media (max-width: 620px) {
+  .inv-actions > button, .modal-actions > button, .ops-login .inv-primary, .theme-control { min-height: 42px; }
+  .theme-control { width: 42px; flex-basis: 42px; }
+  /* Keep iOS from zooming into input fields, without enlarging diagrams. */
+  .inv-form :is(input:not([type=range], [type=checkbox], [type=radio]), select, textarea),
+  .pop-form-grid :is(input, select, textarea), .modal-confirm input, .netbox-search input { font-size: 16px; }
+  .ops-login { padding: 16px; }
+  .ops-login .ops-card { padding: 16px; }
+}

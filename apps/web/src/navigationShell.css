@@ -1,0 +1,91 @@
+.app-shell > .maps-header.topbar {
+  min-height: 60px; grid-template-columns: auto minmax(120px, 560px) minmax(0, 1fr);
+  padding: 8px clamp(10px, 1.6vw, 23px); gap: 12px; background: var(--surface, #0c131d);
+}
+.maps-header .brand { min-width: 0; }
+.maps-header .header-actions { grid-area: auto; min-width: 0; overflow: visible; }
+.maps-header .search { grid-area: auto; }
+.maps-menu-trigger, .maps-nav-mobile-close, .maps-nav-shortlabel { display: none; }
+.maps-shell-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; position: relative; }
+.maps-shell-workspace > .workspace { min-width: 0; }
+.maps-shell-workspace > .workspace[hidden] { display: none; }
+.maps-admin-content { min-width: 0; flex: 1; padding: 16px 12px; overflow-y: auto; }
+.maps-nav {
+  flex: 0 0 192px; width: 192px; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  background: var(--surface, #0c131d); color: var(--ink, #e8eff7); border-inline-end: 1px solid var(--line);
+  padding: 8px 7px 10px; isolation: isolate;
+}
+.maps-nav-compact { flex-basis: 55px; width: 55px; padding-inline: 6px; }
+.maps-nav-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 37px; padding: 0 4px 5px; }
+.maps-nav-compact .maps-nav-toolbar { justify-content: center; padding-inline: 0; }
+.maps-nav-heading { font-weight: 720; font-size: 12px; }
+.maps-nav-toggle, .maps-nav-mobile-close, .maps-menu-trigger {
+  width: 36px; height: 36px; flex: 0 0 auto; place-items: center;
+  border-radius: 8px; color: var(--muted);
+}
+.maps-nav-toggle { display: grid; }
+.maps-nav-toggle:hover, .maps-nav-mobile-close:hover, .maps-menu-trigger:hover,
+.maps-nav-link:hover, .maps-nav-pin:hover { background: var(--surface-hover, #203044); color: var(--ink, #e8eff7); }
+.maps-nav-group { padding-block: 7px; border-top: 1px solid var(--line); }
+.maps-nav-group h2 {
+  display: flex; align-items: center; gap: 5px; min-height: 21px; padding: 0 7px 2px;
+  font-size: 10px; font-weight: 750; letter-spacing: .045em; text-transform: uppercase; color: var(--muted);
+}
+.maps-nav-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.maps-nav-link {
+  display: flex; align-items: center; width: 100%; min-width: 0; min-height: 35px; gap: 8px;
+  border: 1px solid transparent; border-radius: 7px; padding: 0 6px;
+  font-weight: 650; font-size: 12px; text-align: start;
+}
+.maps-nav-link svg { flex-shrink: 0; color: var(--muted); }
+.maps-nav-link[aria-expanded="true"] { color: var(--accent); border-color: var(--line-strong, #42788a); background: var(--accent-soft, #193748); }
+.maps-nav-link[aria-expanded="true"] svg { color: inherit; }
+.maps-nav-label { min-width: 0; }
+.maps-nav-pin { display: grid; place-items: center; flex: 0 0 26px; min-height: 32px; border-radius: 6px; color: var(--muted); }
+.maps-nav-pin[aria-pressed="true"] { color: var(--warning, #ffd075); }
+.maps-nav-pin[aria-pressed="true"] svg { fill: currentColor; }
+.maps-nav-help { margin: 7px 2px 0; padding-block-start: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+.maps-nav-compact .maps-nav-heading, .maps-nav-compact .maps-nav-group h2,
+.maps-nav-compact .maps-nav-label, .maps-nav-compact .maps-nav-pin, .maps-nav-compact .maps-nav-help { display: none; }
+.maps-nav-compact .maps-nav-link { justify-content: center; padding-inline: 0; }
+.maps-nav-favorites { border-bottom: 1px solid var(--line); }
+@media (min-width: 701px) {
+  .maps-shell-workspace .workspace > .sidebar { width: 223px; flex-basis: 223px; padding-inline: 10px; }
+  .maps-shell-workspace .workspace > .sidebar.sidebar-hidden { display: none; }
+}
+@media (min-width: 701px) and (max-width: 1020px) {
+  .maps-shell-workspace .workspace > .sidebar { width: 196px; flex-basis: 196px; }
+}
+@media (max-width: 700px) {
+  .app-shell > .maps-header.topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+  .maps-header .search { grid-column: 1 / -1; grid-row: 2; }
+  .maps-header .header-actions { grid-column: 2; grid-row: 1; gap: 4px; }
+  .maps-header .environment { display: none; }
+  .maps-header .brand-word { font-size: 16px; }
+  .maps-menu-trigger { display: grid; border: 1px solid var(--line); }
+  .maps-shell-workspace { flex-direction: column; }
+  .maps-nav:not(.maps-nav-mobile-open) {
+    display: flex; justify-content: space-evenly; flex: 0 0 auto; width: 100%; overflow: visible;
+    border-inline-end: 0; border-bottom: 1px solid var(--line); padding: 3px 3px 4px;
+  }
+  .maps-nav:not(.maps-nav-mobile-open) .maps-nav-group { display: contents; }
+  .maps-nav:not(.maps-nav-mobile-open) :is(.maps-nav-toolbar, .maps-nav-favorites, h2, .maps-nav-label, .maps-nav-pin, .maps-nav-help, .maps-nav-row:not(.maps-nav-primary)) { display: none; }
+  .maps-nav:not(.maps-nav-mobile-open) .maps-nav-favorites { display: none; }
+  .maps-nav:not(.maps-nav-mobile-open) .maps-nav-primary { flex: 1; }
+  .maps-nav:not(.maps-nav-mobile-open) .maps-nav-link {
+    flex-direction: column; justify-content: center; gap: 2px; min-height: 42px; padding: 2px 1px;
+  }
+  .maps-nav:not(.maps-nav-mobile-open) .maps-nav-shortlabel { display: block; font-size: 9px; white-space: nowrap; }
+  .maps-nav-mobile-open {
+    position: absolute; inset: 0 0 auto auto; z-index: 36; width: min(320px, 100%); max-height: 100%; border: 1px solid var(--line);
+    padding: 10px; border-radius: 0 0 0 10px; box-shadow: var(--shadow-float, 0 15px 30px #02070c88);
+  }
+  .maps-nav-mobile-open .maps-nav-toolbar { justify-content: space-between; }
+  .maps-nav-mobile-open .maps-nav-heading, .maps-nav-mobile-open .maps-nav-label { display: block; }
+  .maps-nav-mobile-open :is(.maps-nav-group h2, .maps-nav-pin, .maps-nav-mobile-close) { display: flex; align-items: center; justify-content: center; }
+  .maps-nav-mobile-open .maps-nav-group h2 { justify-content: flex-start; }
+  .maps-nav-mobile-open .maps-nav-link { justify-content: flex-start; padding-inline: 8px; min-height: 44px; }
+  .maps-nav-mobile-open .maps-nav-pin { flex-basis: 44px; min-height: 44px; }
+  .maps-nav-toggle, .maps-nav-help { display: none; }
+  .maps-admin-content { padding: 10px 4px; }
+}

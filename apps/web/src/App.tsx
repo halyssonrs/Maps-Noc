@@ -4,13 +4,15 @@ import { incidentCtoFeatures } from './incidentGeography';
 import { cableMapPalette } from './cableMapColors';
 import {
   Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, House, Layers3, MapPin,
-  Minus, MoveRight, Network, Pencil, PlugZap, Plus, Radio, Route, Ruler, Server, SquareTerminal, Trash2, Undo2, Upload, UserRound, UtilityPole, X,
+  Map as MapIcon, Menu, Monitor, Minus, MoveRight, Network, Pencil, PlugZap, Plus, Radio, Route, Ruler, ScrollText, Server, ShieldCheck, SquareTerminal, Trash2, Undo2, Upload, UserRound, Users, UtilityPole, X,
 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { assets, categories, connections, type Coordinate, type NetworkKind, type SearchResult } from './data';
 import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
 import { CableRouteTools } from './CableRouteTools';
+import { NetworkInspector } from './NetworkInspector';
+import { createNetworkIndex, emptyNetworkHistory, searchNetworkInventory, visitTarget, type NetworkTarget } from './networkInspector';
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
 import { ArchiveDialog, TrashPanel, type DeletionTarget, type DeletableEntity } from './deletionUi';
 import { BaseSwitcher } from './BaseSwitcher';
@@ -18,11 +20,14 @@ import { demoEnabled } from './demoMode';
 import { initialBase, type BaseId } from './basemap';
 import type { ImportLayer, Path } from './mapLayers';
 import { SearchBox } from './SearchBox';
+import { NavigationShell, type NavigationGroup } from './NavigationShell';
+import { ThemeControl } from './ThemeControl';
 import { CorrelationPanel } from './CorrelationPanel';
 import { RadiusPanel } from './RadiusPanel';
 import { NetBoxPanel } from './NetBoxPanel';
 import { netboxRequest, type NetBoxPeriodicStatus } from './netbox';
 import { NocPanel } from './NocPanel';
+import { VideoWall, useVideoWallClock, wallSource } from './VideoWall';
 import { backboneTrafficFrame } from './backboneTraffic';
 import { PreventiveMapPanel } from './PreventiveOptics';
 import { IncidentHeatmapPanel } from './IncidentHeatmapPanel';
@@ -35,7 +40,7 @@ import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
 import { zabbixRequest, type Status } from './monitoring';
 import type { EditableRecord, MapPick } from './InventoryForm';
-import { networkFrom, nearestPole, requestInventory, searchInventory, traceGeometry, type Inventory, type InventoryKind, type CableRecord, type Trace } from './inventory';
+import { networkFrom, nearestPole, requestInventory, traceGeometry, type Inventory, type InventoryKind, type CableRecord, type Trace } from './inventory';
 
 const IntegrationCenter = lazy(() => import('./IntegrationCenter'));
 
@@ -74,7 +79,29 @@ const EngineeringPanel = lazy(() => import('./EngineeringPanel').then(module => 
 const CableDiagram = lazy(() => import('./CableDiagram').then(module => ({ default: module.CableDiagram })));
 const SpliceEditor = lazy(() => import('./SpliceEditor').then(module => ({ default: module.SpliceEditor })));
 
-export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
+const noWallImports: ImportLayer[] = [];
+const noWallPaths: Path[] = [];
+const ignoreWallEdit = () => undefined;
+
+export type AdminSection = 'map' | 'audit' | 'users' | 'security';
+
+export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | 'viewer'; adminNavigation?: {
+  section: AdminSection;
+  onChange: (section: AdminSection) => void;
+  content: ReactNode;
+} } = {}) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopLayers, setDesktopLayers] = useState(true);
+  const [mobileNavigation, setMobileNavigation] = useState(() => window.matchMedia('(max-width: 700px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 700px)');
+    const sync = () => { setMobileNavigation(media.matches); if (!media.matches) setMobileNavOpen(false); };
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  const activeAdmin = role === 'admin' ? adminNavigation : undefined;
+  const adminOpen = Boolean(activeAdmin && activeAdmin.section !== 'map');
+
   const [visible, setVisible] = useState<Record<NetworkKind, boolean>>({
     pop: true, equipment: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: false,
   });
@@ -85,6 +112,8 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [paths, setPaths] = useState<Path[]>([]);
   const [draft, setDraft] = useState<Path | null>(null);
   const [selection, setSelection] = useState<Selection | null>(emptySelection);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [networkHistory, setNetworkHistory] = useState(emptyNetworkHistory);
   const [searchPoint, setSearchPoint] = useState<Coordinate | null>(null);
   const [baseStatus, setBaseStatus] = useState<BaseStatus>('loading');
   const [base, setBase] = useState<BaseId>(() => initialBase());
@@ -102,6 +131,14 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [engineeringMarker, setEngineeringMarker] = useState<{ point: Coordinate; label: string } | null>(null);
   const [simulationPreview, setSimulationPreview] = useState<{ cableIds: number[]; ctoIds: number[] } | null>(null);
   const [nocOpen, setNocOpen] = useState(false);
+  const [wallOpen, setWallOpen] = useState(false);
+  const wallActive = wallOpen && role !== 'viewer';
+  const wallNow = useVideoWallClock(wallActive);
+  const [wallLayout, setWallLayout] = useState<'side' | 'bottom'>('side');
+  const [wallCards, setWallCards] = useState(true);
+  const configureWall = useCallback((layout: 'side' | 'bottom', cards: boolean) => {
+    setWallLayout(layout); setWallCards(cards);
+  }, []);
   const [nocFilters, setNocFilters] = useState(noFilters);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [gisScope, setGisScope] = useState(wholeInventory);
@@ -112,6 +149,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: Selection } | null>(null);
   const [popWorkspaceId, setPopWorkspaceId] = useState<number | null>(null);
+  const [popFocus, setPopFocus] = useState<{ rackId?: number; assetId?: number }>({});
   const [spliceEditorId, setSpliceEditorId] = useState<number | null>(null);
   const [spliceReloadKey, setSpliceReloadKey] = useState(0);
   const [spliceView, setSpliceView] = useState<'editor' | 'sheet'>('editor');
@@ -232,7 +270,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     }).finally(() => { monitoringRequest.current = false; });
   }, []);
 
-  const noc = useNocStream(Boolean(inventory) || nocOpen);
+  const noc = useNocStream(Boolean(inventory) || nocOpen || wallActive);
   const nocData = noc.snapshot;
   const [faultPon, setFaultPon] = useState<number | null>(null);
   const [incidentFocus, setIncidentFocus] = useState<RecordedIncident | null>(null);
@@ -384,7 +422,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const maintenanceMap = useMemo(() => inventoryForMap && nocData && nocView
     ? maintenanceFeatures(inventoryForMap, nocData, nocView, activeMaintenance, visible)
     : null, [inventoryForMap, nocData, nocView, activeMaintenance, visible]);
-  const mapShowCustomers = visible.customer && !nocOpen;
+  const mapShowCustomers = visible.customer && !nocOpen && !wallActive;
   // The live snapshot changes even when the selected region hasn't changed.
   // Compare only membership so those updates can retain spatial projection.
   const mapScopeCache = useRef<NetworkScope | null>(null);
@@ -442,7 +480,16 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     return { type: 'FeatureCollection', features: preventivePreview.features.filter(feature =>
       scope.has(Number(feature.properties?.cto_id))) };
   }, [preventiveOpen, preventivePreview, visible.cto, inventoryForMap, nocView, role]);
-  const inventoryResults = useMemo(() => inventoryForMap ? searchInventory(inventoryForMap) : demoEnabled && !role ? undefined : [], [inventoryForMap, role]);
+  const inventoryResults = useMemo(() => inventoryForMap ? searchNetworkInventory(inventoryForMap, gisScope.pon)
+    : demoEnabled && !role ? undefined : [], [inventoryForMap, gisScope.pon, role]);
+  const inventoryIndex = useMemo(() => inspectorOpen && inventory ? createNetworkIndex(inventory) : null, [inventory, inspectorOpen]);
+  const inspectorTarget = networkHistory.entries[networkHistory.index];
+  const inspectorItem = inspectorTarget && inventoryIndex?.item(inspectorTarget);
+  const inspectorHost = inspectorTarget?.kind === 'asset' ? operational.get(inspectorTarget.id) : undefined;
+  const canInspect = Boolean(inspectorOpen && inspectorItem && !draft && !picker && !editLocation && !geogridPreview
+    && !inventoryOpen && !nocOpen && !netboxOpen && !radiusOpen && !correlationOpen && !monitoringOpen
+    && !sandboxOpen && (!engineeringOpen || engineeringMinimized) && !integrationsOpen && !trashOpen
+    && !popWorkspaceId && !spliceEditorId && !cableView && !portDetailId && !archiveTarget);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
   const traceSeed = spliceTrace?.features.find(feature => feature.properties?.trace_seed)?.properties;
   const traceGaps = useMemo(() => spliceTrace?.features.flatMap(feature => feature.geometry.type === 'Point' && feature.properties?.kind === 'trace-gap'
@@ -452,6 +499,16 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   const spliceBox = inventory?.assets.find(asset => asset.id === spliceEditorId);
   const diagramCable = inventory?.cables.find(cable => cable.id === cableView?.id);
   const showingDemo = demoEnabled && !role && !inventory;
+  const wallFeed = wallActive ? wallSource(nocData, noc.state, wallNow, showingDemo) : 'unavailable';
+  const wallVisible = useMemo(() => ({ ...visible, customer: false }), [visible]);
+  const wallStates = useMemo(() => {
+    const result = new Map<number, MapState>();
+    if (wallFeed === 'live' && nocData) {
+      for (const [id, state] of Object.entries(nocData.asset_states)) result.set(Number(id), state);
+      for (const cto of nocView?.ctos ?? []) if (cto.down) result.set(cto.id, 'affected');
+    }
+    return result;
+  }, [wallFeed, nocData, nocView?.ctos]);
   const layerCategories = showingDemo ? categories.filter(({ id }) => demoKinds.includes(id)) : categories;
   const layerCounts = useMemo(() => {
     const counts = new Map<NetworkKind, number>();
@@ -491,7 +548,37 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  function inspect(target: NetworkTarget) {
+    setNetworkHistory(current => visitTarget(current, target));
+    setInspectorOpen(true);
+    setSelection(null);
+  }
+
+  function inspectorHistory(step: -1 | 1) {
+    setNetworkHistory(current => {
+      let index = current.index + step;
+      while (index >= 0 && index < current.entries.length) {
+        if (inventoryIndex?.item(current.entries[index])) return { ...current, index };
+        index += step;
+      }
+      return current;
+    });
+  }
+
   function locate(result: SearchResult) {
+    if (result.target) {
+      setDrawer(false);
+      if (picker || draft || editLocation || spliceEditorId || cableView || popWorkspaceId || portDetailId) {
+        setNotice({ text: 'Conclua ou feche a ferramenta aberta antes de navegar no inventário.' });
+        return;
+      }
+      setInventoryOpen(false); setNocOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
+      setCorrelationOpen(false); setSandboxOpen(false); setNetboxOpen(false); setIntegrationsOpen(false);
+      setTrashOpen(false); closeEngineering();
+      inspect(result.target);
+      return;
+    }
+    setInspectorOpen(false);
     setSearchPoint(result.coordinate);
     setSelection({ name: result.label, detail: result.detail });
     setDrawer(false);
@@ -573,7 +660,9 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       : { kind: 'point', inventoryKind: kind, receive: (point, mountId) => finishRegistration({ point, mountId }) });
   }
 
-  function openPop(siteId: number) {
+  function openPop(siteId: number, focus?: { rackId?: number; assetId?: number }) {
+    if (!focus) inspect({ kind: 'site', id: siteId });
+    setPopFocus(focus ?? {});
     setPopWorkspaceId(siteId);
     setSelection(null);
     setInventoryOpen(false);
@@ -588,6 +677,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
   }
 
   function openBoxSheet(id: number) {
+    inspect({ kind: 'asset', id });
     setSelection(null); setInventoryOpen(false); setNocOpen(false); setDrawer(false);
     setSpliceFiberId(undefined); setSpliceView('sheet'); setSpliceEditorId(id);
   }
@@ -606,7 +696,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       return;
     }
     setSelection(next);
-    if (!next || !inventory || geogridPreview) return;
+    if (!next || !inventory || geogridPreview) { setInspectorOpen(false); return; }
     if (editLocation) {
       if (!next.kind) return;
       const asset = inventory.assets.find(row => row.code === next.name &&
@@ -618,6 +708,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
       if (!record) return;
       const kind = site ? 'pop' : cable ? 'cable' : customer ? 'customer' : asset?.kind;
       if (!kind) return;
+      setInspectorOpen(false);
       setSelection(null);
       setTrace(null);
       setRegistration({ kind, record });
@@ -631,14 +722,19 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     }
     if (next.kind === 'fiber') {
       const cable = inventory.cables.find(record => record.code === next.name);
-      if (cable) { setCableView({ id: cable.id }); return; }
+      if (cable) { inspect({ kind: 'cable', id: cable.id }); setCableView({ id: cable.id }); return; }
     }
     const site = next.kind === 'pop'
       ? inventory.sites.find(({ code }) => code === next.name)
       : next.assetId !== undefined
         ? inventory.sites.find(({ id }) => id === inventory.assets.find((asset) => asset.id === next.assetId)?.site_id)
         : undefined;
-    if (site) openPop(site.id);
+    if (next.assetId !== undefined && inventory.assets.some(row => row.id === next.assetId)) {
+      inspect({ kind: 'asset', id: next.assetId });
+      if (site) openPop(site.id, { assetId: next.assetId,
+        rackId: inventory.assets.find(row => row.id === next.assetId)?.mount_id ?? undefined });
+    } else if (site) openPop(site.id);
+    else setInspectorOpen(false);
   }
 
   const pickLocation = useCallback((point: Coordinate, insertAfter?: number) => {
@@ -726,9 +822,10 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     const target = selectionTarget(selection);
     if (target?.kind === 'pop') openPop(target.id);
     else if (target?.kind === 'cable') {
-      setSelection(selection); setCableView({ id: target.id });
+      inspect({ kind: 'cable', id: target.id }); setCableView({ id: target.id });
     } else {
-      setSelection(selection);
+      if (target?.entity === 'assets') inspect({ kind: 'asset', id: target.id });
+      else { setInspectorOpen(false); setSelection(selection); }
       setInventoryOpen(false);
       setDrawer(false);
     }
@@ -777,68 +874,122 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
     setArchiveTarget(target);
   }
 
+  type WorkspaceArea = 'noc' | 'zabbix' | 'inventory' | 'trash' | 'engineering' | 'sandbox' | 'integrations' | 'netbox' | 'radius' | 'correlation';
+  function closeMenuAreas(keep?: WorkspaceArea) {
+    if (keep !== 'inventory') { setInventoryOpen(false); setPicker(null); }
+    if (keep !== 'zabbix') setMonitoringOpen(false);
+    if (keep !== 'noc') { setNocOpen(false); setNocFilters(noFilters); }
+    if (keep !== 'radius') setRadiusOpen(false);
+    if (keep !== 'correlation') setCorrelationOpen(false);
+    if (keep !== 'netbox') setNetboxOpen(false);
+    if (keep !== 'integrations') setIntegrationsOpen(false);
+    if (keep !== 'sandbox') setSandboxOpen(false);
+    if (keep !== 'trash') setTrashOpen(false);
+    if (keep !== 'engineering' && engineeringOpen) closeEngineering();
+  }
+
+  function openMapArea() {
+    if (adminOpen) { activeAdmin?.onChange('map'); return; }
+    closeMenuAreas();
+  }
+
+  const inMap = (action: () => void, area?: WorkspaceArea) => () => {
+    if (adminOpen) activeAdmin?.onChange('map');
+    if (area) { closeMenuAreas(area); setDrawer(false); }
+    action();
+  };
+  const navigation: NavigationGroup[] = [
+    { id: 'map', label: 'Mapa', entries: [
+      { id: 'map', label: adminOpen ? 'Voltar ao mapa' : 'Mapa', compactLabel: 'Mapa', icon: MapIcon, shortcut: '1', mobilePrimary: true,
+        onActivate: openMapArea },
+      { id: 'layers', label: 'Camadas da rede', compactLabel: 'Camadas', icon: Layers3, active: (mobileNavigation ? drawer : desktopLayers) && !adminOpen,
+        controls: 'layers-panel', onActivate: inMap(() => {
+          if (mobileNavigation) setDrawer(open => !open);
+          else setDesktopLayers(open => !open);
+        }) },
+    ] },
+    { id: 'monitoring', label: 'Monitoramento', entries: [
+      { id: 'noc', label: 'Painel NOC', compactLabel: 'NOC', icon: Gauge, active: nocOpen && !adminOpen, shortcut: '2', mobilePrimary: true,
+        onActivate: inMap(() => {
+          if (nocOpen) setNocFilters(noFilters);
+          setNocOpen(!nocOpen);
+        }, 'noc') },
+      { id: 'zabbix', label: 'Zabbix', icon: Activity, active: monitoringOpen && !adminOpen,
+        onActivate: inMap(() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null), 'zabbix') },
+      ...(role !== 'viewer' ? [{
+        id: 'videowall', label: 'Videowall', icon: Monitor, active: wallActive,
+        onActivate: inMap(() => { setMobileNavOpen(false); setWallOpen(true); }),
+      }] : []),
+    ] },
+    { id: 'inventory', label: 'Inventário', entries: [
+      { id: 'inventory', label: 'Inventário', icon: ClipboardList, active: inventoryOpen && !adminOpen, shortcut: '3', mobilePrimary: true,
+        onActivate: inMap(() => {
+          setRegistration(undefined); setPicker(null);
+          if (!inventoryOpen && !inventory) void reloadInventory();
+          setInventoryOpen(!inventoryOpen);
+        }, 'inventory') },
+      { id: 'trash', label: 'Lixeira do inventário', icon: Trash2, active: trashOpen && !adminOpen,
+        onActivate: inMap(() => setTrashOpen(true), 'trash') },
+    ] },
+    { id: 'engineering', label: 'Engenharia', entries: [
+      { id: 'engineering', label: 'Engenharia', icon: Route, active: engineeringOpen && !engineeringMinimized && !adminOpen, shortcut: '4', mobilePrimary: true,
+        onActivate: inMap(() => {
+          if (engineeringOpen && !engineeringMinimized) { closeEngineering(); return; }
+          setPopWorkspaceId(null); setSpliceEditorId(null); setCableView(null); setEditLocation(false); setDraft(null);
+          setEngineeringOpen(true); setEngineeringMinimized(false);
+        }, 'engineering') },
+      { id: 'sandbox', label: 'Sandbox óptico', compactLabel: 'Sandbox', icon: FlaskConical, active: sandboxOpen && !adminOpen, mobilePrimary: true,
+        onActivate: inMap(() => setSandboxOpen(!sandboxOpen), 'sandbox') },
+    ] },
+    { id: 'integrations', label: 'Integrações', entries: [
+      ...(role !== 'viewer' ? [{
+        id: 'integrations', label: 'Integrações', mobilePrimary: true, icon: PlugZap, active: integrationsOpen && !adminOpen,
+        onActivate: inMap(() => {
+          if (integrationsOpen) { setIntegrationsOpen(false); return; }
+          setPopWorkspaceId(null); setSpliceEditorId(null); setCableView(null); setEditLocation(false); setDraft(null);
+          setIntegrationsOpen(true);
+        }, 'integrations'),
+      }] : []),
+      { id: 'netbox', label: 'NetBox', icon: Database, active: netboxOpen && !adminOpen,
+        onActivate: inMap(() => setNetboxOpen(!netboxOpen), 'netbox') },
+      { id: 'radius', label: 'RADIUS', icon: Radio, active: radiusOpen && !adminOpen,
+        onActivate: inMap(() => setRadiusOpen(!radiusOpen), 'radius') },
+      { id: 'correlation', label: 'Correlação', icon: GitFork, active: correlationOpen && !adminOpen,
+        onActivate: inMap(() => setCorrelationOpen(!correlationOpen), 'correlation') },
+    ] },
+  ];
+  if (activeAdmin) navigation.push({
+    id: 'admin', label: 'Administração', entries: [
+      { id: 'users', label: 'Usuários', icon: Users, active: activeAdmin.section === 'users', onActivate: () => activeAdmin.onChange('users') },
+      { id: 'security', label: 'Segurança', icon: ShieldCheck, active: activeAdmin.section === 'security', onActivate: () => activeAdmin.onChange('security') },
+      { id: 'audit', label: 'Auditoria', icon: ScrollText, active: activeAdmin.section === 'audit', onActivate: () => activeAdmin.onChange('audit') },
+    ],
+  });
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
+    <div className={wallActive ? "app-shell video-wall-active" : "app-shell"}>
+      <header className="topbar maps-header">
         <div className="brand" aria-label="SOUL Maps NOC">
           <div className="brand-mark"><Network size={22} strokeWidth={2.25} /></div>
           <span className="brand-word">SOUL <span>Maps</span></span>
           <span className="brand-tag">NOC</span>
           {!role && <span className="local-security-badge" title="Modo local de desenvolvimento: sem autenticação. Não exponha a interface na rede.">Sem login</span>}
         </div>
-        <SearchBox onSelect={locate} inventoryResults={inventoryResults} inventoryOnly={Boolean(project || gisScope.site || gisScope.olt || gisScope.pon)} allowDemo={showingDemo} />
+        {!adminOpen && <SearchBox onSelect={locate} inventoryResults={inventoryResults} inventoryOnly={Boolean(project || gisScope.site || gisScope.olt || gisScope.pon)} allowDemo={showingDemo} />}
         <div className="header-actions">
-          <button type="button" className="inventory-toggle" aria-expanded={inventoryOpen} onClick={() => {
-            setRegistration(undefined);
-            if (!inventoryOpen && !inventory) void reloadInventory();
-            setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false); setInventoryOpen(!inventoryOpen);
-          }}><ClipboardList size={16} /> Inventário</button>
-          <button type="button" className="inventory-toggle" aria-label="Lixeira do inventário" aria-expanded={trashOpen}
-            onClick={() => setTrashOpen(true)}><Trash2 size={16} /><span>Lixeira</span></button>
-          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Zabbix" aria-expanded={monitoringOpen}
-            onClick={() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null)}><Activity size={16} /><span>Zabbix</span></button>
-          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="NetBox" aria-expanded={netboxOpen}
-            onClick={() => {
-              setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null);
-              setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false);
-              setNetboxOpen(!netboxOpen);
-            }}><Database size={16} /><span>NetBox</span></button>
-          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="RADIUS" aria-expanded={radiusOpen} onClick={() => {
-            setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setCorrelationOpen(false); setRadiusOpen(!radiusOpen);
-          }}><Radio size={16} /><span>RADIUS</span></button>
-          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Correlação" title="Correlação" aria-expanded={correlationOpen} onClick={() => {
-            setSandboxOpen(false); setNocOpen(false); setNocFilters(noFilters); setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(!correlationOpen);
-          }}><GitFork size={16} /><span>Correlação</span></button>
-          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Painel NOC" title="Painel NOC" aria-expanded={nocOpen} onClick={() => {
-            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false); setCorrelationOpen(false);
-            if (nocOpen) setNocFilters(noFilters);
-            setSandboxOpen(false); setNocOpen(!nocOpen);
-          }}><Gauge size={16} /><span>Painel NOC</span></button>
-          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Sandbox óptico" title="Sandbox óptico" aria-expanded={sandboxOpen} onClick={() => {
-            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
-            setCorrelationOpen(false); setNocOpen(false); setNocFilters(noFilters); setSandboxOpen(!sandboxOpen);
-          }}><FlaskConical size={16} /><span>Sandbox</span></button>
-          <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Engenharia" title="Engenharia" aria-expanded={engineeringOpen && !engineeringMinimized} onClick={() => {
-            if (engineeringOpen && !engineeringMinimized) { closeEngineering(); return; }
-            setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
-            setCorrelationOpen(false); setNocOpen(false); setSandboxOpen(false); setNetboxOpen(false); setNocFilters(noFilters);
-            setPopWorkspaceId(null); setSpliceEditorId(null); setCableView(null); setEditLocation(false); setDraft(null);
-            setEngineeringOpen(true); setEngineeringMinimized(false);
-          }}><Route size={16} /><span>Engenharia</span></button>
-          {role !== 'viewer' && <button type="button" className="inventory-toggle zabbix-toggle" aria-label="Integrações" title="Integrações" aria-expanded={integrationsOpen}
-            onClick={() => {
-              if (integrationsOpen) { setIntegrationsOpen(false); return; }
-              setDrawer(false); setPicker(null); setInventoryOpen(false); setMonitoringOpen(false); setRadiusOpen(false);
-              setCorrelationOpen(false); setNocOpen(false); setSandboxOpen(false); setNetboxOpen(false); setNocFilters(noFilters);
-              setPopWorkspaceId(null); setSpliceEditorId(null); setCableView(null); setEditLocation(false); setDraft(null);
-              setTrashOpen(false); closeEngineering(); setIntegrationsOpen(true);
-            }}><PlugZap size={16} /><span>Integrações</span></button>}
           {showingDemo && <div className="environment"><span />Dados fictícios</div>}
+          <ThemeControl />
+          <button type="button" className="maps-menu-trigger" id="maps-menu-trigger" aria-label="Mostrar menu principal"
+            aria-expanded={mobileNavOpen} aria-controls="maps-navigation" onClick={() => setMobileNavOpen(open => !open)}><Menu size={20} /></button>
         </div>
       </header>
 
-      <div className="workspace">
-        <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''}`} aria-label="Camadas e importação">
+      <div className="maps-shell-workspace">
+        <NavigationShell groups={navigation} mobileOpen={mobileNavOpen} onDismiss={() => setMobileNavOpen(false)}
+          shortcutsEnabled={!wallActive && !picker && !draft && !archiveTarget && !trashOpen && !cableView && !spliceEditorId && !popWorkspaceId} />
+        {adminOpen && <div className="maps-admin-content">{activeAdmin?.content}</div>}
+        <div className="workspace" hidden={adminOpen}>
+        <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''} ${desktopLayers ? '' : 'sidebar-hidden'}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
             <div className="sidebar-title-icon"><Layers3 size={18} /></div>
             <div><h2>Camadas da rede</h2><p>{activeLayers} de {layerCategories.length} visíveis</p></div>
@@ -940,7 +1091,13 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           <div className="sidebar-footer"><MapPin size={15} /><span>{showingDemo ? "São Paulo, Brasil" : "Inventário"}</span><span className="sidebar-footer-code">FTTH</span></div>
         </aside>
 
-        <main className="map-panel" aria-label="Mapa da rede">
+        <main className={wallActive ? "map-panel video-wall" : "map-panel"} aria-label={wallActive ? "Videowall da rede" : "Mapa da rede"}
+          data-layout={wallActive ? wallLayout : undefined} data-cards={wallActive ? wallCards : undefined}>
+          {wallActive && <VideoWall snapshot={nocData} source={wallFeed} now={wallNow} localMode={!role} onSettings={configureWall}
+            onClose={() => setWallOpen(false)} onFit={() => {
+              if (network && network.nodes.length + network.lines.length) map.current?.fit({ type: 'FeatureCollection', features: [...network.nodes, ...network.lines] });
+              else map.current?.home();
+            }} />}
           <div className="map-header">
             <div className="map-heading">
               <div className="breadcrumbs">Operações <ChevronRight size={13} /> <span>Mapa</span></div>
@@ -959,7 +1116,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
                   if (!demoEnabled && network && network.nodes.length + network.lines.length) {
                     map.current?.fit({ type: 'FeatureCollection', features: [...network.nodes, ...network.lines] });
                   } else map.current?.home();
-                  setSearchPoint(null); setSelection(null);
+                  setSearchPoint(null); setSelection(null); setInspectorOpen(false);
                 }}><Crosshair size={18} /></button>
               </div>
               <div className="tool-group draw-tools">
@@ -991,22 +1148,25 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           </section>
 
           <div className="map-viewport">
-            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={visible} clustering={clustering} imports={mapImports} paths={paths}
-              draft={picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} networkStatus={networkStatus} trace={tracedFeatures} suspects={mapSuspects} backboneTraffic={traffic} heatmap={heatmap} preventive={preventiveLayer} maintenance={maintenanceMap} terminalPick={picker?.kind === 'terminal' ? cableTerminals : undefined}
-              cableAction={picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
-              onCableVertex={(index, point) => setPicker(current => {
+            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={wallActive ? wallVisible : visible} clustering={clustering} imports={wallActive ? noWallImports : mapImports} paths={wallActive ? noWallPaths : paths}
+              draft={wallActive ? null : picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
+              network={network} networkStatus={wallActive ? wallStates : networkStatus} trace={wallActive ? null : tracedFeatures}
+              suspects={wallActive ? null : mapSuspects} backboneTraffic={wallActive ? null : traffic}
+              heatmap={wallActive ? null : heatmap} preventive={wallActive ? null : preventiveLayer}
+              maintenance={wallActive ? null : maintenanceMap} terminalPick={!wallActive && picker?.kind === 'terminal' ? cableTerminals : undefined}
+              cableAction={!wallActive && picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
+              onCableVertex={wallActive ? undefined : (index, point) => setPicker(current => {
                 if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;
                 if (!point) return { ...current, selected: index, action: 'select' };
                 return { ...current, selected: index, action: 'select',
                   previous: [...(current.previous ?? []).slice(-24), current.points],
                   points: current.points.map((value, i) => i === index ? point : value) };
               })}
-              onPick={picker && picker.kind !== 'terminal' ? pickLocation : null}
-              searchPoint={searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={handleSelection}
-              onVertex={vertex} onNotice={(text, error) => setNotice({ text, error })}
+              onPick={!wallActive && picker && picker.kind !== 'terminal' ? pickLocation : null}
+              searchPoint={wallActive ? null : searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={wallActive ? ignoreWallEdit : handleSelection}
+              onVertex={wallActive ? ignoreWallEdit : vertex} onNotice={(text, error) => setNotice({ text, error })}
               onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })}
-              onContextMenu={(payload) => { if (!picker && !geogridPreview) setContextMenu(payload); }} />
+              onContextMenu={wallActive ? undefined : (payload) => { if (!picker && !geogridPreview) setContextMenu(payload); }} />
 
             {notice && <div className={`notice ${notice.error ? 'notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
               {!notice.error && <Check size={16} />}<span>{notice.text}</span>
@@ -1087,7 +1247,43 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
               <button type="button" role="menuitem" onClick={() => editTarget(contextMenu.selection, 'move')}><MoveRight size={15} /> Mover</button>
               <button type="button" role="menuitem" className="context-menu-danger" onClick={() => deleteTarget(contextMenu.selection)}><Trash2 size={15} /> Excluir</button>
             </section>}
-            {!draft && selection && (
+            {canInspect && inventoryIndex && inspectorTarget && inspectorItem &&
+              <NetworkInspector index={inventoryIndex} target={inspectorTarget} history={networkHistory}
+                onVisit={inspect} onHistory={inspectorHistory} onClose={() => setInspectorOpen(false)}
+                onLocate={('point' in inspectorItem && inspectorItem.point) || ('geometry' in inspectorItem && inspectorItem.geometry)
+                  ? () => {
+                    if ('point' in inspectorItem && inspectorItem.point) {
+                      setSearchPoint(inspectorItem.point); map.current?.locate(inspectorItem.point);
+                    } else if ('geometry' in inspectorItem && inspectorItem.geometry) {
+                      setSearchPoint(null);
+                      map.current?.fit({ type: 'FeatureCollection', features: [
+                        { type: 'Feature', properties: {}, geometry: inspectorItem.geometry },
+                      ] });
+                    }
+                  } : undefined}>
+                {inspectorTarget.kind === 'site' && <button className="inv-secondary" type="button"
+                  onClick={() => openPop(inspectorTarget.id, {})}>Abrir ambiente do POP</button>}
+                {inspectorTarget.kind === 'asset' && (() => {
+                  const asset = inventoryIndex.assets.get(inspectorTarget.id);
+                  if (asset?.kind === 'cto' || asset?.kind === 'splice') return <button className="inv-secondary" type="button"
+                    onClick={() => openBoxSheet(asset.id)}>Abrir ficha óptica</button>;
+                  const siteId = asset?.site_id;
+                  if (asset && siteId != null && inventoryIndex.sites.has(siteId)) return <button className="inv-secondary" type="button"
+                    onClick={() => openPop(siteId, { assetId: asset.id, rackId: asset.kind === 'rack'
+                      ? asset.id : inventoryIndex.assetRack(asset.id)?.id })}>
+                    {asset.kind === 'rack' ? 'Abrir visão do rack' : 'Abrir equipamento no POP'}</button>;
+                  return null;
+                })()}
+                {inspectorTarget.kind === 'port' && role !== 'viewer' && role !== 'operator' &&
+                  inventoryIndex.ports.get(inspectorTarget.id)?.kind !== 'ethernet' &&
+                  <button className="inv-secondary" type="button" onClick={() => setPortDetailId(inspectorTarget.id)}>Abrir ficha da porta</button>}
+                {inspectorTarget.kind === 'cable' && <button className="inv-secondary" type="button"
+                  onClick={() => setCableView({ id: inspectorTarget.id })}>Abrir diagrama do cabo</button>}
+                {inspectorHost && <div className="map-zabbix-state"><StateBadge state={inspectorHost.status} />
+                  {inspectorHost.host_id && <button className="inv-secondary" type="button"
+                    onClick={() => openMonitoring(inspectorHost.host_id)}>Ver telemetria</button>}</div>}
+              </NetworkInspector>}
+            {!canInspect && !draft && selection && (
               <section className="selection-view" aria-label="Detalhes do elemento">
                 <span className="selection-icon" style={{ color: selectionColor }}><MapPin size={18} /></span>
                 <div><h2>{selection.name}</h2><p>{selection.detail}</p>
@@ -1103,7 +1299,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
                 <button className="plain-button" type="button" aria-label="Fechar detalhes" onClick={() => setSelection(null)}><X size={17} /></button>
               </section>
             )}
-            {!draft && !selection && inspectedPath && (
+            {!canInspect && !draft && !selection && inspectedPath && (
               <section className="selection-view path-summary" aria-label="Último traçado">
                 <span className="selection-icon">{inspectedPath.kind === 'measure' ? <Ruler size={18} /> : <Route size={18} />}</span>
                 <div><h2>{inspectedPath.kind === 'measure' ? 'Distância medida' : 'Rota desenhada'}</h2><p>{distance}</p></div>
@@ -1180,15 +1376,16 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
-        {popWorkspaceId && inventory && <PopWorkspace data={inventory} siteId={popWorkspaceId} canConfigurePorts={role !== 'operator'} canEditEquipment={role !== 'viewer'}
+        {popWorkspaceId && inventory && <PopWorkspace key={popWorkspaceId} data={inventory} siteId={popWorkspaceId}
+          initialRackId={popFocus.rackId} initialAssetId={popFocus.assetId} explore={inspectorOpen} canConfigurePorts={role !== 'operator' && role !== 'viewer'} canEditEquipment={role !== 'viewer'}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
           <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}:${spliceReloadKey}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}
-          onOpenCable={(id, fiberId) => setCableView({ id, fiberId })}
+          onOpenCable={(id, fiberId) => { inspect({ kind: 'cable', id }); setCableView({ id, fiberId }); }}
           onTraceFiber={(id, fiberId) => setCableView({ id, fiberId, autoTrace: true })}
           onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
             const features = traceGeometry({ steps });
-            setSpliceTrace(features); setSpliceEditorId(null); setNocOpen(false); setInventoryOpen(false);
+            setSpliceTrace(features); setSpliceEditorId(null); setNocOpen(false); setInventoryOpen(false); setInspectorOpen(false);
             map.current?.fit(features);
           }} /></Suspense>}
         {diagramCable && inventory && <Suspense fallback={null}>
@@ -1201,10 +1398,12 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             onInitialized={role !== 'viewer' ? async () => { await reloadInventory(); setSpliceReloadKey(key => key + 1); } : undefined}
             onEdit={role !== 'viewer' ? mode => openCableEdit(diagramCable, mode) : undefined} onClose={() => setCableView(null)}
             onBox={(id, fiberId) => {
+              inspect({ kind: 'asset', id });
               setCableView(null); setSelection(null); setInventoryOpen(false); setNocOpen(false);
               setSpliceFiberId(fiberId); setSpliceView('editor'); setSpliceEditorId(id);
             }}
             onMap={features => {
+              setInspectorOpen(false);
               setCableView(null); setSelection(null); setSpliceEditorId(null); setInventoryOpen(false); setNocOpen(false);
               setTrace(null); setSpliceTrace(features); map.current?.fit(features);
             }} />
@@ -1213,6 +1412,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
           onArchived={() => { void reloadInventory(); setNotice({ text: 'Registro arquivado na lixeira.' }); }} />}
         {trashOpen && <TrashPanel role={role} onClose={() => setTrashOpen(false)}
           onChanged={() => void reloadInventory()} />}
+        </div>
       </div>
     </div>
   );

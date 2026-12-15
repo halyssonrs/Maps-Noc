@@ -25,6 +25,9 @@ import { portLabel, requestInventory, resolveCatalogCode, type Asset, type Asset
 interface Props {
   data: Inventory;
   siteId: number;
+  initialRackId?: number;
+  initialAssetId?: number;
+  explore?: boolean;
   canConfigurePorts?: boolean;
   canEditEquipment?: boolean;
   onClose: () => void;
@@ -115,14 +118,14 @@ function portAsset(data: Inventory, portId: number): Asset | undefined {
   return port ? data.assets.find(({ id }) => id === port.asset_id) : undefined;
 }
 
-export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEquipment = true, onClose, onReload }: Props) {
+export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, explore, canConfigurePorts = true, canEditEquipment = true, onClose, onReload }: Props) {
   const leds = usePortLeds(data, siteId);
   const [detailPort, setDetailPort] = useState<number | null>(null);
-  const [tab, setTab] = useState<Tab>('visao');
+  const [tab, setTab] = useState<Tab>(initialAssetId && !initialRackId ? 'equipamentos' : 'visao');
   const [query, setQuery] = useState('');
   const [archiveTarget, setArchiveTarget] = useState<DeletionTarget | null>(null);
-  const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
-  const [activeRackId, setActiveRackId] = useState<number | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<number | null>(initialAssetId ?? null);
+  const [activeRackId, setActiveRackId] = useState<number | null>(initialRackId ?? null);
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
   const [duplicateAsset, setDuplicateAsset] = useState<Asset | null>(null);
@@ -476,6 +479,8 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
           <div><span className="pop-kicker">POP / ambiente interno</span><h1>{pop.code}</h1><p>{pop.name}{pop.city ? ` · ${pop.city}` : ''}</p>{!pop.geometry && <p>Localização pendente · editar no Inventário</p>}</div>
         </div>
         <div className="pop-header-actions">
+          {explore && <button type="button" className="inv-secondary" onClick={onClose}>
+            <Network size={15} /> Explorar vínculos no mapa</button>}
           <span className="pop-stat"><strong>{popAssets.length}</strong><span>equipamentos</span></span>
           <button type="button" className="inv-secondary" onClick={() => void reload()}><RefreshCw size={15} /> Atualizar</button>
           <button type="button" className="inv-primary" onClick={() => openEquipment('olt')}><Plus size={16} /> Novo equipamento</button>

@@ -1,3 +1,4 @@
+import type { NetworkTarget } from './networkInspector';
 import { hardwareSprite } from './hardwareMapSymbols';
 import { markerHousingColor } from './assetMapSymbols';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
@@ -18,11 +19,9 @@ export interface NetworkInfo {
   operational_status?: MapState;
 }
 
-export interface SearchResult {
-  label: string;
-  detail: string;
-  coordinate: Coordinate;
-}
+export type SearchResult = { label: string; detail: string } & (
+  { coordinate: Coordinate; target?: never } | { target: NetworkTarget; coordinate?: never }
+);
 
 export const center: Coordinate = [-46.6108, -23.5512];
 

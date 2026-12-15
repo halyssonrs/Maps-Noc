@@ -10,4 +10,4 @@
 .preventive-dot { fill: #24a4c3; }
 .preventive-graph figcaption { font-size: .8rem; display: flex; flex-wrap: wrap; gap: .5rem; }
 .preventive-legend-estimate { padding-left: .5rem; border-left: 3px dashed #d68e19; }
-.preventive-map-key { font-size: .85rem; color: #a981fc; font-weight: 650; }
+.preventive-map-key { font-size: .85rem; color: var(--violet); font-weight: 650; }

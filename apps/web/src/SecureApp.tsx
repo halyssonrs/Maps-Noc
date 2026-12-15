@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { LogOut, Network, ScrollText, Users, ShieldCheck } from 'lucide-react';
-import { App } from './App';
+import { LogOut, Network } from 'lucide-react';
+import { App, type AdminSection } from './App';
 import { UsersPanel } from './users/UsersPanel';
 import { SecurityCenter } from './users/SecurityCenter';
 import { stateLabels, type EquipmentState } from './monitoring';
+import { ThemeControl } from './ThemeControl';
 
 type Account = { username: string; role: 'admin' | 'operator' | 'viewer' };
 type Summary = { states: Partial<Record<EquipmentState, number>>; last_success: number | null; collection_failed: boolean };
@@ -85,7 +86,7 @@ export function SecureApp() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [factorRequired, setFactorRequired] = useState(false);
-  const [section, setSection] = useState<'map' | 'audit' | 'users' | 'security'>('map');
+  const [section, setSection] = useState<AdminSection>('map');
 
   const sessionRevision = useRef(0);
   const check = useCallback(async () => {
@@ -184,7 +185,10 @@ export function SecureApp() {
   if (!ready || !account) {
     return <main className="ops-login">
       <section className="ops-card inv-stack">
-        <div className="brand-mark"><Network size={23} /></div>
+        <div className="ops-login-title">
+          <div className="brand-mark"><Network size={23} /></div>
+          <ThemeControl />
+        </div>
         <h1>SOUL Maps NOC</h1>
         {!ready ? <p role="status">Verificando sessão…</p> :
           <form className="inv-form" onSubmit={event => void login(event)}>
@@ -196,7 +200,7 @@ export function SecureApp() {
                 autoCapitalize="off" spellCheck={false} maxLength={64} required autoFocus /></label>
             </>}
             {error && <p className="inv-error" role="alert">{error}</p>}
-            <button className="inv-secondary" disabled={busy}>Entrar</button>
+            <button className="inv-primary" disabled={busy}>Entrar</button>
           </form>}
       </section>
     </main>;
@@ -205,18 +209,15 @@ export function SecureApp() {
     <header className="ops-bar">
       <span><strong>{account.username}</strong> · {roles[account.role]}</span>
       <div className="inv-tabs">
-        {account.role === 'admin' && <>
-          <button aria-pressed={section === 'users'} onClick={() => setSection(section === 'users' ? 'map' : 'users')}><Users size={15} />{section === 'users' ? 'Voltar ao mapa' : 'Usuários'}</button>
-          <button aria-pressed={section === 'security'} onClick={() => setSection(section === 'security' ? 'map' : 'security')}><ShieldCheck size={15}/>{section === 'security' ? 'Voltar ao mapa' : 'Segurança'}</button>
-          <button aria-pressed={section === 'audit'} onClick={() => setSection(section === 'audit' ? 'map' : 'audit')}><ScrollText size={15} />{section === 'audit' ? 'Voltar ao mapa' : 'Auditoria'}</button>
-        </>}
+        {account.role === 'viewer' && <ThemeControl />}
         <button disabled={busy} onClick={() => void logout()}><LogOut size={15} /> Sair</button>
       </div>
     </header>
     {error && <p className="inv-error" role="alert">{error}</p>}
     {account.role === 'viewer' ? <Overview /> :
-      account.role === 'admin' && section === 'users' ? <UsersPanel /> :
-      account.role === 'admin' && section === 'audit' ? <AuditLog /> :
-      account.role === 'admin' && section === 'security' ? <SecurityCenter /> : <App role={account.role} />}
+      <App key={account.username} role={account.role} adminNavigation={account.role === 'admin' ? {
+        section, onChange: setSection,
+        content: section === 'users' ? <UsersPanel /> : section === 'audit' ? <AuditLog /> : section === 'security' ? <SecurityCenter /> : null,
+      } : undefined} />}
   </div>;
 }
