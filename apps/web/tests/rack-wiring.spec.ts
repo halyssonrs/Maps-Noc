@@ -13,6 +13,7 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
       { ...asset, id: 4, kind: 'dio', code: 'DIO-TESTE', mount_id: 2, slot: 4 },
       { ...asset, id: 5, kind: 'switch', code: 'SW-TESTE', mount_id: 2, slot: 1 },
       { ...asset, id: 6, kind: 'router', code: 'MIKROTIK-TESTE', mount_id: 2, slot: 2 },
+      { ...asset, id: 7, kind: 'switch', code: 'SW-TESTE-B', mount_id: 2, slot: 3 },
     ],
     ports: [
       { id: 10, asset_id: 3, label: 'PON 1', kind: 'pon', direction: 'out' },
@@ -26,10 +27,17 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
       { id: 18, asset_id: 6, label: 'Ether 1', kind: 'ethernet', direction: 'in' },
       { id: 19, asset_id: 5, label: 'SFP 3', kind: 'optical', direction: 'out' },
       { id: 20, asset_id: 6, label: 'SFP 1', kind: 'optical', direction: 'in' },
+      { id: 21, asset_id: 5, label: '100GE0/0/1', kind: 'optical', direction: 'out', module_profile_label:'QSFP28 100G LR4' },
+      { id: 22, asset_id: 7, label: '100GE0/0/1', kind: 'optical', direction: 'out', module_profile_label:'QSFP28 100G LR4' },
+      { id: 23, asset_id: 5, label: 'RJ45 2', kind: 'ethernet', direction: 'out' },
+      { id: 24, asset_id: 7, label: 'RJ45 1', kind: 'ethernet', direction: 'out' },
+      { id: 25, asset_id: 5, label: '100GE0/0/2', kind: 'optical', direction: 'out' },
     ],
     cables: [], cable_templates: [], fibers: [], links, customers: [], services: [], ctos: [], backbone: [],
     equipment_templates: [{ id: 40, code: 'COR-FICTICIO', name: 'Cordão OS2 SC-APC', kind: 'patch_cord',
-      ports: [{ kind: 'optical', direction: 'in' }, { kind: 'optical', direction: 'out' }] }],
+      ports: [{ kind: 'optical', direction: 'in' }, { kind: 'optical', direction: 'out' }] },
+      { id: 41, code: 'COR-FICTICIO-LC', name: 'Cordão OS2 LC-UPC duplex', kind: 'patch_cord',
+        ports: [{kind:'optical',direction:'in'},{kind:'optical',direction:'out'}] }],
   };
   await page.route('**/api/v1/inventory', route => route.fulfill({ json: inventory }));
   await page.route('**/api/v1/inventory/rack-links', async route => {
@@ -37,12 +45,12 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
     const payload = route.request().postDataJSON();
     const [up, down, model, notes] = [
       [10, 12, 40, 'Cordão 2 m'], [15, 14, 40, ''], [16, 17, 40, ''],
-      [19, 20, 40, ''], [13, 18, null, ''],
+      [19, 20, 40, ''], [13, 18, null, ''], [21, 22, 41, ''], [23, 24, null, ''],
     ][links.length];
     expect(payload).toMatchObject({ kind: 'patch', upstream_port_id: up, downstream_port_id: down, cord_template_id: model,
       fiber_id: null, notes });
     const id = 77 + links.length;
-    links.push({ id, ...payload, cord_model_name: model ? 'Cordão OS2 SC-APC' : null });
+    links.push({ id, ...payload, cord_model_name: model===41 ? 'Cordão OS2 LC-UPC duplex' : model ? 'Cordão OS2 SC-APC' : null });
     await route.fulfill({ status: 201, json: { id } });
   });
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
@@ -63,7 +71,7 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
   const from = board.getByRole('button', { name: 'OLT-TESTE · PON 1 · sem vínculo' });
   const to = board.getByRole('button', { name: 'DIO-TESTE · Frente 01 · sem vínculo' });
   await from.click();
-  await board.getByRole('button', { name: /RJ45 1/ }).click();
+  await board.getByRole('button', { name: 'SW-TESTE · RJ45 1 · sem vínculo', exact:true }).click();
   await expect(board.getByRole('alert')).toContainText('não é compatível');
   await expect(board.getByRole('button', { name: 'Confirmar ligação' })).toBeDisabled();
   await to.click();
@@ -96,8 +104,30 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
     await board.getByRole('button', { name: 'Confirmar ligação' }).click();
     await expect(board.locator(`path[data-wire-link="${78 + index}"]`)).toBeVisible();
   }
-  expect(links).toHaveLength(5);
   await expect(board.getByText('MIKROTIK-TESTE · Ether 1 · Cabo Ethernet')).toBeVisible();
+  // Same-kind switches with generated "out" ports remain bidirectional.
+  await board.getByLabel('Tipo de cabo').selectOption('optical');
+  await board.getByLabel('Buscar modelo').fill('LC-UPC');
+  await board.getByLabel('Modelo do cordão').selectOption('41');
+  const firstSwitch=board.getByRole('button',{name:'SW-TESTE · 100GE0/0/1 · sem vínculo',exact:true});
+  const secondSwitch=board.getByRole('button',{name:'SW-TESTE-B · 100GE0/0/1 · sem vínculo',exact:true});
+  await firstSwitch.click();
+  await board.getByRole('button',{name:'SW-TESTE · 100GE0/0/2 · sem vínculo',exact:true}).click();
+  await expect(board.getByRole('alert')).toContainText('não é compatível');
+  await expect(board.getByRole('button',{name:'Confirmar ligação'})).toBeDisabled();
+  await secondSwitch.click();
+  await expect(board.locator('path[data-wire-draft]')).toBeVisible();
+  expect(links).toHaveLength(5);
+  await board.getByRole('button',{name:'Confirmar ligação'}).click();
+  await expect(board.locator('path[data-wire-link="82"]')).toBeVisible();
+  await expect(board.getByRole('button',{name:'SW-TESTE-B · 100GE0/0/1 · vinculada',exact:true})).toBeVisible();
+  await board.getByLabel('Tipo de cabo').selectOption('ethernet');
+  await board.getByRole('button',{name:'SW-TESTE-B · RJ45 1 · sem vínculo',exact:true}).click();
+  await board.getByRole('button',{name:'SW-TESTE · RJ45 2 · sem vínculo',exact:true}).click();
+  await board.getByRole('button',{name:'Confirmar ligação'}).click();
+  await expect(board.locator('path[data-wire-link="83"]')).toBeVisible();
+  expect(links).toHaveLength(7);
+  await expect(board.getByText('SW-TESTE · RJ45 2 · Cabo Ethernet')).toBeVisible();
   await board.screenshot({ path: testInfo.outputPath('rack-cabeamento.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(board.getByRole('button', { name: /OLT-TESTE · PON 1 · vinculada/ })).toBeVisible();

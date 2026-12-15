@@ -293,7 +293,7 @@ O Esquema óptico do POP mostra as portas registradas e permite abrir a conexão
 
 ### Cabeamento interativo no rack
 
-A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. Desenha a prévia antes de confirmar ligações OLT → DIO/ODF, mostra os vínculos nas portas e compartilha o mesmo inventário com o Esquema óptico. Agora também registra uplinks ópticos ou Ethernet entre switch e OLT/roteador, e ópticos entre switch e DIO/ODF, com a migração 035. A PON continua reservada ao fluxo óptico OLT–DIO/ODF. O editor não inventa roteamento físico.
+A vista Cabeamento reaproveita as montagens do rack e o catálogo de cordões. Desenha a prévia antes de confirmar ligações OLT → DIO/ODF, mostra os vínculos nas portas e compartilha o mesmo inventário com o Esquema óptico. Agora também registra uplinks ópticos ou Ethernet entre switches distintos, switch e OLT/roteador, e ópticos entre switch e DIO/ODF, com a migração 035. A PON continua reservada ao fluxo óptico OLT–DIO/ODF. O editor não inventa roteamento físico.
 
 ### Gabinete físico do rack inspirado no Packet Tracer
 
@@ -650,3 +650,8 @@ Validação: 13 testes de interface selecionados passaram (dois testes longos re
 Alinhar aliases visuais e físicos do S6730-H24X6C e hEX RB750Gr3. Distinguir foto de inventário, apresentar opção de geração confirmada para modelo reconhecido ou catálogo explícito e preservar as portas existentes. Nenhum preenchimento por aproximação ou escrita no NetBox.
 
 Validação: 37 testes API selecionados em banco descartável PostgreSQL/PostGIS, 6 testes de interface selecionados (incluindo confirmação de geração e proteção de modelo desconhecido) e build/Compose aprovados. Não houve acesso à instalação operacional.
+
+### Correção de ligação entre switches
+Permitir documentação de cordões ópticos e Ethernet entre switches distintos na mesma face/POP, sem exigir direção IN em interfaces bidirecionais. Preservar validações de ocupação, tipo, catálogo e ciclo no grafo de portas. Nenhuma migração ou configuração de equipamento.
+
+Validação: 38 testes API selecionados em PostgreSQL/PostGIS descartável, 4 testes de interface (incluindo confirmação do cordão em dois switches e Ethernet), build e Compose aprovados. Sem acesso à instalação operacional.

@@ -35,7 +35,10 @@ def rack_patch_media(up, down):
             and down["asset_kind"] in ("dio", "odf") and down["kind"] == "optical"
             and (up["direction"], down["direction"]) == ("out", "in")):
         return "optical"
-    if "switch" not in kinds or len(kinds) != 2 or not kinds <= {"switch", "olt", "router", "dio", "odf"}:
+    # Two distinct switches are legitimate peers, including two face
+    # ports documented as "out" on bidirectional network interfaces.
+    # Same asset, different POP and internal editor ports were rejected above.
+    if "switch" not in kinds or not kinds <= {"switch", "olt", "router", "dio", "odf"}:
         return None
     if up["kind"] == down["kind"] == "optical":
         return "optical"

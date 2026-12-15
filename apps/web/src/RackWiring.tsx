@@ -10,7 +10,7 @@ type Device = { asset: Asset; unit: number | null; height: number };
 type Anchor = { x: number; y: number };
 type Medium = 'optical' | 'ethernet';
 const panels = new Set(['dio', 'odf']);
-const uplinkPeers = new Set(['olt', 'router', ...panels]);
+const uplinkPeers = new Set(['switch', 'olt', 'router', ...panels]);
 
 export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule }: {
   data: Inventory; devices: Device[]; leds: PortLeds; onConfigureModule?: (id: number) => void; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
@@ -153,7 +153,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   return <section className="rack-wiring" aria-label="Editor de cabeamento do rack">
     <header className="rack-wire-title">
       <div><h3><Cable size={18} /> Cabeamento do rack</h3>
-      <p>Escolha o cabo e clique em duas portas compatíveis. Switch ↔ OLT (uplink), MikroTik/roteador ou DIO/ODF.</p></div>
+      <p>Escolha o cabo e clique em duas portas compatíveis. Switch ↔ switch, OLT (uplink), MikroTik/roteador ou DIO/ODF.</p></div>
       <span>{drawable.length} {drawable.length === 1 ? 'ligação nesta face' : 'ligações nesta face'}</span>
     </header>
     <div className="rack-wire-tools">
