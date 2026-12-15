@@ -1,0 +1,61 @@
+# Temporary validation branch only; no production credentials or deployment.
+name: Validate trash bulk (test branch)
+on:
+  push:
+    branches: [test/esvaziar-lixeira-20261215]
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: soul_admin
+          POSTGRES_DB: soul_maps_noc
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_INITDB_ARGS: --locale=C.utf8 --encoding=UTF8
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U soul_admin -d soul_maps_noc" --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install test requirements
+        run: python -m pip install -r apps/api/requirements.txt pytest
+      - name: Bootstrap disposable database and migrate
+        env:
+          PGPASSWORD: test-password
+        run: |
+          set -euo pipefail
+          command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          sed "s@/opt/soul@$PWD/infra/db@g" infra/db/bootstrap.sql | SOUL_INVENTORY_DEMO=true psql -h 127.0.0.1 -U soul_admin -d soul_maps_noc -X -v ON_ERROR_STOP=1
+          sed "s@/opt/soul@$PWD/infra/db@g;s@cat /run/secrets/inventory_db_password@printf test-password@g" infra/db/inventory-upgrade.sql | psql -h 127.0.0.1 -U soul_admin -d soul_maps_noc -X -v ON_ERROR_STOP=1 -v load_demo=true
+      - name: Test bulk deletion in disposable database
+        working-directory: apps/api
+        env:
+          PYTHONPATH: .
+          SOUL_INVENTORY_TEST_DB: "1"
+          SOUL_DATABASE_URL: postgresql://soul_admin:test-password@127.0.0.1:5432/soul_maps_noc
+        run: python -m pytest -q tests/test_trash_bulk.py
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm test -- --reporter=line tests/trash-bulk.spec.ts
+      - name: Validate Compose
+        working-directory: .
+        run: docker compose --profile inventory config --quiet
