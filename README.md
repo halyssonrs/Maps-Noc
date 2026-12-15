@@ -1042,3 +1042,12 @@ coordenadas, portas, montagens e conexões não são sobrescritos; pendências
 e falhas aparecem no painel NetBox. A migração 048 mantém o último resultado,
 e o navegador recarrega o inventário após uma alteração automática.
 [Ativação, limites e recuperação](docs/netbox-sincronizacao.md).
+
+### Limpar e reimportar NetBox (049)
+
+Administradores podem abrir **NetBox → Limpar importação**, selecionar
+POPs vinculados e revisar quais equipamentos importados serão enviados à
+lixeira, quais referências órfãs serão liberadas e quais cadastros locais
+serão preservados. Nenhuma exclusão física definitiva, cabo/ligação local
+ou alteração no NetBox é feita. O coletor aguarda nova importação confirmada
+do POP limpo. [Procedimento e limites](docs/netbox-limpeza.md).

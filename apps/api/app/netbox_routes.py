@@ -11,7 +11,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi import status as http_status
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, PositiveInt, StringConstraints, field_validator
 from psycopg import Connection
 from psycopg import errors as psycopg_errors
 
@@ -20,6 +20,7 @@ from .netbox_client import NetBoxAuthError, NetBoxClient, NetBoxError, NetBoxNot
 from .netbox_service import check_remote_preview, create_preview, get_netbox_client, site_overview
 from .netbox_review import STATES
 from .netbox_periodic import status as periodic_status
+from .netbox_reset import reset_sites, plan_reset, apply_reset
 from .netbox_sync import (
     OBJECT_ACTIONS,
     OBJECT_TYPES,
@@ -93,6 +94,51 @@ def status(client: NetBox) -> dict[str, Any]:
         "version": info.get("netbox_version"),
         "error": None,
     }
+
+
+class ResetRequest(BaseModel):
+    site_ids: list[PositiveInt] = Field(min_length=1,max_length=20)
+
+
+class ResetApplyRequest(ResetRequest):
+    token: Token
+    confirmation: str = Field(min_length=6,max_length=6)
+
+
+def require_reset_admin(request: Request):
+    account = getattr(request.state,"account",{})
+    if account.get("role")!="admin":
+        raise HTTPException(403,"Apenas administradores podem limpar uma importação.")
+    return account.get("id")
+
+
+@router.get("/reset/sites")
+def reset_site_list(request:Request,db:Database):
+    require_reset_admin(request)
+    return {"items":reset_sites(db)}
+
+
+@router.post("/reset/preview")
+def reset_preview(body:ResetRequest,request:Request,db:Database):
+    require_reset_admin(request)
+    try:
+        return plan_reset(db,body.site_ids)
+    except RuntimeError as error:
+        raise HTTPException(409,str(error)) from None
+
+
+@router.post("/reset/apply")
+def reset_apply(body:ResetApplyRequest,request:Request,db:Database):
+    actor=require_reset_admin(request)
+    if body.confirmation!="LIMPAR":
+        raise HTTPException(422,"Confirme digitando LIMPAR.")
+    try:
+        with db.transaction():
+            return apply_reset(db,body.site_ids,body.token,actor,request.state.request_id)
+    except RuntimeError as error:
+        raise HTTPException(409,str(error)) from None
+    except psycopg_errors.DatabaseError:
+        raise HTTPException(409,"A limpeza não foi aplicada. Confira os vínculos e gere nova prévia.") from None
 
 
 @router.get("/periodic")

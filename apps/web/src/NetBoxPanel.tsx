@@ -1,3 +1,4 @@
+import { NetBoxReset } from './NetBoxReset';
 import { Database, RefreshCw, Search, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { NetBoxReviewDetails, netBoxReviewLabels } from './NetBoxReview';
@@ -53,10 +54,10 @@ interface PreviewMeta {
   applied_at: string | null;
 }
 
-export function NetBoxPanel({ onClose, canApply = true, periodic, onApplied }: {
-  onClose: () => void; canApply?: boolean; periodic?: NetBoxPeriodicStatus | null; onApplied?: () => Promise<void>;
+export function NetBoxPanel({ onClose, canApply = true, canReset = true, periodic, onApplied }: {
+  onClose: () => void; canApply?: boolean; canReset?: boolean; periodic?: NetBoxPeriodicStatus | null; onApplied?: () => Promise<void>;
 }) {
-  const [tab, setTab] = useState<'import' | 'imported'>('import');
+  const [tab, setTab] = useState<'import' | 'imported' | 'reset'>('import');
   const [status, setStatus] = useState<NetBoxStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [sites, setSites] = useState<NetBoxSite[]>([]);
@@ -313,6 +314,7 @@ export function NetBoxPanel({ onClose, canApply = true, periodic, onApplied }: {
       <nav className="inv-tabs" aria-label="Seções da integração NetBox">
         <button type="button" aria-pressed={tab === 'import'} onClick={() => setTab('import')}><Upload size={15} /> Importar</button>
         <button type="button" aria-pressed={tab === 'imported'} onClick={() => setTab('imported')}><Database size={15} /> Importados</button>
+        {canApply && canReset && <button type="button" aria-pressed={tab === 'reset'} onClick={()=>setTab('reset')}>Limpar importação</button>}
       </nav>
 
       <div className="inventory-body inv-stack">
@@ -351,6 +353,10 @@ export function NetBoxPanel({ onClose, canApply = true, periodic, onApplied }: {
           <p className="inv-muted">Atualiza nomes seguros e novos equipamentos/racks isolados com modelo conhecido, somente em POPs já confirmados. Alterações físicas existentes, conflitos e remoções exigem revisão.</p>
         </section>
 
+        {tab === 'reset' && canApply && canReset && <NetBoxReset onApplied={async()=>{
+          setMeta(null);setPreview(null);setPreviewId(null);setItems([]);setConfirmed(false);
+          await onApplied?.();
+        }}/>}
         {tab === 'import' && <>
           <section className="netbox-card" aria-label="Estado da fonte NetBox">
             <div className="netbox-card-head">

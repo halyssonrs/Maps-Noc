@@ -98,6 +98,7 @@ class LocalState:
     rack_layouts: dict[int, dict[str, Any]] = field(default_factory=dict)
     rack_placements: list[dict[str, Any]] = field(default_factory=list)
     review_snapshots: dict[tuple[str, int], dict[str, Any]] = field(default_factory=dict)
+    reserved_codes: list[str] = field(default_factory=list)
     connections: dict[int, dict[str, Any]] = field(default_factory=dict)
 
 
@@ -297,6 +298,7 @@ def reconcile_stamp(local: LocalState) -> str:
 
     data = {
         "sites": rows(local.sites),
+        "reserved_codes": sorted(local.reserved_codes),
         "equipment": rows(local.assets),
         "ports": rows(local.ports),
         "templates": rows(local.templates),
@@ -305,8 +307,7 @@ def reconcile_stamp(local: LocalState) -> str:
         "netbox_connections": rows(list(local.connections.values())),
         "review_snapshots": sorted((kind, rid, snapshot) for (kind, rid), snapshot in local.review_snapshots.items()),
         "links": sorted((kind, remote, local_type, local_id)
-                        for (kind, remote), (local_type, local_id) in local.objects.items()
-                        if kind in ("site", "device", "interface", "rack", "connection", "device_type")),
+                        for (kind, remote), (local_type, local_id) in local.objects.items()),
     }
     return hashlib.sha256(json.dumps(data, default=str, sort_keys=True).encode()).hexdigest()
 
@@ -332,6 +333,7 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
     dump = replace(dump, devices=enriched_devices)
     used_codes = {_text(site.get("code")).casefold() for site in local.sites}
     used_codes.update(_text(asset.get("code")).casefold() for asset in local.assets)
+    used_codes.update(_text(code).casefold() for code in local.reserved_codes)
 
     def unique_code(base: str, netbox_id: int) -> str:
         code = _slug(base, f"nb-{netbox_id}")

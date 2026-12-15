@@ -626,3 +626,11 @@ novas unidades isoladas com modelo conhecido entram em transação auditada;
 alterações físicas, vínculos, modelos desconhecidos e ausências não são
 aplicados automaticamente. Painel de último ciclo, pendências, estado antigo e
 atualização do inventário sem F5. [Roteiro](docs/netbox-sincronizacao.md).
+
+### Limpeza controlada e reimportação NetBox (049)
+
+Proveniência persistida para criação (distinta de adoção); prévia por POP
+e confirmação administrativa revalidada sob trava. Equipamentos elegíveis
+vão à lixeira, referências órfãs e dependências exclusivamente NetBox são
+liberadas, cadastros locais protegidos e POPs pausados até nova confirmação.
+Códigos arquivados permanecem reservados. [Guia](docs/netbox-limpeza.md).

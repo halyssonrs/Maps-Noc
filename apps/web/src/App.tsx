@@ -1161,7 +1161,7 @@ export function App({ role }: { role?: 'admin' | 'operator' | 'viewer' } = {}) {
             else openMonitoring(null);
           }} />
         </Suspense>}
-        {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} periodic={netboxPeriodic} onApplied={reloadInventory} />}
+        {netboxOpen && <NetBoxPanel onClose={() => setNetboxOpen(false)} canApply={role !== 'viewer'} canReset={!role || role === 'admin'} periodic={netboxPeriodic} onApplied={reloadInventory} />}
         {radiusOpen && <RadiusPanel onClose={() => setRadiusOpen(false)} />}
         {monitoringOpen && <ZabbixPanel key={initialHost ?? 'hosts'} status={monitoring} available={monitoringAvailable}
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}

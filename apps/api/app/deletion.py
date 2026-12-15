@@ -394,9 +394,24 @@ def archive_record(entity: DeletableEntity, record_id: RecordId, request: Reques
 
 @router.post("/{entity}/{record_id}/restore", status_code=204)
 def restore_record(entity: DeletableEntity, record_id: RecordId, request: Request, db: Annotated[Connection, Depends(database, scope="function")]):
+    lock_topology(db)
     row = get_record(db, entity, record_id)
     if not row["deleted_at"]:
         raise HTTPException(409, "O registro não está na lixeira.")
+    if entity in ("assets", "sites"):
+        # After a supported reset/reimport, restoring the former archived ID
+        # must not create a second active representation of the same NetBox ID.
+        table = ENTITY_TABLE[entity]
+        active_reimport = db.execute(f"""SELECT 1 FROM noc.audit_event a
+           JOIN noc.netbox_object n ON n.object_type=a.details->>'object_type'
+              AND n.object_id::text=a.details->>'netbox_id' AND n.local_kind=%s
+           JOIN noc.integration_source src ON src.id=n.source_id AND src.code='netbox'
+           JOIN noc.{table} target ON target.id=n.local_id AND target.deleted_at IS NULL
+           WHERE a.action IN ('netbox_reset_archive','netbox_reset_unlink')
+             AND a.entity_type=%s AND a.entity_id=%s AND target.id<>%s LIMIT 1""",
+           (table,table,record_id,record_id)).fetchone()
+        if active_reimport:
+            raise HTTPException(409,"Este registro já foi reimportado do NetBox em outro cadastro ativo. Concilie antes de restaurar a cópia antiga.")
     db.execute(
         f"UPDATE noc.{ENTITY_TABLE[entity]} SET deleted_at = NULL WHERE id = %s",
         (record_id,),

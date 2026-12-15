@@ -773,3 +773,20 @@ inventário; persistência e auditoria são atômicas. O GET de estado é local 
 respeita as permissões NetBox. O worker é explicitamente habilitado no Compose
 e retorna após reinício da VM; preserva o estado anterior se a fonte falhar.
 [Operação](netbox-sincronizacao.md).
+
+### Limpeza controlada da importação NetBox
+
+Migração 049 distingue proveniência de criação e adoção em
+`noc.netbox_object.import_owned`. O backfill só reconhece criação explícita
+no último resultado, prévia aplicada na primeira vinculação sem adoção
+posterior ou auditoria de criação periódica; não deduz posse de nomes.
+O reset é local-only, admin-only e tem escopo explícito, prévia determinística
+e confirmação textual. Revalidação sob trava de topologia e tabelas de
+inventário/NetBox precede arquivamento de ativos comprovadamente importados
+sem dependências/edições locais, liberação de vínculos órfãos e remoção de
+referências IP/conexão exclusivamente NetBox do recorte. Não há DELETE físico
+de inventário. POPs ativos e catálogo compartilhado são mantidos; a referência
+confirmada dos POPs selecionados é invalidada, suspendendo o worker até
+nova revisão manual. O planejador reserva também códigos arquivados e inclui
+todos os vínculos no carimbo de conciliação, invalidando prévias anteriores.
+[Operação](netbox-limpeza.md).

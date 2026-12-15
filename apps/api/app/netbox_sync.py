@@ -82,6 +82,8 @@ def load_local(db: Connection) -> LocalState:
     ).fetchall()
     zabbix = db.execute("SELECT id, code, name FROM noc.zabbix_host WHERE monitored").fetchall()
     return LocalState(
+        reserved_codes=[row["code"] for row in db.execute("""SELECT code FROM noc.site WHERE deleted_at IS NOT NULL
+            UNION SELECT code FROM noc.asset WHERE deleted_at IS NOT NULL""").fetchall()],
         sites=[dict(row) for row in sites],
         assets=[dict(row) for row in assets],
         ports=[dict(row) for row in ports],
@@ -218,17 +220,23 @@ def _record(
     payload = item.get("payload") or {}
     db.execute(
         """INSERT INTO noc.netbox_object
-               (source_id, object_type, object_id, payload, fingerprint, local_kind, local_id, last_action)
-           VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s, %s)
+               (source_id, object_type, object_id, payload, fingerprint, local_kind, local_id, last_action, import_owned)
+           VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s)
            ON CONFLICT (source_id, object_type, object_id) DO UPDATE
            SET payload = CASE WHEN EXCLUDED.payload = '{}'::jsonb THEN noc.netbox_object.payload ELSE EXCLUDED.payload END,
                fingerprint = CASE WHEN EXCLUDED.payload = '{}'::jsonb THEN noc.netbox_object.fingerprint ELSE EXCLUDED.fingerprint END,
                local_kind = COALESCE(EXCLUDED.local_kind, noc.netbox_object.local_kind),
                local_id = COALESCE(EXCLUDED.local_id, noc.netbox_object.local_id),
                last_seen_at = now(),
+               import_owned = CASE
+                   WHEN EXCLUDED.import_owned THEN true
+                   WHEN EXCLUDED.local_id IS NOT NULL AND
+                       (EXCLUDED.local_id IS DISTINCT FROM noc.netbox_object.local_id OR
+                        (EXCLUDED.local_kind IS NOT NULL AND EXCLUDED.local_kind IS DISTINCT FROM noc.netbox_object.local_kind))
+                   THEN false ELSE noc.netbox_object.import_owned END,
                last_action = EXCLUDED.last_action""",
         (source, item["object_type"], int(item["netbox_id"]), json.dumps(payload, default=str),
-         fingerprint(payload), local_kind, local_id, action),
+         fingerprint(payload), local_kind, local_id, action, action == "created" and local_kind in {"site", "asset", "port"}),
     )
 
 
