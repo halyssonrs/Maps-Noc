@@ -1,7 +1,7 @@
 import { OltCatalogPicker } from './OltCatalogPicker';
 import { NetworkPanelPicker } from './NetworkPanelPicker';
 import { EquipmentIdentityEditor } from './EquipmentIdentityEditor';
-import { AutomaticPortFields, readPortPlan } from './AutomaticPortFields';
+import { AutomaticPortFields, MissingPortsNotice, readPortPlan } from './AutomaticPortFields';
 import { findAuxiliaryPanel } from './auxiliaryPanelCatalog';
 import { findNetworkPanel } from './networkPanelCatalog';
 import { opticalOltOutput, PopOltPanel } from './PopOltPanel';
@@ -633,7 +633,10 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
                                           }}>Vincular</button>
                                         : <span className="pop-muted">Entrada</span>}</span></div>;
               })}
-              {!selectedPorts.length && <p className="pop-muted">Este equipamento não possui portas cadastradas.</p>}
+              {!selectedPorts.length && selectedAsset && <MissingPortsNotice kind={selectedAsset.kind}
+                vendor={selectedAsset.vendor} model={selectedAsset.model} capacity={selectedAsset.capacity} ctoCapacity={selectedAsset.cto_capacity}
+                template={data.equipment_templates.find(t=>t.id===selectedAsset.template_id)}
+                canEdit={canEditEquipment} onReview={()=>editEquipmentIdentity(selectedAsset)}/>}
             </div>
             {portOpen && selectedAsset && <form className="pop-modal" onSubmit={submitPort}>
               <div className="pop-modal-head"><div><h3>Nova porta</h3><p>{selectedAsset.code}</p></div><button type="button" className="plain-button" onClick={() => setPortOpen(false)} aria-label="Fechar"><X size={18} /></button></div>

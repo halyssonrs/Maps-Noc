@@ -85,3 +85,88 @@ def test_port_plan_atomic_creation_and_existing_dio_and_switch():
     s=c.get(base).json()
     assert sum(p["asset_id"]==partial for p in s["ports"])==1
     assert next(a for a in s["assets"] if a["id"]==partial)["name"]!="Tentativa"
+
+
+def test_confirmed_import_aliases_match_fixed_chassis_without_matching_variants():
+    plan = AutomaticPortPlan()
+    alias = "Switch Huawei CloudEngine S6730-H24X6C 100GB"
+    expected = planned_ports("switch", "Huawei", "S6730-H24X6C", plan)
+    imported = planned_ports("switch", "Huawei", alias, plan)
+    assert imported == expected
+    assert len(imported) == 31
+    assert sum(row["kind"] == "optical" for row in imported) == 30
+    assert sum(row["kind"] == "ethernet" for row in imported) == 1
+    assert lookup("switch", "Huawei", alias + " V2") is None
+    assert lookup("switch", "Huawei", alias.replace("H24", "H48")) is None
+    assert len(planned_ports("router", "MikroTik", "Router board 750 GR3", plan)) == 5
+    assert lookup("router", "MikroTik", "Router board 750") is None
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB")!="1",reason="Banco descartável")
+def test_complete_imported_alias_without_changing_identity_or_existing_ports():
+    c = TestClient(app)
+    base = "/api/v1/inventory"
+    model = "Switch Huawei CloudEngine S6730-H24X6C 100GB"
+    asset = c.post(base+"/assets",json={
+        "kind":"switch","code":f"TEST-SW-{uuid4().hex[:8]}","name":"Switch fictício",
+        "vendor":"Huawei","model":model,"point":[-46.6,-23.5]})
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    def ports():
+        return [p for p in c.get(base).json()["ports"] if p["asset_id"] == asset_id]
+    assert ports() == []
+    for _ in range(2):
+        response=c.patch(f"{base}/assets/{asset_id}",json={"port_plan":{}})
+        assert response.status_code == 200, response.text
+        current=ports()
+        if _ == 0:
+            first_ids={p["id"] for p in current}
+        assert len(current)==31 and {p["id"] for p in current}==first_ids
+    snapshot=c.get(base).json()
+    assert next(a for a in snapshot["assets"] if a["id"]==asset_id)["model"]==model
+    assert not any(l["upstream_port_id"] in first_ids or l["downstream_port_id"] in first_ids for l in snapshot["links"])
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB")!="1",reason="Banco descartável")
+def test_existing_netbox_style_linked_empty_template_and_explicit_catalog():
+    from app.db import connect_database
+    c=TestClient(app)
+    base="/api/v1/inventory"
+    tag=uuid4().hex[:8]
+    def create_template(vendor,model,ports,code):
+        r=c.post(base+"/equipment-templates",json={"code":code,"name":model,"kind":"switch",
+            "vendor":vendor,"model":model,"ports":ports})
+        assert r.status_code==201,r.text
+        return r.json()["id"]
+    model="Switch Huawei CloudEngine S6730-H24X6C 100GB"
+    # Import creates an asset and links a catalog model with no local ports.
+    # Reuse the canonical seeded template if available, otherwise create it.
+    canonical=next((t["id"] for t in c.get(base).json()["equipment_templates"]
+                    if t["model"]=="S6730-H24X6C" and t["vendor"]=="Huawei" and not t["ports"]),None)
+    if canonical is None:
+        # A fresh imported descriptive model remains a valid exact identity.
+        canonical=create_template("Huawei",model,[],f"REF-{tag}")
+    r=c.post(base+"/assets",json={"kind":"switch","name":"Importado fictício","code":f"IM-{tag}","point":[-46.6,-23.5],
+        "vendor":"Huawei","model":model,"template_id":canonical})
+    assert r.status_code==201,r.text
+    a=r.json()["id"]
+    assert not any(p["asset_id"]==a for p in c.get(base).json()["ports"])
+    r=c.patch(f"{base}/assets/{a}",json={"port_plan":{}})
+    assert r.status_code==200,r.text
+    assert sum(p["asset_id"]==a for p in c.get(base).json()["ports"])==31
+
+    # An imported unit may have an explicit catalog but no instantiated ports.
+    t=create_template("Fabricante fictício",f"SW-FICTICIO-{tag}",[
+        {"label":"ETH1","kind":"ethernet","direction":"out"},
+        {"label":"SFP1","kind":"optical","direction":"out"}],f"CAT-{tag}")
+    with connect_database() as db:
+        b=db.execute("""INSERT INTO noc.asset(code,name,kind,vendor,model,template_id,geom)
+            VALUES (%s,%s,'switch',%s,%s,%s,ST_SetSRID(ST_MakePoint(-46.6,-23.5),4326)) RETURNING id""",
+            (f"CAT-SW-{tag}", "Unidade fictícia", "Fabricante fictício", f"SW-FICTICIO-{tag}",t)).fetchone()["id"]
+    for _ in range(2):
+        r=c.patch(f"{base}/assets/{b}",json={"port_plan":{}})
+        assert r.status_code==200,r.text
+        ps=[p for p in c.get(base).json()["ports"] if p["asset_id"]==b]
+        assert sorted(p["label"] for p in ps)==["ETH1","SFP1"]
+        if _==0: first={p["id"] for p in ps}
+        assert {p["id"] for p in ps}==first

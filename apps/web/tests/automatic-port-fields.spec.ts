@@ -80,3 +80,67 @@ test('seleção de SW, DIO e OLT modular envia perfil físico na operação de c
   await expect(modal).toHaveCount(0);
   expect(submitted[2]).toMatchObject({kind:'olt',template_id:51,port_plan:{boards:[{slot:1,ports:16,technology:'gpon'}],uplinks:{'SFP+':4}}});
 });
+
+test('unidade importada sem portas explica a foto e oferece geração confirmada sem mudar o modelo', async ({page})=>{
+  const coords=[-46.64,-23.55];
+  const location={name:'POP de teste',notes:'',geometry:{type:'Point',coordinates:coords}};
+  const model='Switch Huawei CloudEngine S6730-H24X6C 100GB';
+  const profiles=JSON.parse(readFileSync('../api/app/hardware_port_profiles.json','utf8'));
+  const physical=profiles.find((p:any)=>p.model==='S6730-H24X6C');
+  const inventory:any={sites:[{...location,id:1,code:'POP-TESTE-PORTAS'}],assets:[
+    {...location,id:3,site_id:1,code:'SW-IMPORTADO',kind:'switch',vendor:'Huawei',model,template_id:51},
+    {...location,id:4,site_id:1,code:'SW-CATALOGO',kind:'switch',vendor:'Fabricante fictício',model:'Modelo Fictício',template_id:52},
+    {...location,id:5,site_id:1,code:'SW-DESCONHECIDO',kind:'switch',vendor:'Fabricante fictício',model:'Desconhecido',template_id:null}
+  ],ports:[],equipment_templates:[
+    {id:51,kind:'switch',vendor:'Huawei',model,name:model,code:'SW-T51',capacity:null,ports:[],has_image:false},
+    {id:52,kind:'switch',vendor:'Fabricante fictício',model:'Modelo Fictício',name:'Modelo Fictício',code:'SW-T52',capacity:null,
+      ports:[{label:'ETH1',kind:'ethernet',direction:'out'}],has_image:false}
+  ],cables:[],cable_templates:[],fibers:[],links:[],customers:[],services:[],ctos:[],backbone:[]};
+  const edited:any[]=[];
+  await page.route('**/api/v1/inventory',r=>r.fulfill({json:inventory}));
+  await page.route('**/api/v1/inventory/port-catalog',r=>r.fulfill({json:profiles}));
+  await page.route('**/api/v1/inventory/assets/3',r=>{
+    expect(r.request().method()).toBe('PATCH');
+    edited.push(r.request().postDataJSON());
+    inventory.ports=physical.ports.map(([label,kind]:string[],i:number)=>({id:i+100,asset_id:3,label,kind,direction:'out'}));
+    return r.fulfill({json:{id:3}});
+  });
+  await page.routeWebSocket('**/api/v1/noc/stream',s=>s.close());
+  await page.goto('/');
+  await page.getByRole('switch',{name:'Agrupar marcadores'}).uncheck();
+  const map=page.getByTestId('map-canvas');
+  await expect(map).toHaveAttribute('aria-busy','false');
+  await page.evaluate(center=>(window as any).__soulMap.jumpTo({center,zoom:17}),coords);
+  await expect.poll(()=>page.evaluate(p=>{
+    const m=(window as any).__soulMap;return m.queryRenderedFeatures(m.project(p),{layers:['noc-pop-site','noc-marker']})[0]?.properties.name==='POP-TESTE-PORTAS';
+  },coords)).toBe(true);
+  await map.locator('canvas').click();
+  const pop=page.getByRole('region',{name:'Ambiente do POP POP-TESTE-PORTAS'});
+  await pop.getByRole('button',{name:'Equipamentos',exact:true}).click();
+  await pop.locator('.pop-record').filter({hasText:'SW-IMPORTADO'}).getByRole('button',{name:'Ver portas'}).click();
+  await expect(pop.getByText('Nenhuma porta cadastrada no inventário.',{exact:false})).toBeVisible();
+  await expect(pop.getByText('O catálogo possui 31 portas de referência para este equipamento.')).toBeVisible();
+  await pop.getByRole('button',{name:'Cadastrar portas do modelo'}).click();
+  const edit=page.getByRole('dialog',{name:'Editar equipamento'});
+  await expect(edit.getByLabel('Gerar portas físicas ao salvar')).toBeChecked();
+  await expect(edit.getByText('1 RJ45 · 24 SFP+ · 6 QSFP28.',{exact:true})).toBeVisible();
+  expect(edited).toHaveLength(0);
+  await edit.getByRole('button',{name:'Salvar equipamento'}).click();
+  await expect(edit).toHaveCount(0);
+  expect(edited[0]).toMatchObject({port_plan:{boards:[],uplinks:{},combo_copper:[]}});
+  expect(edited[0]).not.toHaveProperty('model');
+  await expect(pop.getByText('XGigabitEthernet0/0/24',{exact:true})).toBeVisible();
+  await expect(pop.getByText('Nenhuma porta cadastrada no inventário.',{exact:false})).toHaveCount(0);
+
+  await pop.getByRole('button',{name:'Equipamentos',exact:true}).click();
+  await pop.locator('.pop-record').filter({hasText:'SW-CATALOGO'}).getByRole('button',{name:'Ver portas'}).click();
+  await expect(pop.getByText('O catálogo possui 1 porta de referência para este equipamento.')).toBeVisible();
+  await pop.getByRole('button',{name:'Cadastrar portas do modelo'}).click();
+  await expect(edit.getByLabel('Gerar portas físicas ao salvar')).toBeChecked();
+  await expect(edit.getByText(/1 porta definida no catálogo vinculado/)).toBeVisible();
+  await edit.getByRole('button',{name:'Cancelar'}).click();
+  await pop.getByRole('button',{name:'Equipamentos',exact:true}).click();
+  await pop.locator('.pop-record').filter({hasText:'SW-DESCONHECIDO'}).getByRole('button',{name:'Ver portas'}).click();
+  await expect(pop.getByText(/Sem perfil de portas confirmado/)).toBeVisible();
+  await expect(pop.getByRole('button',{name:'Cadastrar portas do modelo'})).toHaveCount(0);
+});

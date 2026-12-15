@@ -28,32 +28,76 @@ export function readPortPlan(form:FormData) {
     ...(variant?{variant_pon_count:variant}:{})};
 }
 
-/** Plans are validated and generated on the API; the preview is read only. */
-export function AutomaticPortFields(props:{
-  kind:string; vendor?:string|null; model?:string|null; capacity?:number|null;
-  ctoCapacity?:number|null; template?:EquipmentTemplate; existingCount?:number;
-}){
+const eligibleKind = (kind: string) => ['olt','switch','router','dio','odf','cto','ont'].includes(kind);
+
+export function findPhysicalProfile(data: Profile[], kind: string, vendor?: string | null, model?: string | null) {
+  const category=['switch','router'].includes(kind)?'network':kind;
+  return data.find(p=>p.category===category&&key(p.vendor)===key(vendor)&&[p.model,...(p.aliases??[])].some(x=>key(x)===key(model)));
+}
+
+function useProfiles(eligible: boolean) {
   const [data,setData]=useState<Profile[]>(profiles??[]);
-  const [failure,setFailure]=useState(false);
-  const {kind,vendor,model,capacity,ctoCapacity,template,existingCount=0}=props;
-  const eligible=['olt','switch','router','dio','odf','cto','ont'].includes(kind);
+  const [status,setStatus]=useState<'loading'|'ready'|'error'>(profiles?'ready':'loading');
   useEffect(()=>{
     if(!eligible)return;
     let active=true;
-    loadProfiles().then(rows=>{if(active)setData(rows);}).catch(()=>{if(active)setFailure(true);});
+    loadProfiles().then(rows=>{if(active){setData(rows);setStatus('ready');}}).catch(()=>{if(active)setStatus('error');});
     return()=>{active=false;};
   },[eligible]);
-  const category=['switch','router'].includes(kind)?'network':kind;
-  const profile=data.find(p=>p.category===category&&key(p.vendor)===key(vendor)&&[p.model,...(p.aliases??[])].some(x=>key(x)===key(model)));
+  return {data,status};
+}
+
+/** Explain the distinction between the physical reference and persisted ports.
+ * The operator reviews the same server-authoritative plan in the editor. */
+export function MissingPortsNotice({kind,vendor,model,capacity,ctoCapacity,template,canEdit,onReview}:{
+  kind:string; vendor?:string|null; model?:string|null; capacity?:number|null; ctoCapacity?:number|null;
+  template?:EquipmentTemplate; canEdit:boolean; onReview:()=>void;
+}){
+  const eligible = eligibleKind(kind);
+  const {data,status}=useProfiles(eligible);
+  const profile=findPhysicalProfile(data,kind,vendor,model);
+  const explicit=eligible&&Boolean(template?.ports?.length);
+  const supported=Boolean(profile || explicit ||
+    (['dio','odf'].includes(kind)&&(template?.capacity??capacity)) ||
+    (kind==='cto'&&(template?.cto_capacity??ctoCapacity)) || kind==='ont');
+  const count=explicit?template!.ports.length:profile?.ports.length??0;
+  const fixed=profile&&!profile.board_slots&&!profile.pon_options&&!profile.variable_uplinks;
+  return <div className="inv-record">
+    <p className="pop-muted">Nenhuma porta cadastrada no inventário. A imagem frontal representa os conectores físicos do modelo, não as portas registradas.</p>
+    {supported ? <>
+      {count>0&&(explicit||fixed)&&<p>O catálogo possui {count} {count===1?'porta':'portas'} de referência para este equipamento.</p>}
+      <p className="pop-muted">Se houver interfaces no NetBox, revise a importação primeiro. Caso contrário, confirme o modelo e os rótulos antes de gerar as portas locais.</p>
+      {canEdit&&<button type="button" className="inv-secondary" onClick={onReview}>Cadastrar portas do modelo</button>}
+    </> : eligible&&status==='loading' ? <p className="pop-muted">Consultando o catálogo de portas…</p> :
+      <p className="pop-muted">{status==='error'&&eligible?'Catálogo de portas indisponível. Verifique a API.':'Sem perfil de portas confirmado. Consulte o NetBox ou cadastre somente as interfaces físicas reais.'}</p>}
+  </div>;
+}
+
+/** Plans are validated and generated on the API; the preview is read only. */
+export function AutomaticPortFields(props:{
+  kind:string; vendor?:string|null; model?:string|null; capacity?:number|null;
+  ctoCapacity?:number|null; template?:EquipmentTemplate; existingCount?:number; existingAsset?:boolean;
+}){
+  const {kind,vendor,model,capacity,ctoCapacity,template,existingCount=0,existingAsset=false}=props;
+  const eligible=eligibleKind(kind);
+  const {data,status}=useProfiles(eligible);
+  const profile=findPhysicalProfile(data,kind,vendor,model);
   const isDio=kind==='dio'||kind==='odf';
-  const explicit=Boolean(template?.ports?.length)&&!isDio;
-  if(!eligible||explicit)return null; // existing explicit templates keep their established behavior
-  if(!profile&&!isDio&&kind!=='cto'&&kind!=='ont')return failure?<small className="inv-muted">Perfil automático indisponível. Atualize a API ou cadastre as portas manualmente.</small>:null;
+  const explicit=eligible&&Boolean(template?.ports?.length)&&!isDio;
+  // New units already receive explicit catalog ports during creation.
+  // Existing units may not (e.g. NetBox import), so offer the same exact template.
+  if(explicit){
+    if(!existingAsset)return null;
+    return <PortFields key={JSON.stringify([kind,template?.id,existingCount])} kind={kind} existingCount={existingCount}
+      templatePortCount={template!.ports.length}/>;
+  }
+  if(!eligible)return null;
+  if(!profile&&!isDio&&kind!=='cto'&&kind!=='ont')return status==='error'?<small className="inv-muted">Perfil automático indisponível. Atualize a API ou cadastre as portas manualmente.</small>:null;
   return <PortFields key={JSON.stringify([kind,vendor,model,template?.id,existingCount])} profile={profile}
     kind={kind} capacity={template?.capacity??capacity} ctoCapacity={template?.cto_capacity??ctoCapacity} existingCount={existingCount}/>;
 }
-function PortFields({profile,kind,capacity,ctoCapacity,existingCount}:{
-  profile?:Profile;kind:string;capacity?:number|null;ctoCapacity?:number|null;existingCount:number;
+function PortFields({profile,kind,capacity,ctoCapacity,existingCount,templatePortCount}:{
+  profile?:Profile;kind:string;capacity?:number|null;ctoCapacity?:number|null;existingCount:number;templatePortCount?:number;
 }){
   const [enabled,setEnabled]=useState(existingCount===0);
   const [boards,setBoards]=useState<{id:number;slot:string;ports:string;technology:string}[]>([]);
@@ -67,6 +111,7 @@ function PortFields({profile,kind,capacity,ctoCapacity,existingCount}:{
     <label><input type="checkbox" name="autoPorts" value="yes" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Gerar portas físicas ao salvar</label>
     {existingCount>0&&<small>Já existem {existingCount} portas. O preenchimento é opcional e só completa rótulos compatíveis, sem recriar portas.</small>}
     {enabled&&<>
+      {templatePortCount!=null&&<p className="inv-muted">{templatePortCount} {templatePortCount===1?'porta definida':'portas definidas'} no catálogo vinculado. Confirme os rótulos antes de salvar.</p>}
       {profile&&<>
         {Object.keys(counts).length>0&&<p className="inv-muted">{Object.entries(counts).map(([k,n])=>n+' '+k).join(' · ')}.</p>}
         {profile.note&&<p className="inv-muted">{profile.note}</p>}

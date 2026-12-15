@@ -382,7 +382,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
         model={manualIdentity.model??equipmentTemplate?.model??networkReference?.model??(record && 'model' in record ? record.model : null)}
         template={equipmentTemplate??(record && 'template_id' in record?equipmentTemplates.find(t=>t.id===record.template_id):undefined)}
         capacity={record && 'capacity' in record?record.capacity:Number(equipmentCapacity)||null}
-        ctoCapacity={Number(ctoCapacityDraft)||null} existingCount={record?data.ports.filter(p=>p.asset_id===record.id).length:0}/>}
+        ctoCapacity={Number(ctoCapacityDraft)||null} existingCount={record?data.ports.filter(p=>p.asset_id===record.id).length:0} existingAsset={Boolean(record)}/>}
       {isCable && !record && <>
         {!cableTemplate && <label>Quantidade de fibras<input name="strands" type="number" min={1} max={864} required value={strandCount} onChange={event => setStrandCount(event.target.value)} /></label>}
         <label>Postes do traçado<select value="" onChange={(event) => {

@@ -645,3 +645,8 @@ Prévia de dependências e ordem de exclusão, confirmação textual de administ
 Expandir a apresentação dos equipamentos importados com aliases explícitos e ilustrações independentes para alimentação, organização, distribuição e equipamentos compactos. Preservar imagem cadastrada, foto hEX existente, papel técnico registrado e posições do rack; não inferir portas a partir de imagens. Verificação em inventário sintético.
 
 Validação: 13 testes de interface selecionados passaram (dois testes longos repetidos com prazo ampliado); build e Compose OK. API sem alterações: 377/378 na suíte com PostgreSQL/PostGIS descartável; o único teste KMZ falhou por contagem na suíte e passou isoladamente em um banco novo. A instalação operacional não foi testada.
+
+### Portas ausentes em equipamento importado
+Alinhar aliases visuais e físicos do S6730-H24X6C e hEX RB750Gr3. Distinguir foto de inventário, apresentar opção de geração confirmada para modelo reconhecido ou catálogo explícito e preservar as portas existentes. Nenhum preenchimento por aproximação ou escrita no NetBox.
+
+Validação: 37 testes API selecionados em banco descartável PostgreSQL/PostGIS, 6 testes de interface selecionados (incluindo confirmação de geração e proteção de modelo desconhecido) e build/Compose aprovados. Não houve acesso à instalação operacional.

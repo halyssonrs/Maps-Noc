@@ -80,7 +80,7 @@ export function EquipmentIdentityEditor({ asset, template, existingCount = 0, on
         {linked ? <p className="pop-muted">Fabricante e modelo vinculados ao catálogo. Revise o vínculo antes de alterar a identidade física.</p> :
           <p className="pop-muted">Selecione o modelo real para exibir a imagem frontal. Preserva código, cabos, posição e altura; as portas existentes não são sobrescritas.</p>}
         <AutomaticPortFields kind={asset.kind} vendor={vendor} model={model} template={template} capacity={asset.capacity}
-          ctoCapacity={asset.cto_capacity} existingCount={existingCount}/>
+          ctoCapacity={asset.cto_capacity} existingCount={existingCount} existingAsset/>
         {failure && <p className="pop-error" role="alert">{failure}</p>}
       </div>
       <div className="pop-form-actions">
