@@ -20,6 +20,7 @@ from ipaddress import ip_interface
 from typing import Any
 
 from .netbox_rack_plan import add_placements, number_in_u
+from .port_compatibility import supports_port_kind
 
 
 @dataclass
@@ -203,10 +204,7 @@ def _device_kind(device: dict[str, Any]) -> str | None:
 
 
 def _supports_import_port(asset_kind: str, port_kind: str) -> bool:
-    if port_kind == "ethernet":
-        return asset_kind in {"olt", "switch", "router", "server", "patch_cord", "equipment"}
-    return asset_kind in {"olt", "switch", "router", "dio", "splitter", "cto", "splice", "ont",
-                          "odf", "patch_cord", "optical_module", "equipment"}
+    return supports_port_kind(asset_kind, port_kind)
 
 
 def _interface_kind(interface: dict[str, Any]) -> str:
@@ -554,7 +552,7 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 key = _identity(label)
                 if not key or len(label) > 80 or key in ports:
                     return []
-                ports[key] = {"label": label, "kind": kind, "direction": "in" if _device_kind(device) == "ont" else "out"}
+                ports[key] = {"label": label, "kind": kind, "direction": "in" if _device_kind(device) == "ont" and kind == "optical" else "out"}
             profiles.append(ports)
         if not profiles or len(profiles[0]) > 256 or any(p != profiles[0] for p in profiles):
             return []

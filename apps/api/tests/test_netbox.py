@@ -556,3 +556,25 @@ def test_netbox_registers_generic_equipment_and_unambiguous_catalog():
     assert items["device_type", 4].payload["local_template_id"] == 20
     assert items["device_type", 4].payload["ports"] == []
     assert items["device", 2].payload["template_id"] == 20
+
+
+def test_netbox_accepts_documented_server_optical_lan_and_copper_panel_interfaces():
+    site={"id":1,"name":"POP fictício","latitude":-4,"longitude":-37}
+    models=[
+        (10, "Servidor fictício", "Servidor", "10gbase-x-sfpp", "optical", "SFP1"),
+        (20, "ONU fictícia", "ONU", "1000base-t", "ethernet", "LAN1"),
+        (30, "Patch Panel fictício", "Patch Panel", "1000base-t", "ethernet", "RJ45-1"),
+    ]
+    devices=[];types=[];interfaces=[]
+    for id,model,role,typ,kind,label in models:
+        dtype={"id":id+1,"model":model,"manufacturer":{"name":"Fabricante fictício"}}
+        types.append(dtype)
+        devices.append({"id":id,"name":model,"site":{"id":1},"role":{"name":role},"device_type":dtype})
+        interfaces.append({"id":id+2,"device":{"id":id},"name":label,"type":{"value":typ}})
+    dump=NetBoxDump(sites=[site],device_types=types,devices=devices,interfaces=interfaces)
+    items={(i.object_type,i.netbox_id):i for i in build_plan(dump,LocalState(),SyncOptions()).items}
+    for id,model,role,typ,kind,label in models:
+        item=items["interface",id+2]
+        assert item.action=="create",item.detail
+        assert item.payload["kind"]==kind
+        assert items["device_type",id+1].payload["ports"]==[{"label":label,"kind":kind,"direction":"out"}]

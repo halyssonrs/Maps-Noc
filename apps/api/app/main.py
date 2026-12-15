@@ -17,6 +17,7 @@ from .deletion import router as deletion_router
 from .dio_panel import router as dio_router
 from .db import database, line_json, point_json
 from .hardware_ports import PROFILES, apply_port_plan
+from .port_compatibility import supports_port_kind
 from .topology_audit import router as topology_audit_router
 from .gis import check_project
 from .gis import router as gis_router
@@ -216,25 +217,12 @@ def validate_port_type(kind, data):
         if kind != "olt" or data.direction != "out":
             raise HTTPException(422, "Uma porta PON deve ser uma saída da OLT.")
     elif data.kind == "ethernet":
-        if kind not in ("olt", "switch", "router", "server", "patch_cord", "equipment"):
+        if not supports_port_kind(kind, "ethernet"):
             raise HTTPException(
                 422, "Essa categoria de equipamento não aceita interfaces Ethernet."
             )
     elif data.kind == "optical":
-        if kind not in (
-            "olt",
-            "switch",
-            "router",
-            "dio",
-            "splitter",
-            "cto",
-            "splice",
-            "ont",
-            "odf",
-            "patch_cord",
-            "optical_module",
-            "equipment",
-        ):
+        if not supports_port_kind(kind, "optical"):
             raise HTTPException(
                 422, "Essa categoria de equipamento não aceita portas ópticas."
             )

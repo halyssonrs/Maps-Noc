@@ -129,3 +129,107 @@ def test_switch_to_switch_with_generated_bidirectional_ports_and_no_duplicate_co
     assert [l["id"] for l in updated["links"] if l["upstream_port_id"]==a1 or l["downstream_port_id"]==b1]==[link["id"]]
     edge=next(l for l in updated["links"] if l["id"]==ethernet["id"])
     assert edge["cord_template_id"] is None
+
+
+@pytest.mark.parametrize("first,second,medium", [
+    ("router","router","optical"),("router","olt","optical"),("olt","olt","optical"),
+    ("server","router","optical"),("server","server","optical"),("equipment","server","optical"),
+    ("equipment","router","ethernet"),("server","olt","ethernet"),("router","router","ethernet"),
+    ("ont","router","ethernet"),("odf","server","ethernet"),("dio","odf","ethernet"),
+    ("router","dio","optical"),("server","odf","optical"),
+])
+def test_all_documented_network_endpoints(first,second,medium):
+    a,b=port(1,first,medium,direction="out"),port(2,second,medium,direction="in")
+    # For active-active, physical data ports are bidirectional, irrespective of labels.
+    if second not in ("dio","odf"):
+        b["direction"]="out"
+    assert rack_patch_media(a,b)==medium
+    db=DB([a,b])
+    assert create_rack_link(LinkCreate(kind="patch",upstream_port_id=1,downstream_port_id=2,
+        cord_template_id=40 if medium=="optical" else None),db)=={"id":80}
+
+
+@pytest.mark.parametrize("first,first_kind,second,second_kind,up_dir,down_dir,expected", [
+    ("olt","pon","splitter","optical","out","in","optical"),
+    ("olt","pon","ont","optical","out","in","optical"),
+    ("dio","optical","odf","optical","out","in","optical"),
+    ("dio","optical","router","optical","out","out","optical"),
+    ("odf","optical","server","optical",None,"out","optical"),
+    ("splitter","optical","ont","optical","out","in","optical"),
+    ("olt","pon","router","optical","out","in",None),
+    ("olt","pon","server","ethernet","out","in",None),
+    ("switch","optical","ont","optical","out","in",None),
+    ("olt","optical","ont","optical","out","in",None),
+    ("router","optical","splitter","optical","out","in",None),
+    ("dio","optical","odf","optical","in","in",None),
+    ("router","optical","odf","optical","out","out",None),
+    ("odf","optical","router","optical","in","out",None),
+    ("equipment","ethernet","optical_module","ethernet","out","in",None),
+    ("switch","ethernet","rack","ethernet","out","in",None),
+])
+def test_optical_direction_and_data_separation(first,first_kind,second,second_kind,up_dir,down_dir,expected):
+    assert rack_patch_media(port(1,first,first_kind,direction=up_dir),
+        port(2,second,second_kind,direction=down_dir))==expected
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Banco descartável.")
+def test_extended_catalog_ports_and_splitter_continuity_in_real_database():
+    from app.db import connect_database
+    from app.netbox_plan import _supports_import_port
+    from app.operations import SCHEMA_REQUIRED
+    client=TestClient(app)
+    base="/api/v1/inventory"
+    tag=uuid4().hex[:8]
+    point=[-46.6,-23.5]
+    def post(path,**body):
+        r=client.post(base+path,json=body)
+        assert r.status_code==201,r.text
+        return r.json()["id"]
+    site=post("/sites",code=f"POP-RACK-{tag}",name="POP fictício",point=point)
+    def device(kind,suffix,**fields):
+        return post("/assets",code=f"RACK-COMP-{tag}-{suffix}",name="Equipamento fictício",
+            site_id=site,point=point,kind=kind,**fields)
+    router=device("router","R")
+    server=device("server","S",capacity=1)
+    equipment=device("equipment","E")
+    panel=device("odf","D")
+    onu=device("ont","U")
+    olt=device("olt","O")
+    splitter=device("splitter","SP")
+    def p(asset,label,kind,direction="out"):
+        return post("/ports",asset_id=asset,label=label,kind=kind,direction=direction)
+    def wire(a,b,model=None,expected=201):
+        r=client.post(base+"/rack-links",json={"kind":"patch","upstream_port_id":a,"downstream_port_id":b,
+            "cord_template_id":model})
+        assert r.status_code==expected,r.text
+        return r.json().get("id")
+    # Exercise the actual trigger introduced in migration 050.
+    with connect_database() as db:
+        assert SCHEMA_REQUIRED==50
+        assert db.execute("SELECT EXISTS(SELECT FROM noc.schema_migration WHERE version=50) AS present").fetchone()["present"]
+    for role,kind in [("server","optical"),("ont","ethernet"),("odf","ethernet"),("dio","ethernet")]:
+        assert _supports_import_port(role,kind)
+        validate_port_type(role,SimpleNamespace(kind=kind,direction="out"))
+    catalog=client.get(base).json()["equipment_templates"]
+    cord=next(t["id"] for t in catalog if t["kind"]=="patch_cord" and len(t["ports"])>=2 and all(x["kind"]=="optical" for x in t["ports"]))
+    srv_sfp=p(server,"SFP","optical")
+    r_sfp=p(router,"SFP","optical")
+    assert wire(srv_sfp,r_sfp,cord)
+    assert wire(p(equipment,"RJ45","ethernet"),p(panel,"RJ45","ethernet"))
+    lan=p(onu,"LAN1","ethernet")
+    assert wire(lan,p(router,"LAN1","ethernet"))
+    pon=p(olt,"PON1","pon")
+    splitter_in=p(splitter,"IN","optical","in")
+    splitter_out=p(splitter,"OUT","optical","out")
+    post("/links",kind="split",upstream_port_id=splitter_in,downstream_port_id=splitter_out)
+    onu_pon=p(onu,"PON","optical","in")
+    # Internal split does not block either external jack.
+    assert wire(pon,splitter_in,cord)
+    assert wire(splitter_out,onu_pon,cord)
+    wire(p(router,"SFP2","optical"),onu_pon,cord,expected=422)
+    wire(p(olt,"PON2","pon"),p(server,"SFP2","optical"),cord,expected=422)
+    wire(p(equipment,"LAN2","ethernet"),p(onu,"LAN2","ethernet"),cord,expected=422)
+    # LAN cannot become the PON service endpoint.
+    bad=client.post(base+"/customers",json={"code":f"CLI-{tag}","name":"Cliente fictício",
+        "point":point,"service":{"code":f"SVC-{tag}","pppoe_login":f"TEST-{tag}","ont_port_id":lan}})
+    assert bad.status_code==422,bad.text

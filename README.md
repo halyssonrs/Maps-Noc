@@ -1063,3 +1063,14 @@ O rack reconhece descrições completas e aliases explícitos de conversores ALG
 
 ### Equipamento importado sem interfaces registradas
 A foto frontal não é a lista de portas do inventário. Se o NetBox não fornecer interfaces físicas, a aba Portas informa quantas portas o perfil de referência contém, quando reconhecido. Revise primeiro as interfaces no NetBox; se não estiverem lá, em **Cadastrar portas do modelo** confirme o perfil e salve. As portas são documentadas no Maps NOC, não configuradas no dispositivo. A descrição completa do Huawei S6730-H24X6C e da RB750Gr3 agora é reconhecida também pelo catálogo físico. Modelos vinculados com portas explícitas podem ser completados pelo mesmo editor. Rótulos existentes divergentes bloqueiam a geração; não há alterações automáticas em conexões. Atualize a API e o Windows juntos; sem migração.
+
+### Cabeamento de equipamentos em todos os POPs (migração 050)
+
+Em **Visão do rack → Cabeamento**, selecione **Cordão óptico** ou **Cabo Ethernet**, clique nas duas portas livres da mesma face, revise e confirme. A compatibilidade usa as portas realmente cadastradas, não a foto nem a marca:
+
+- Portas de dados Ethernet de switches, roteadores, OLTs, servidores, ONUs/ONTs (LAN), equipamentos genéricos e patch panels documentados podem ser interligadas, inclusive dois dispositivos do mesmo tipo.
+- Portas ópticas de dados de switches, roteadores, uplinks de OLTs, servidores e equipamentos genéricos podem ser interligadas e encaminhadas ao DIO/ODF.
+- Porta PON de OLT liga somente à entrada óptica documentada de uma terminação FTTH (DIO/ODF, splitter, CTO/CEO ou ONU/ONT). Nos painéis e dispositivos passivos, o caminho óptico conserva IN/OUT; dois painéis sem direções confirmadas não são ligados por suposição. Continuidade interna não ocupa a tomada externa.
+- Não se conectam portas no mesmo equipamento, POPs diferentes, portas ocupadas, portas de mídia diferente nem módulos/cordões avulsos como se fossem equipamentos ativos. Baterias, fontes e acessórios sem portas de dados não ganham interfaces fictícias. A velocidade, o conector, a fibra, a polaridade e os módulos reais devem ser conferidos antes do registro; não é configuração de rede.
+
+A migração 050 habilita o cadastro explícito de portas ópticas de servidores, LAN Ethernet de ONUs e RJ45 em painéis DIO/ODF que realmente tenham essa interface. NetBox e cadastro manual usam as mesmas categorias; revise a prévia das interfaces que antes eram rejeitadas. Não altera portas nem ligações existentes, e não cria automaticamente cabos. Atualize API e Windows e aplique a migração com backup verificado.

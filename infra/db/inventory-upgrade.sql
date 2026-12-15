@@ -311,6 +311,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 49) AS netbox_re
     \ir /opt/soul/migrations/049_netbox_reset.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 50) AS rack_port_compatibility_upgraded \gset
+\if :rack_port_compatibility_upgraded
+\else
+    \ir /opt/soul/migrations/050_rack_port_compatibility.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

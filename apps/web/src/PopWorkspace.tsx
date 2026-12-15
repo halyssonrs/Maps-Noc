@@ -202,10 +202,11 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
     switch (kind) {
       case 'olt': return ['pon', 'optical', 'ethernet'];
       case 'switch': case 'router': return ['ethernet', 'optical'];
-      case 'server': return ['ethernet'];
-      case 'dio': case 'splitter': case 'cto': case 'splice': case 'odf': case 'optical_module': return ['optical'];
+      case 'server': case 'equipment': return ['ethernet', 'optical'];
+      case 'dio': case 'odf': return ['optical','ethernet'];
+      case 'splitter': case 'cto': case 'splice': case 'optical_module': return ['optical'];
       case 'patch_cord': return ['optical', 'ethernet'];
-      case 'ont': return ['optical'];
+      case 'ont': return ['optical','ethernet'];
       default: return [];
     }
   };
@@ -404,7 +405,7 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
       const assetId = Number(form.get('asset_id'));
       const kind = String(form.get('kind'));
       const asset = data.assets.find(({ id }) => id === assetId);
-      const direction = kind === 'pon' ? 'out' : asset?.kind === 'ont' ? 'in' : String(form.get('direction') || 'out');
+      const direction = kind === 'pon' ? 'out' : asset?.kind === 'ont' && kind === 'optical' ? 'in' : String(form.get('direction') || 'out');
       const payload = {
         asset_id: assetId, label: String(form.get('label') ?? '').trim(), kind,
         direction,
@@ -645,12 +646,12 @@ export function PopWorkspace({ data, siteId, canConfigurePorts = true, canEditEq
                   {popAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code}</option>)}
                 </select></label>
                 <label>Rótulo<input name="label" required maxLength={80} placeholder="0/1/0, IN 1, ETH 1" /></label>
-                <label>Tipo<select name="kind" value={portForm.kind} onChange={(event) => setPortForm({ ...portForm, kind: event.target.value as Port['kind'], direction: event.target.value === 'pon' ? 'out' : selectedAsset?.kind === 'ont' ? 'in' : portForm.direction })}>
+                <label>Tipo<select name="kind" value={portForm.kind} onChange={(event) => setPortForm({ ...portForm, kind: event.target.value as Port['kind'], direction: event.target.value === 'pon' ? 'out' : selectedAsset?.kind === 'ont' && event.target.value === 'optical' ? 'in' : portForm.direction })}>
                   {allowedPortKinds.map((kind) => <option key={kind} value={kind}>{kind === 'pon' ? 'PON (OLT)' : kind === 'ethernet' ? 'Ethernet' : 'Óptica'}</option>)}
                 </select></label>
                 <label>Código de catálogo<input readOnly placeholder="Não definido"
                   value={resolveCatalogCode(data, portForm.kind) ?? ''} /></label>
-                <label>Direção<select name="direction" value={portForm.direction} onChange={(event) => setPortForm({ ...portForm, direction: event.target.value as 'in' | 'out' })} disabled={selectedAsset?.kind === 'ont' || portForm.kind === 'pon'}>
+                <label>Direção<select name="direction" value={portForm.direction} onChange={(event) => setPortForm({ ...portForm, direction: event.target.value as 'in' | 'out' })} disabled={(selectedAsset?.kind === 'ont' && portForm.kind === 'optical') || portForm.kind === 'pon'}>
                   <option value="out">Saída</option><option value="in">Entrada</option>
                 </select></label>
               </div>

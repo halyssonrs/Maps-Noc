@@ -100,7 +100,10 @@ def apply_port_plan(db, asset_id, plan, *, template_ports=None):
                 if (normalized(row["model"]) != normalized(asset["model"]) or
                     normalized(row["vendor"]) != normalized(asset["vendor"])) and (not recorded or recorded != catalog):
                     raise HTTPException(409, "Fabricante/modelo do equipamento divergem do catálogo vinculado. Revise o cadastro antes de gerar portas.")
-    if asset["kind"] in ("dio", "odf") and asset["capacity"]:
+    # Copper/combined patch-panel templates are explicit physical interfaces,
+    # not a fiber distributor count. Do not invent optical positions.
+    explicit_copper_panel = bool(template_ports and any(port["kind"] == "ethernet" for port in template_ports))
+    if asset["kind"] in ("dio", "odf") and asset["capacity"] and not explicit_copper_panel:
         if plan.boards or plan.variant_pon_count or plan.uplinks or plan.combo_copper or asset["capacity"] > 144:
             raise HTTPException(422, "Informe uma capacidade física de DIO entre 1 e 144 posições.")
         # Existing preparation logic checks position/direction and preserves links.

@@ -14,6 +14,9 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
       { ...asset, id: 5, kind: 'switch', code: 'SW-TESTE', mount_id: 2, slot: 1 },
       { ...asset, id: 6, kind: 'router', code: 'MIKROTIK-TESTE', mount_id: 2, slot: 2 },
       { ...asset, id: 7, kind: 'switch', code: 'SW-TESTE-B', mount_id: 2, slot: 3 },
+      { ...asset, id: 8, kind: 'server', code: 'SERVIDOR-TESTE', mount_id: 2, slot: 5 },
+      { ...asset, id: 9, kind: 'equipment', code: 'EQUIPAMENTO-TESTE', mount_id: 2, slot: 6 },
+      { ...asset, id: 10, kind: 'router', code: 'ROTEADOR-TESTE-B', mount_id: 2, slot: 7 },
     ],
     ports: [
       { id: 10, asset_id: 3, label: 'PON 1', kind: 'pon', direction: 'out' },
@@ -32,6 +35,12 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
       { id: 23, asset_id: 5, label: 'RJ45 2', kind: 'ethernet', direction: 'out' },
       { id: 24, asset_id: 7, label: 'RJ45 1', kind: 'ethernet', direction: 'out' },
       { id: 25, asset_id: 5, label: '100GE0/0/2', kind: 'optical', direction: 'out' },
+      { id: 26, asset_id: 6, label: 'SFP 2', kind: 'optical', direction: 'out' },
+      { id: 27, asset_id: 8, label: 'SFP 1', kind: 'optical', direction: 'out' },
+      { id: 28, asset_id: 8, label: 'Ether 1', kind: 'ethernet', direction: 'out' },
+      { id: 29, asset_id: 9, label: 'LAN 1', kind: 'ethernet', direction: 'out' },
+      { id: 30, asset_id: 10, label: 'Ether 1', kind: 'ethernet', direction: 'out' },
+      { id: 31, asset_id: 6, label: 'Ether 2', kind: 'ethernet', direction: 'out' },
     ],
     cables: [], cable_templates: [], fibers: [], links, customers: [], services: [], ctos: [], backbone: [],
     equipment_templates: [{ id: 40, code: 'COR-FICTICIO', name: 'Cordão OS2 SC-APC', kind: 'patch_cord',
@@ -45,7 +54,7 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
     const payload = route.request().postDataJSON();
     const [up, down, model, notes] = [
       [10, 12, 40, 'Cordão 2 m'], [15, 14, 40, ''], [16, 17, 40, ''],
-      [19, 20, 40, ''], [13, 18, null, ''], [21, 22, 41, ''], [23, 24, null, ''],
+      [19, 20, 40, ''], [13, 18, null, ''], [21, 22, 41, ''], [23, 24, null, ''], [26, 27, 41, ''], [28, 29, null, ''], [30, 31, null, ''],
     ][links.length];
     expect(payload).toMatchObject({ kind: 'patch', upstream_port_id: up, downstream_port_id: down, cord_template_id: model,
       fiber_id: null, notes });
@@ -128,6 +137,21 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
   await expect(board.locator('path[data-wire-link="83"]')).toBeVisible();
   expect(links).toHaveLength(7);
   await expect(board.getByText('SW-TESTE · RJ45 2 · Cabo Ethernet')).toBeVisible();
+  const additional = [
+    ['optical','MIKROTIK-TESTE · SFP 2','SERVIDOR-TESTE · SFP 1'],
+    ['ethernet','SERVIDOR-TESTE · Ether 1','EQUIPAMENTO-TESTE · LAN 1'],
+    ['ethernet','MIKROTIK-TESTE · Ether 2','ROTEADOR-TESTE-B · Ether 1'],
+  ];
+  for(const [i,[medium,first,second]] of additional.entries()){
+    await board.getByLabel('Tipo de cabo').selectOption(medium);
+    if(medium==='optical')await board.getByLabel('Modelo do cordão').selectOption('41');
+    await board.getByRole('button',{name:first+' · sem vínculo',exact:true}).click();
+    await board.getByRole('button',{name:second+' · sem vínculo',exact:true}).click();
+    await expect(board.locator('path[data-wire-draft]')).toBeVisible();
+    await board.getByRole('button',{name:'Confirmar ligação'}).click();
+    await expect(board.locator(`path[data-wire-link="${84+i}"]`)).toBeVisible();
+  }
+  expect(links).toHaveLength(10);
   await board.screenshot({ path: testInfo.outputPath('rack-cabeamento.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(board.getByRole('button', { name: /OLT-TESTE · PON 1 · vinculada/ })).toBeVisible();

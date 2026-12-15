@@ -28,7 +28,7 @@ export function readPortPlan(form:FormData) {
     ...(variant?{variant_pon_count:variant}:{})};
 }
 
-const eligibleKind = (kind: string) => ['olt','switch','router','dio','odf','cto','ont'].includes(kind);
+const eligibleKind = (kind: string) => ['olt','switch','router','dio','odf','cto','ont','server','equipment'].includes(kind);
 
 export function findPhysicalProfile(data: Profile[], kind: string, vendor?: string | null, model?: string | null) {
   const category=['switch','router'].includes(kind)?'network':kind;
@@ -83,7 +83,7 @@ export function AutomaticPortFields(props:{
   const {data,status}=useProfiles(eligible);
   const profile=findPhysicalProfile(data,kind,vendor,model);
   const isDio=kind==='dio'||kind==='odf';
-  const explicit=eligible&&Boolean(template?.ports?.length)&&!isDio;
+  const explicit=eligible&&Boolean(template?.ports?.length)&&(!isDio||Boolean(template?.ports?.some(p=>p.kind==='ethernet')));
   // New units already receive explicit catalog ports during creation.
   // Existing units may not (e.g. NetBox import), so offer the same exact template.
   if(explicit){

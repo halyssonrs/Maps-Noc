@@ -655,3 +655,9 @@ Validação: 37 testes API selecionados em banco descartável PostgreSQL/PostGIS
 Permitir documentação de cordões ópticos e Ethernet entre switches distintos na mesma face/POP, sem exigir direção IN em interfaces bidirecionais. Preservar validações de ocupação, tipo, catálogo e ciclo no grafo de portas. Nenhuma migração ou configuração de equipamento.
 
 Validação: 38 testes API selecionados em PostgreSQL/PostGIS descartável, 4 testes de interface (incluindo confirmação do cordão em dois switches e Ethernet), build e Compose aprovados. Sem acesso à instalação operacional.
+
+### Matriz de cabeamento para equipamentos compatíveis (050)
+
+Ampliar conexões físicas entre equipamentos de rede, servidores, dispositivos genéricos, portas LAN de ONU e painéis documentados. Respeitar tipo de porta, POP, direção de passagem óptica e ocupação externa; permitir splitters com continuidade interna sem confundir PON com uplink de dados. Migração 050 substitui apenas validação de tipo, amplia importação e cadastro explícito. Nenhuma criação de interfaces por imagem, criação automática de ligações ou escrita externa.
+
+Validação: migração 049→050 e reaplicação idempotente, 421 testes da API em PostgreSQL/PostGIS descartável antes do ajuste final de catálogos; 71 testes direcionados passaram na versão final em banco novo e o teste integrado também passou com a conta soul_api. Interface: 10 testes passaram, 1 ignorado por depender do ambiente integrado; a edição de modelo genérico também passou na repetição final. Build e Compose OK; inspeção visual sintética. Nenhum acesso à instalação operacional.

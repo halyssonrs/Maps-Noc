@@ -2,15 +2,12 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
-import { externalLinks } from './dioTopology';
 import { PortLed, portLedState, ledLabels, type PortLeds } from './PortLed';
-import { opticalOltOutput } from './PopOltPanel';
+import { rackPortPair, isRackInternalPassThrough, type RackMedium } from './rackPortCompatibility';
 
 type Device = { asset: Asset; unit: number | null; height: number };
 type Anchor = { x: number; y: number };
-type Medium = 'optical' | 'ethernet';
-const panels = new Set(['dio', 'odf']);
-const uplinkPeers = new Set(['switch', 'olt', 'router', ...panels]);
+type Medium = RackMedium;
 
 export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule }: {
   data: Inventory; devices: Device[]; leds: PortLeds; onConfigureModule?: (id: number) => void; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
@@ -43,7 +40,10 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     return byDevice;
   }, [data.ports, visible]);
   const shownPorts = new Set([...portsByDevice.values()].flatMap(ports => ports.map(p => p.id)));
-  const physicalLinks = useMemo(() => externalLinks(data), [data]);
+  const physicalLinks = useMemo(() => data.links.filter(link => {
+    const up=portById.get(link.upstream_port_id), down=portById.get(link.downstream_port_id);
+    return !isRackInternalPassThrough(link.kind,up,down,up&&assetById.get(up.asset_id));
+  }), [data.links, portById, assetById]);
   const rackLinks = physicalLinks.filter(link => link.kind !== 'split' &&
     (shownPorts.has(link.upstream_port_id) || shownPorts.has(link.downstream_port_id)));
   const drawable = rackLinks.filter(link => shownPorts.has(link.upstream_port_id) && shownPorts.has(link.downstream_port_id));
@@ -58,19 +58,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   const inspectedLinks = rackLinks.filter(link => link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId);
   const label = (port?: Port) => port ? `${assetById.get(port.asset_id)?.code ?? 'Equipamento'} · ${port.label}` : '—';
   function pair(a: Port, b: Port): [Port, Port] | undefined {
-    const aa = assetById.get(a.asset_id), bb = assetById.get(b.asset_id);
-    if (!aa || !bb || aa.id === bb.id || aa.site_id == null || aa.site_id !== bb.site_id) return;
-    if (medium === 'optical') {
-      if (aa.kind === 'olt' && opticalOltOutput(a) && panels.has(bb.kind) && b.kind === 'optical' && b.direction === 'in') return [a, b];
-      if (bb.kind === 'olt' && opticalOltOutput(b) && panels.has(aa.kind) && a.kind === 'optical' && a.direction === 'in') return [b, a];
-    }
-    const peer = aa.kind === 'switch' ? bb.kind : bb.kind === 'switch' ? aa.kind : undefined;
-    if (!peer || !uplinkPeers.has(peer) || a.kind !== medium || b.kind !== medium ||
-      (medium === 'ethernet' && panels.has(peer))) return;
-    // Uplinks are bidirectional; prefer the documented direction when present.
-    if (a.direction === 'out' && b.direction !== 'out') return [a, b];
-    if (b.direction === 'out' && a.direction !== 'out') return [b, a];
-    return a.id < b.id ? [a, b] : [b, a];
+    return rackPortPair(a,b,assetById.get(a.asset_id),assetById.get(b.asset_id),medium);
   }
   const selected = from && to && pair(from, to);
   const configured = medium === 'ethernet' || Boolean(model);
@@ -153,7 +141,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   return <section className="rack-wiring" aria-label="Editor de cabeamento do rack">
     <header className="rack-wire-title">
       <div><h3><Cable size={18} /> Cabeamento do rack</h3>
-      <p>Escolha o cabo e clique em duas portas compatíveis. Switch ↔ switch, OLT (uplink), MikroTik/roteador ou DIO/ODF.</p></div>
+      <p>Escolha o cabo e clique em duas portas compatíveis. Interfaces de rede compatíveis, servidores, equipamentos e painéis; PON somente para entrada óptica FTTH.</p></div>
       <span>{drawable.length} {drawable.length === 1 ? 'ligação nesta face' : 'ligações nesta face'}</span>
     </header>
     <div className="rack-wire-tools">
@@ -211,7 +199,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     {rackLinks.length > drawable.length && <p className="rack-wire-note">Ligações para outra face ou outro equipamento aparecem nos detalhes da porta, sem desenhar um trajeto presumido.</p>}
     {inspected && <div className="rack-wire-info">
       <strong>{label(inspected)}{inspected.connector ? ` · ${inspected.connector}` : ''}</strong>
-      {(['olt','switch','router'].includes(assetById.get(inspected.asset_id)?.kind ?? '') &&
+      {(['olt','switch','router','server','equipment'].includes(assetById.get(inspected.asset_id)?.kind ?? '') &&
         (inspected.kind === 'pon' || inspected.kind === 'optical')) && <>
         <p>Módulo óptico: {inspected.module_profile_label ?? 'Não informado'}{inspected.module_part_number && ` · ${inspected.module_part_number}`}</p>
         {onConfigureModule && <button type="button" className="inv-secondary" onClick={() => onConfigureModule(inspected.id)}>Selecionar módulo óptico</button>}

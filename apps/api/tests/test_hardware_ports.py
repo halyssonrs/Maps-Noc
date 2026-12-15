@@ -170,3 +170,26 @@ def test_existing_netbox_style_linked_empty_template_and_explicit_catalog():
         assert sorted(p["label"] for p in ps)==["ETH1","SFP1"]
         if _==0: first={p["id"] for p in ps}
         assert {p["id"] for p in ps}==first
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB")!="1",reason="Banco descartável")
+def test_explicit_copper_panel_capacity_does_not_generate_optical_pairs_and_generic_template_reused():
+    from app.db import connect_database
+    c=TestClient(app)
+    base="/api/v1/inventory"
+    tag=uuid4().hex[:8]
+    for kind,capacity in [("odf",10),("server",1),("equipment",None)]:
+        model=f"MODELO-FICTICIO-{kind}-{tag}"
+        template=c.post(base+"/equipment-templates",json={"name":model,"kind":kind,
+            "vendor":"Fabricante fictício","model":model,"code":f"PORT-{kind}-{tag}","capacity":capacity,
+            "ports":[{"label":"RJ45-1","kind":"ethernet","direction":"out"}]})
+        assert template.status_code==201,template.text
+        with connect_database() as db:
+            id=db.execute("""INSERT INTO noc.asset(code,name,kind,vendor,model,template_id,capacity,geom)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,ST_SetSRID(ST_MakePoint(-46.6,-23.5),4326)) RETURNING id""",
+                (f"PORT-UNIT-{kind}-{tag}","Fictício",kind,"Fabricante fictício",model,template.json()["id"],capacity)).fetchone()["id"]
+        assert c.patch(f"{base}/assets/{id}",json={"port_plan":{}}).status_code==200
+        snap=c.get(base).json()
+        ports=[p for p in snap["ports"] if p["asset_id"]==id]
+        assert [(p["label"],p["kind"]) for p in ports]==[("RJ45-1","ethernet")]
+        assert not any(l["upstream_port_id"]==ports[0]["id"] or l["downstream_port_id"]==ports[0]["id"] for l in snap["links"])

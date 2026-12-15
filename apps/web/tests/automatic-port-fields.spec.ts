@@ -89,11 +89,11 @@ test('unidade importada sem portas explica a foto e oferece geração confirmada
   const physical=profiles.find((p:any)=>p.model==='S6730-H24X6C');
   const inventory:any={sites:[{...location,id:1,code:'POP-TESTE-PORTAS'}],assets:[
     {...location,id:3,site_id:1,code:'SW-IMPORTADO',kind:'switch',vendor:'Huawei',model,template_id:51},
-    {...location,id:4,site_id:1,code:'SW-CATALOGO',kind:'switch',vendor:'Fabricante fictício',model:'Modelo Fictício',template_id:52},
+    {...location,id:4,site_id:1,code:'EQUIP-CATALOGO',kind:'equipment',vendor:'Fabricante fictício',model:'Modelo Fictício',template_id:52},
     {...location,id:5,site_id:1,code:'SW-DESCONHECIDO',kind:'switch',vendor:'Fabricante fictício',model:'Desconhecido',template_id:null}
   ],ports:[],equipment_templates:[
     {id:51,kind:'switch',vendor:'Huawei',model,name:model,code:'SW-T51',capacity:null,ports:[],has_image:false},
-    {id:52,kind:'switch',vendor:'Fabricante fictício',model:'Modelo Fictício',name:'Modelo Fictício',code:'SW-T52',capacity:null,
+    {id:52,kind:'equipment',vendor:'Fabricante fictício',model:'Modelo Fictício',name:'Modelo Fictício',code:'SW-T52',capacity:null,
       ports:[{label:'ETH1',kind:'ethernet',direction:'out'}],has_image:false}
   ],cables:[],cable_templates:[],fibers:[],links:[],customers:[],services:[],ctos:[],backbone:[]};
   const edited:any[]=[];
@@ -133,7 +133,7 @@ test('unidade importada sem portas explica a foto e oferece geração confirmada
   await expect(pop.getByText('Nenhuma porta cadastrada no inventário.',{exact:false})).toHaveCount(0);
 
   await pop.getByRole('button',{name:'Equipamentos',exact:true}).click();
-  await pop.locator('.pop-record').filter({hasText:'SW-CATALOGO'}).getByRole('button',{name:'Ver portas'}).click();
+  await pop.locator('.pop-record').filter({hasText:'EQUIP-CATALOGO'}).getByRole('button',{name:'Ver portas'}).click();
   await expect(pop.getByText('O catálogo possui 1 porta de referência para este equipamento.')).toBeVisible();
   await pop.getByRole('button',{name:'Cadastrar portas do modelo'}).click();
   await expect(edit.getByLabel('Gerar portas físicas ao salvar')).toBeChecked();

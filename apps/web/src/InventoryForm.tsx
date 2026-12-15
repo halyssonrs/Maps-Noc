@@ -400,7 +400,7 @@ export function InventoryForm({ data, kind, record, mapGeometry, projectId, onPi
       {kind === 'customer' && !record && <>
         <label>Porta da ONU<select value={ontPort} onChange={(event) => setOntPort(event.target.value)}>
           <option value="">Vincular serviço depois</option>
-          {data.ports.filter((port) => port.direction === 'in' && data.assets.some(({ id, kind }) => id === port.asset_id && kind === 'ont'))
+          {data.ports.filter((port) => port.kind === 'optical' && port.direction === 'in' && data.assets.some(({ id, kind }) => id === port.asset_id && kind === 'ont'))
             .map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)}
         </select></label>
         {ontPort && <div className="inv-grid">

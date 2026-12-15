@@ -1,5 +1,7 @@
 from fastapi import HTTPException
 
+from .port_compatibility import rack_media
+
 
 def lock_topology(db):
     # The lock is acquired before reads so waiting writers validate the latest graph.
@@ -26,25 +28,7 @@ def output_count(db, asset_id: int):
 
 
 def rack_patch_media(up, down):
-    if (up["asset_id"] == down["asset_id"] or up["site_id"] is None
-            or up["site_id"] != down["site_id"]
-            or up["editor_fiber_id"] is not None or down["editor_fiber_id"] is not None):
-        return None
-    kinds = {up["asset_kind"], down["asset_kind"]}
-    if (up["asset_kind"] == "olt" and up["kind"] in ("pon", "optical")
-            and down["asset_kind"] in ("dio", "odf") and down["kind"] == "optical"
-            and (up["direction"], down["direction"]) == ("out", "in")):
-        return "optical"
-    # Two distinct switches are legitimate peers, including two face
-    # ports documented as "out" on bidirectional network interfaces.
-    # Same asset, different POP and internal editor ports were rejected above.
-    if "switch" not in kinds or not kinds <= {"switch", "olt", "router", "dio", "odf"}:
-        return None
-    if up["kind"] == down["kind"] == "optical":
-        return "optical"
-    if up["kind"] == down["kind"] == "ethernet" and kinds <= {"switch", "olt", "router"}:
-        return "ethernet"
-    return None
+    return rack_media(up, down)
 
 
 def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
@@ -77,8 +61,10 @@ def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
                JOIN noc.port d ON d.id=e.downstream_port_id
                JOIN noc.asset a ON a.id=u.asset_id
                WHERE (e.upstream_port_id = ANY(%s) OR e.downstream_port_id = ANY(%s))
-               AND NOT (e.kind='patch' AND u.asset_id=d.asset_id AND a.kind IN ('dio','odf')
-                        AND u.direction='in' AND d.direction='out') LIMIT 1""",
+               AND NOT (u.asset_id=d.asset_id AND u.direction='in' AND d.direction='out'
+                        AND ((e.kind='patch' AND a.kind IN ('dio','odf','cto','splice')
+                              AND u.kind='optical' AND d.kind='optical')
+                             OR (e.kind='split' AND a.kind IN ('splitter','dio')))) LIMIT 1""",
             ([up["id"], down["id"]], [up["id"], down["id"]]),
         ).fetchone():
             raise HTTPException(409, "Uma das portas já tem uma ligação registrada.")
