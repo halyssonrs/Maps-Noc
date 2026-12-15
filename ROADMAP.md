@@ -616,7 +616,7 @@ portas adicionais reconciliadas e endereços de host continuam suportados.
 
 ### Referências visuais do inventário NetBox
 
-- Reutiliza painéis locais por identidade exata, inclusive aliases reconhecidos e papel genérico. Foto cadastrada única para o mesmo painel é reaproveitada; conflitos visuais mantêm referência ou esquema. Apenas frontend, sem nova migração, alteração de portas, posições ou dados externos.
+- Reutiliza painéis locais por identidade exata, inclusive aliases reconhecidos e papel genérico. Foto cadastrada única para o mesmo painel é reaproveitada; conflitos visuais mantêm referência ou esquema. O alias descritivo confirmado S6730-H24X6C 100GB utiliza o mesmo painel H24X6C, sem aproximar variantes. Apenas frontend, sem nova migração, alteração de portas, posições ou dados externos.
 
 ### Sincronização periódica NetBox (048)
 

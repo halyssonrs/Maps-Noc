@@ -53,6 +53,17 @@ test('reutiliza fotos por identidade visual exata em modelos e papéis importado
   expect(createEquipmentPhotoLookup([])({...asset,vendor:'Huawei',model:'OLT Huawei MA5800-X7'})?.panel?.model).toBe('MA5800-X7');
 });
 
+test('o mesmo S6730-H24X6C recebe a mesma foto com a descrição NetBox confirmada',()=>{
+  const a={kind:'switch',vendor:'Huawei',model:'S6730-H24X6C',template_id:null} as Asset;
+  const b={...a,model:'Switch Huawei CloudEngine S6730-H24X6C 100GB'};
+  const lookup=createEquipmentPhotoLookup([]);
+  expect(lookup(a)?.networkPanel?.file).toBe('huawei-s6730-h24x6c.webp');
+  expect(lookup(b)?.networkPanel).toBe(lookup(a)?.networkPanel);
+  expect(lookup({...b,model:'Switch Huawei CloudEngine S6730-H24X6C-V2 100GB'})).toBeUndefined();
+  expect(lookup({...b,vendor:'Outro fabricante'})).toBeUndefined();
+  expect(lookup({...b,model:'Switch Huawei CloudEngine S6730-H24X6C 100GB variante'})).toBeUndefined();
+});
+
 test('todas as imagens de referência carregam localmente no navegador',async({page})=>{
   await page.goto('/');
   const list=networkPanelCatalog.map(p=>p.file?'/equipment-panels/network/'+p.file:networkPanelImage(p));

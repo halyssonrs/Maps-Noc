@@ -31,11 +31,13 @@ function drawing(vendor:NetworkPanelProfile['vendor'],model:string,kind:NetworkP
   return {vendor,model,kind,units,reference,layout,aliases};
 }
 const mw=(model:string,slug:string,ext:string,url=mtRouter,kind:NetworkPanelProfile['kind']='router',units:number|null=1,aliases:string[]=[])=>actual('MikroTik',model,kind,slug,ext,url,units,aliases);
-const hw=(model:string,slug:string,url:string)=>actual('Huawei',model,'switch',slug,'png',url,1,['CloudEngine '+model,'Huawei '+model]);
+const hw=(model:string,slug:string,url:string,aliases:string[]=[])=>actual('Huawei',model,'switch',slug,'png',url,1,['CloudEngine '+model,'Huawei '+model,...aliases]);
 const hd=(model:string,reference:string,sfp:number,qsfp:number,sfp28=0)=>drawing('Huawei',model,'switch',reference,{copper:0,sfp,qsfp,sfp28},1,['CloudEngine '+model,'Huawei '+model]);
 const md=(model:string,reference:string,copper:number,sfp:number,qsfp:number,lcd=false,kind:NetworkPanelProfile['kind']='router',units:number|null=1,extra:Partial<Layout>={})=>drawing('MikroTik',model,kind,reference,{copper,sfp,qsfp,lcd,...extra},units);
 export const networkPanelCatalog:NetworkPanelProfile[]=[
-  hw('S6730-H24X6C','s6730-h24x6c',hwH),
+  // Confirmed descriptive NetBox alias for this exact chassis. Do not strip
+  // arbitrary speed/revision suffixes from other models.
+  hw('S6730-H24X6C','s6730-h24x6c',hwH,['Switch Huawei CloudEngine S6730-H24X6C 100GB']),
   hw('S6730-H48X6C','s6730-h48x6c',hwH),
   hw('S6730-H24X4Y4C','s6730-h24x4y4c',hw25),
   hw('S6730-H28X6CZ-TV2','s6730-h28x6cz-tv2',hwV2),

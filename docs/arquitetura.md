@@ -754,7 +754,7 @@ Sem alterações nos sistemas externos. Ver [guia](revisao-netbox.md).
 
 ### Resolução visual de modelos importados
 
-A camada de apresentação cruza fabricante/modelo com a biblioteca local, inclusive prefixos de fabricante/tipo e aliases explícitos. Um papel genérico permite consultar as referências de OLT/switch/roteador, sem modificar classificação, portas, altura, identidade ou vínculos persistidos. A foto explicitamente associada tem prioridade; fotos de outra entrada só são reutilizadas quando a referência de hardware é reconhecida e há uma única foto candidata. Não há correspondência parcial por família ou marca nem busca remota de imagens. Modelos desconhecidos permanecem esquemáticos.
+A camada de apresentação cruza fabricante/modelo com a biblioteca local, inclusive prefixos de fabricante/tipo e aliases explícitos. Um papel genérico permite consultar as referências de OLT/switch/roteador, sem modificar classificação, portas, altura, identidade ou vínculos persistidos. A foto explicitamente associada tem prioridade; fotos de outra entrada só são reutilizadas quando a referência de hardware é reconhecida e há uma única foto candidata. Não há correspondência parcial por família ou marca nem busca remota de imagens. A descrição completa confirmada do Huawei S6730-H24X6C com o texto adicional 100GB está na lista de aliases visuais; não se removem sufixos técnicos arbitrariamente. Modelos desconhecidos permanecem esquemáticos.
 
 ### Sincronização periódica NetBox
 
