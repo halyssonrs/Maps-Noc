@@ -14,11 +14,11 @@ const rackFrameRatio = rackPanelRatio + rackSideRatio * 2;
 const desktopUnitHeight = 34;
 const idealCabinetWidth = Math.ceil(desktopUnitHeight * rackFrameRatio) + 14;
 
-function SchematicChassis({ kind, ports }: { kind: Asset['kind']; ports: Port[] }) {
+function SchematicChassis({ kind, ports, selectedPortId }: { kind: Asset['kind']; ports: Port[]; selectedPortId?: number }) {
   return <span className="rack-cabinet-chassis" data-device-kind={kind} aria-hidden="true">
     <span className="rack-cabinet-vents" />
     {ports.length > 0 && <span className="rack-cabinet-sockets">
-      {ports.slice(0, 24).map(port => <i key={port.id} data-port-kind={port.kind} data-cabinet-socket={port.id} />)}
+      {ports.slice(0, 24).map(port => <i key={port.id} data-port-kind={port.kind} data-cabinet-socket={port.id} data-socket-selected={port.id === selectedPortId} />)}
     </span>}
   </span>;
 }
@@ -40,8 +40,8 @@ function panelOffset(element: HTMLElement, panel: HTMLElement): Point | undefine
   return { x, y };
 }
 
-function CabinetCords({ panel, cords, height }: {
-  panel: HTMLDivElement; cords: PanelCord[]; height: number;
+function CabinetCords({ panel, cords, height, selectedLinkId }: {
+  panel: HTMLDivElement; cords: PanelCord[]; height: number; selectedLinkId?: number;
 }) {
   const [geometry, setGeometry] = useState({ width: 0, sockets: new Map<number, Point>() });
   useLayoutEffect(() => {
@@ -74,16 +74,17 @@ function CabinetCords({ panel, cords, height }: {
   const { width, sockets } = geometry;
   if (!width) return null;
   const fallbackX = Math.min(22, width * .13);
-  return <svg className="rack-cabinet-cords" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+  const hasSelection = cords.some(cord => cord.id === selectedLinkId);
+  return <svg className="rack-cabinet-cords" data-highlight-active={hasSelection} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
     {cords.map(({ id, a, b, y, z }, index) => {
       const start = sockets.get(a) ?? { x: fallbackX, y };
       const end = sockets.get(b) ?? { x: fallbackX, y: z };
       const lane = Math.min(width - 4, Math.max(start.x, end.x) + Math.min(width * .24, 25 + (index % 7) * 7));
       const middle = (start.y + end.y) / 2;
       const route = `M ${start.x} ${start.y} C ${lane} ${start.y}, ${lane} ${start.y}, ${lane} ${middle} C ${lane} ${end.y}, ${lane} ${end.y}, ${end.x} ${end.y}`;
-      return <g key={id}>
+      return <g key={id} data-cord-selected={id === selectedLinkId}>
         <path className="rack-cabinet-cord-outline" d={route} vectorEffect="non-scaling-stroke" />
-        <path data-cabinet-cord={id} d={route} vectorEffect="non-scaling-stroke" />
+        <path data-cabinet-cord={id} data-active={id === selectedLinkId} d={route} vectorEffect="non-scaling-stroke" />
         {sockets.has(a) && <circle cx={start.x} cy={start.y} r="2.4" />}
         {sockets.has(b) && <circle cx={end.x} cy={end.y} r="2.4" />}
       </g>;
@@ -91,10 +92,11 @@ function CabinetCords({ panel, cords, height }: {
   </svg>;
 }
 
-export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect, leds }: {
+export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect, leds, selectedAssetId, selectedPortId, selectedLinkId, peerAssetId }: {
   data: Inventory; rack: Asset; leds: PortLeds; placements: CabinetPlacement[]; units: number[]; start: number; descending: boolean;
   face: Face; angled: boolean; turn: number; closed: boolean; showCords: boolean;
   photoFor: EquipmentPhotoLookup; onSelect: (id: number) => void;
+  selectedAssetId?: number | null; selectedPortId?: number; selectedLinkId?: number; peerAssetId?: number;
 }) {
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const [interior, setInterior] = useState<HTMLDivElement | null>(null);
@@ -166,17 +168,18 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
             {placements.map(p => {
               const unit = p.unit!;
               const sameFace = p.face === face;
-              const description = !sameFace ? 'Ocupado pela outra face' : p.local ? 'Local' : 'NetBox';
+              const description = !sameFace ? (p.face ? 'Ocupado pela outra face' : 'Face de montagem não informada') : p.local ? 'Local' : 'NetBox';
               const ports = portsByAsset.get(p.asset_id) ?? [];
               const visual = sameFace && front ? photoFor(p.asset) : undefined;
               const connectedPorts = sameFace ? ports.filter(port => leds.connected.has(port.id)) : [];
               return <button type="button" key={p.asset_id} className="rack-cabinet-device"
-                data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
+                data-rack-device-id={p.asset_id} aria-pressed={selectedAssetId === p.asset_id}
+                data-rack-peer={sameFace && peerAssetId === p.asset_id} data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
                 style={{ top: topFor(unit, p.height), height: p.height * unitHeight }}
                 title={`${p.asset.code} · ${description}${(visual?.panel || visual?.networkPanel || visual?.auxiliaryPanel) && !visual.has_image ? ' · imagem de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
                 aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
                 {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo" fitRack>
-                  <SchematicChassis kind={p.asset.kind} ports={ports} />
+                  <SchematicChassis kind={p.asset.kind} ports={ports} selectedPortId={selectedPortId} />
                 </EquipmentPhoto> : <span className="rack-cabinet-blocked" aria-hidden="true" />}
                 {connectedPorts.length > 0 && <span className="rack-cabinet-led-strip" data-port-led-strip={p.asset_id}
                   aria-label="Indicadores de portas cadastradas">
@@ -190,7 +193,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                 </span>
               </button>;
             })}
-            {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} />}
+            {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} selectedLinkId={selectedLinkId} />}
           </div>
           <div className="rack-cabinet-organizer rack-cabinet-rail rack-cabinet-rail-right" aria-hidden="true">
             {units.map(unit => <span key={unit}>U{u(unit)}</span>)}

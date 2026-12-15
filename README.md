@@ -1168,3 +1168,32 @@ desconhecidos; nenhum cliente individual é exibido. Evidência vencida
 é identificada e a animação é interrompida.
 [Guia do modo visual de rompimento](docs/modo-visual-rompimento.md).
 Sem alteração na API nem nova migração: schema 053.
+
+### Espaços de trabalho e visualização avançada
+
+- **Monitoramento → Painel visual das OLTs**: matriz de portas PON
+  cadastradas, com estados e medidas observadas, contagens de ONUs e
+  ocupação documental das CTOs. Abra a rede da PON diretamente no mapa.
+  [Painel das OLTs](docs/painel-visual-olts.md).
+- **Editor de fusões e diagrama de cabos**: minimapa, destaque da
+  continuidade documentada e organização automática em prévia, aplicada
+  ao rascunho apenas por ação explícita.
+  [Diagramas interativos](docs/diagrama-optico-interativo.md).
+- **Perfil do mapa**: Manual, NOC, FTTH, Backbone e Engenharia, com
+  camadas e recortes independentes durante a sessão.
+  [Perfis](docs/perfis-mapa.md).
+- **Mapa → Tela dividida**: o mesmo mapa ao lado de uma prévia de rack,
+  topologia ou diagrama óptico; seleção vinculada e acesso ao editor pleno.
+  [Tela dividida](docs/tela-dividida.md).
+- **Elevação do rack → Lupa de portas**: inspeção de portas, módulos
+  registrados, cordões e seus pares, inclusive entre faces.
+  [Lupa do rack](docs/lupa-rack.md).
+- **Central de incidentes → Linha do tempo**: marcos de abertura, última
+  avaliação, recuperação e ordem de serviço. Sem interpolar ocorrências.
+  [Linha do tempo](docs/linha-do-tempo-incidentes.md).
+- **Mapa → Painel inicial**: cartões de saúde, PONs, backbone,
+  incidentes e capacidade, com filtros, organização e início opcional
+  por navegador. [Painel inicial](docs/painel-inicial.md).
+
+Não há migração nova (schema 053). A telemetria exige fonte live e
+amostras válidas; dados desconhecidos não são considerados zero.

@@ -1,0 +1,5 @@
+.map-profile-picker { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; color: var(--muted); font-size: .72rem; margin-block: 4px 0; }
+.map-profile-picker select { min-height: 30px; max-width: 100%; min-width: 94px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; color: var(--ink); background: var(--surface-raised); font: inherit; font-weight: 650; }
+.map-profile-picker select:disabled { opacity: .6; }
+.map-heading .map-profile-picker span { white-space: nowrap; }
+@media (max-width: 700px) { .map-profile-picker { margin: 0; } .map-profile-picker select { min-height: 34px; } }

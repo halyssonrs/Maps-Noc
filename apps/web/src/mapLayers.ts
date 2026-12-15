@@ -187,10 +187,10 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-import-fill', type: 'fill', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Polygon'],
     paint: { 'fill-color': '#55a6ff', 'fill-opacity': 0.21 } });
   map.addLayer({ id: 'noc-import-line', type: 'line', source: 'noc-imports',
-    filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']], ['!', ['has', 'engineering_simulation']], ['!', ['has', 'engineering_marker']]],
+    filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']], ['!', ['has', 'engineering_simulation']], ['!', ['has', 'engineering_marker']], ['!', ['has', 'split_selection']]],
     paint: { 'line-color': '#70adff', 'line-width': 3 } });
   map.addLayer({ id: 'noc-import-point', type: 'circle', source: 'noc-imports',
-    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']], ['!', ['has', 'engineering_simulation']], ['!', ['has', 'engineering_marker']]],
+    filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'preview_status']], ['!', ['has', 'engineering_simulation']], ['!', ['has', 'engineering_marker']], ['!', ['has', 'split_selection']]],
     paint: { 'circle-color': '#70adff', 'circle-radius': 7, 'circle-stroke-width': 2, 'circle-stroke-color': '#102338' } });
   map.addLayer({ id: 'noc-engineering-line', type: 'line', source: 'noc-imports',
     filter: ['all', ['==', ['geometry-type'], 'LineString'], ['has', 'engineering_simulation']],
@@ -198,6 +198,13 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-engineering-point', type: 'circle', source: 'noc-imports',
     filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'engineering_simulation']],
     paint: { 'circle-color': '#b590ff', 'circle-opacity': .35, 'circle-radius': 14, 'circle-stroke-width': 3, 'circle-stroke-color': '#b590ff' } });
+  map.addLayer({ id: 'noc-split-selection-line', type: 'line', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get','split_selection'], true]],
+    layout: {'line-cap':'round','line-join':'round'},
+    paint: {'line-color':'#95eaf4','line-width':7,'line-opacity':.9,'line-dasharray':[1.8,1]} });
+  map.addLayer({ id: 'noc-split-selection-point', type: 'circle', source: 'noc-imports',
+    filter: ['all', ['==', ['geometry-type'],'Point'], ['==', ['get','split_selection'], true]],
+    paint: {'circle-color':'#0e4655','circle-radius':20, 'circle-opacity':.15,'circle-stroke-width':3,'circle-stroke-color':'#95eaf4'} });
   map.addLayer({ id: 'noc-engineering-marker', type: 'circle', source: 'noc-imports',
     filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'engineering_marker']],
     paint: { 'circle-color': '#ffcc74', 'circle-opacity': .85, 'circle-radius': 10, 'circle-stroke-width': 3, 'circle-stroke-color': '#402a15' } });

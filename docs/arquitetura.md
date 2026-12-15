@@ -909,3 +909,30 @@ assinantes não são consultadas pela projeção. A pulsação expira quando
 a evidência deixa de ser atual; a recuperação registrada retira os
 destaques. Preferência de movimento reduzido é respeitada.
 Nenhuma API, tabela ou gravação externa adicional.
+
+### Espaços de operação visual
+
+A matriz PON deriva o escopo de vínculos do inventário, combina somente
+estados/counters mapeados e leituras dBm verificáveis da API existente e
+abre o recorte por PON. A ocupação de CTO é documentação, não telemetria
+nem capacidade presumida do equipamento.
+
+Os perfis de mapa guardam camadas e estado de recorte por sessão em memória.
+A seleção não muda a câmera automaticamente. A tela dividida aplica
+prévia somente leitura ao inventário existente e reutiliza a instância
+cartográfica, sem nova sessão NOC. A geometria da seleção é realçada
+somente no recorte registrado; nenhuma coordenada de assinante é
+projetada como evidência operacional.
+
+As ferramentas de diagrama óptico reorganizam posições em prévia e
+rascunho, preservando o fluxo existente de salvamento com revisão. O
+realce segue os vínculos documentados, não mede potência nem confirma
+serviço. A lupa de rack utiliza portas, módulos e conexões já cadastrados,
+preservando a semântica de faces e o editor existente.
+
+O painel inicial personaliza layout, ordem, visibilidade e abertura
+opcional no navegador, sem armazenar estados operacionais. A linha do
+tempo lê marcos persistidos e eventos de atendimento sob demanda, não
+usa textos privados nem interpola falhas ou recuperação. O encerramento
+de ordem não equivale à restauração da rede. Não há novas tabelas,
+permissões no provedor nem escrita em integrações externas.

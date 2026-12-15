@@ -1,3 +1,8 @@
+import { MapProfilePicker } from './MapProfilePicker';
+import { defaultProfile, profileSnapshot, type MapProfile, type ProfileState } from './mapProfiles';
+import { readStartDashboardPreference, writeStartDashboardPreference } from './startDashboardModel';
+import { SplitWorkspace } from './SplitWorkspace';
+import { safeSplitTarget, splitGeometry, splitTargetForSelection } from './splitWorkspace';
 import { stableNetworkScope, type NetworkScope } from './mapPerformance';
 import { maintenanceFeatures } from './maintenanceLayer';
 import { incidentCtoFeatures } from './incidentGeography';
@@ -6,7 +11,7 @@ import { RuptureVisualPanel } from './RuptureVisualPanel';
 import { cableMapPalette } from './cableMapColors';
 import {
   Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, House, Layers3, MapPin,
-  Map as MapIcon, Menu, Monitor, Minus, MoveRight, Network, Pencil, PlugZap, Plus, Radio, Radar, Route, Ruler, ScrollText, Server, ShieldCheck, SquareTerminal, Trash2, Undo2, Upload, UserRound, Users, UtilityPole, X,
+  Map as MapIcon, Menu, Monitor, LayoutDashboard, Columns2, Grid3X3, Minus, MoveRight, Network, Pencil, PlugZap, Plus, Radio, Radar, Route, Ruler, ScrollText, Server, ShieldCheck, SquareTerminal, Trash2, Undo2, Upload, UserRound, Users, UtilityPole, X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react';
 import type { FeatureCollection } from 'geojson';
@@ -45,6 +50,8 @@ import type { EditableRecord, MapPick } from './InventoryForm';
 import { networkFrom, nearestPole, requestInventory, traceGeometry, type Inventory, type InventoryKind, type CableRecord, type Trace } from './inventory';
 
 const IntegrationCenter = lazy(() => import('./IntegrationCenter'));
+const PonMatrix = lazy(() => import('./PonMatrix'));
+const StartDashboard = lazy(() => import('./StartDashboard'));
 const LogicalTopology = lazy(() => import('./LogicalTopology'));
 
 const icons = {
@@ -109,6 +116,8 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     pop: true, equipment: true, splitter: true, ont: true, fiber: true, backbone: true, pole: true, cto: true, splice: true, customer: false,
   });
   const [clustering, setClustering] = useState(true);
+  const [mapProfile, setMapProfile] = useState<MapProfile>('manual');
+  const profileStates = useRef<Partial<Record<MapProfile, ProfileState>>>({});
   const [drawer, setDrawer] = useState(false);
   const [imports, setImports] = useState<ImportLayer[]>([]);
   const [geogridPreview, setGeogridPreview] = useState<FeatureCollection | null>(null);
@@ -136,6 +145,21 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const [nocOpen, setNocOpen] = useState(false);
   const [wallOpen, setWallOpen] = useState(false);
   const [topologyOpen, setTopologyOpen] = useState(false);
+  const [topologySite, setTopologySite] = useState<number | null>(null);
+  const [ponMatrixOpen, setPonMatrixOpen] = useState(false);
+  const [dashboardStartup, setDashboardStartup] = useState(() => readStartDashboardPreference());
+  const [dashboardOpen, setDashboardOpen] = useState(() => role !== 'viewer' && readStartDashboardPreference());
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitTarget, setSplitTarget] = useState<NetworkTarget | null>(null);
+  // Reclaim map width when the new side pane opens, while allowing the
+  // regular Camadas button to reopen layers. Restore the earlier layout.
+  useEffect(() => {
+    if (!splitOpen || mobileNavigation) return;
+    const previous = desktopLayers;
+    setDesktopLayers(false);
+    return () => { setDesktopLayers(previous); };
+    // Save the layout only at opening; manual changes remain possible.
+  }, [splitOpen, mobileNavigation]);
   const [ruptureOpen, setRuptureOpen] = useState(false);
   const [ruptureSelection, setRuptureSelection] = useState<RecordedIncident | null>(null);
   const wallActive = wallOpen && role !== 'viewer';
@@ -277,7 +301,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     }).finally(() => { monitoringRequest.current = false; });
   }, []);
 
-  const noc = useNocStream(Boolean(inventory) || nocOpen || wallActive || topologyOpen || ruptureActive);
+  const noc = useNocStream(Boolean(inventory) || nocOpen || wallActive || topologyOpen || ruptureActive || dashboardOpen || ponMatrixOpen);
   const nocData = noc.snapshot;
   const [faultPon, setFaultPon] = useState<number | null>(null);
   const [incidentFocus, setIncidentFocus] = useState<RecordedIncident | null>(null);
@@ -392,7 +416,17 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const operational = useMemo(() => new Map(monitoring?.assets.map((item) => [item.asset_id, item])), [monitoring]);
   const project = inventory?.projects?.find(row => row.id === projectId);
   const filterOptions = useMemo(() => inventory ? inventoryScopeOptions(inventory, gisScope) : null, [inventory, gisScope]);
-  const scopedInventory = useMemo(() => inventory ? scopeInventory(inventory, gisScope) : inventory, [inventory, gisScope]);
+  const scopedInventory = useMemo(() => {
+    if (!inventory) return inventory;
+    const scoped = scopeInventory(inventory, gisScope);
+    // A POP-only backbone view may display only links with documented endpoints
+    // in the NOC snapshot, never lines inferred from proximity.
+    if (mapProfile === 'backbone' && gisScope.site && !gisScope.olt && !gisScope.pon) {
+      const ids = new Set((nocData?.backbone ?? []).filter(link => String(link.site_a) === gisScope.site || String(link.site_z) === gisScope.site).map(link=>link.id));
+      return {...scoped, backbone:inventory.backbone.filter(link=>ids.has(link.id))};
+    }
+    return scoped;
+  }, [inventory, gisScope, mapProfile, nocData?.backbone]);
   const inventoryForMap = useMemo(() => {
     const inventory = scopedInventory;
     if (!inventory || !project) return inventory;
@@ -429,7 +463,11 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const maintenanceMap = useMemo(() => inventoryForMap && nocData && nocView
     ? maintenanceFeatures(inventoryForMap, nocData, nocView, activeMaintenance, visible)
     : null, [inventoryForMap, nocData, nocView, activeMaintenance, visible]);
-  const mapShowCustomers = visible.customer && !nocOpen && !wallActive && !ruptureActive;
+  const hideOperationalOnuLocations = splitOpen || wallActive || ruptureActive || mapProfile === 'noc' || mapProfile === 'backbone';
+  const protectedView = mapProfile !== 'manual' || nocOpen || wallActive || ruptureActive || splitOpen;
+  const mapShowCustomers = visible.customer && !protectedView;
+  const operationalSuspects = mapProfile === 'manual' || mapProfile === 'noc' || mapProfile === 'engineering' || incidentFocus !== null || faultPon !== null;
+
   // The live snapshot changes even when the selected region hasn't changed.
   // Compare only membership so those updates can retain spatial projection.
   const mapScopeCache = useRef<NetworkScope | null>(null);
@@ -510,6 +548,23 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     } : inventory;
     return networkFrom(projected, undefined, undefined, mapShowCustomers);
   }, [inventoryForMap, role, mapScope, mapShowCustomers]);
+  const splitHighlight = useMemo<ImportLayer | null>(() => {
+    if (!splitOpen || !splitTarget || !inventory || !network) return null;
+    const index = createNetworkIndex(inventory);
+    if (!safeSplitTarget(index, splitTarget)) return null;
+    const geometry = splitGeometry(index, splitTarget);
+    if (!geometry) return null;
+    // Only highlight a geometry already present in the map's authorized recorte.
+    const matches = geometry.data.features.every(feature => feature.geometry.type === 'Point'
+      ? network.nodes.some(node => node.geometry.coordinates[0] === (feature.geometry as import('geojson').Point).coordinates[0] &&
+          node.geometry.coordinates[1] === (feature.geometry as import('geojson').Point).coordinates[1] && node.properties.kind !== 'customer' && node.properties.kind !== 'ont')
+      : splitTarget.kind === 'cable' && network.lines.some(line => line.id === `cable:${splitTarget.id}`));
+    if (!matches) return null;
+    return {id:'split-workspace-selection', name:'Seleção da tela dividida', visible:true, data:{
+      type:'FeatureCollection',features:geometry.data.features.map(feature => ({...feature,properties:{split_selection:true}})),
+    }};
+  }, [splitOpen, splitTarget, inventory, network]);
+  const mapDisplayImports = useMemo(() => splitHighlight ? [...mapImports, splitHighlight] : mapImports, [mapImports, splitHighlight]);
   const networkStatus = useMemo(() => {
     const status = new Map<number, MapState>([...operational].map(([id, item]) => [id, item.status]));
     if (!nocData || !nocView) return status;
@@ -525,9 +580,11 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     const inScope = new Set(nocView?.backbone.map(link => link.id));
     return nocView?.scoped ? inventoryForMap.backbone.filter(link => inScope.has(link.id)) : inventoryForMap.backbone;
   }, [inventoryForMap, nocView]);
-  const traffic = useMemo(() => trafficEnabled && visible.backbone && role !== 'viewer'
-    ? backboneTrafficFrame(nocData, noc.state, trafficGeometry) : null,
-    [trafficEnabled, visible.backbone, role, nocData, noc.state, trafficGeometry]);
+  const traffic = useMemo(() => {
+    if (!trafficEnabled || !visible.backbone || role === 'viewer') return null;
+    const frame = backboneTrafficFrame(nocData, noc.state, trafficGeometry);
+    return mapProfile === 'manual' || frame?.mode === 'live' ? frame : null;
+  }, [trafficEnabled, visible.backbone, role, nocData, noc.state, trafficGeometry, mapProfile]);
   const heatmap = useMemo<FeatureCollection | null>(() => {
     if (!heatmapPreview || !inventoryForMap || role === 'viewer') return null;
     const scope = new Set(inventoryForMap.assets.filter(asset => asset.kind === 'cto' &&
@@ -548,7 +605,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const inspectorTarget = networkHistory.entries[networkHistory.index];
   const inspectorItem = inspectorTarget && inventoryIndex?.item(inspectorTarget);
   const inspectorHost = inspectorTarget?.kind === 'asset' ? operational.get(inspectorTarget.id) : undefined;
-  const canInspect = Boolean(inspectorOpen && inspectorItem && !draft && !picker && !editLocation && !geogridPreview
+  const canInspect = Boolean(!splitOpen && inspectorOpen && inspectorItem && !draft && !picker && !editLocation && !geogridPreview
     && !inventoryOpen && !nocOpen && !netboxOpen && !radiusOpen && !correlationOpen && !monitoringOpen
     && !sandboxOpen && (!engineeringOpen || engineeringMinimized) && !integrationsOpen && !trashOpen
     && !popWorkspaceId && !spliceEditorId && !cableView && !portDetailId && !archiveTarget);
@@ -562,7 +619,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const diagramCable = inventory?.cables.find(cable => cable.id === cableView?.id);
   const showingDemo = demoEnabled && !role && !inventory;
   const wallFeed = wallActive ? wallSource(nocData, noc.state, wallNow, showingDemo) : 'unavailable';
-  const wallVisible = useMemo(() => ({ ...visible, customer: false }), [visible]);
+  const wallVisible = useMemo(() => ({ ...visible, customer: false, ont: hideOperationalOnuLocations ? false : visible.ont }), [visible, hideOperationalOnuLocations]);
   const wallStates = useMemo(() => {
     const result = new Map<number, MapState>();
     if (wallFeed === 'live' && nocData) {
@@ -611,6 +668,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   }, []);
 
   function inspect(target: NetworkTarget) {
+    if (splitOpen) { setSplitTarget(target); setInspectorOpen(false); setSelection(null); return; }
     setNetworkHistory(current => visitTarget(current, target));
     setInspectorOpen(true);
     setSelection(null);
@@ -692,6 +750,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   }
 
   function toggle(kind: NetworkKind) {
+    if ((kind === 'customer' && protectedView) || (kind === 'ont' && hideOperationalOnuLocations)) return;
     if (selection?.kind === kind) setSelection(null);
     setVisible((current) => ({ ...current, [kind]: !current[kind] }));
   }
@@ -758,7 +817,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
       return;
     }
     setSelection(next);
-    if (!next || !inventory || geogridPreview) { setInspectorOpen(false); return; }
+    if (!next || !inventory || geogridPreview) { setInspectorOpen(false); if (splitOpen && !next) setSplitTarget(null); return; }
     if (editLocation) {
       if (!next.kind) return;
       const asset = inventory.assets.find(row => row.code === next.name &&
@@ -777,6 +836,9 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
       setEditLocation(false);
       setInventoryOpen(true);
       return;
+    }
+    if (splitOpen && !picker && !draft && !editLocation) {
+      setSplitTarget(splitTargetForSelection(inventory, next)); setSelection(null); setInspectorOpen(false); return;
     }
     if (next.kind === 'cto' || next.kind === 'splice') {
       const box = inventory.assets.find(asset => asset.kind === next.kind && asset.code === next.name);
@@ -936,6 +998,60 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     setArchiveTarget(target);
   }
 
+  const editingWorkspace = Boolean(picker || draft || editLocation || geogridPreview || spliceEditorId || cableView || popWorkspaceId || portDetailId || archiveTarget || inventoryOpen || trashOpen);
+  function switchProfile(next: MapProfile) {
+    if (mapProfile === next || editingWorkspace) return;
+    profileStates.current[mapProfile] = profileSnapshot({ visible, clustering, traffic: trafficEnabled, gis: gisScope, noc: nocFilters, project: projectId });
+    const state = profileSnapshot(profileStates.current[next] ?? defaultProfile(next));
+    if (state.project && !inventory?.projects?.some(row => row.id === state.project)) state.project = null;
+    if (inventory && state.gis.site && !inventory.sites.some(row => String(row.id) === state.gis.site)) state.gis = {...wholeInventory};
+    if (inventory && state.gis.olt && !inventoryScopeOptions(inventory,state.gis).olts.some(row => String(row.id) === state.gis.olt)) state.gis = {...state.gis, olt:'',pon:''};
+    if (inventory && state.gis.pon && !inventoryScopeOptions(inventory,state.gis).ports.some(row => String(row.id) === state.gis.pon)) state.gis = {...state.gis, pon:''};
+    setMapProfile(next);
+    setVisible({ ...state.visible, customer: next === 'manual' && state.visible.customer });
+    setClustering(state.clustering); setTrafficEnabled(state.traffic); setGisScope(state.gis);
+    setNocFilters(state.noc); setProjectId(state.project); setSelection(null); setInspectorOpen(false);
+    setTrace(null); setSpliceTrace(null); setIncidentFocus(null); setFaultPon(null); setRuptureSelection(null);
+    setSplitTarget(null); setContextMenu(null); setSearchPoint(null);
+  }
+  function openReadOnlyArea(area: 'dashboard' | 'matrix' | 'split') {
+    if (editingWorkspace) {
+      setNotice({ text: 'Conclua ou feche a ferramenta aberta antes de mudar a visualização.' }); return;
+    }
+    const initial = inspectorOpen ? inspectorTarget : null;
+    closeMenuAreas(); setDrawer(false); setInspectorOpen(false); setSelection(null); setContextMenu(null);
+    if (area === 'dashboard') setDashboardOpen(true);
+    else if (area === 'matrix') setPonMatrixOpen(true);
+    else { setSplitTarget(initial ?? null); setSplitOpen(true); }
+  }
+  function openPonOnMap(scope: {siteId:number|null; oltId:number; ponId:number}) {
+    if (!inventory) return;
+    const port = inventory.ports.find(row => row.id === scope.ponId && row.asset_id === scope.oltId && row.kind === 'pon');
+    const olt = inventory.assets.find(row => row.id === scope.oltId && row.kind === 'olt');
+    if (!port || !olt) { setPonMatrixOpen(false); setNotice({text:'PON sem cadastro correspondente no inventário.'}); return; }
+    closeMenuAreas(); switchProfile('ftth');
+    const filters = {site:String(olt.site_id ?? ''), olt:String(olt.id), pon:String(port.id)};
+    setGisScope(filters); setNocFilters(noFilters); setProjectId(null);
+    setVisible(current => ({...current, pop:true, fiber:true, cto:true, splice:true, customer:false}));
+    const scoped = scopeInventory(inventory, filters);
+    const projected = networkFrom(scoped, undefined, undefined, false);
+    const geometry = [...projected.nodes.filter(node => node.properties.kind === 'cto' || node.properties.kind === 'pop'), ...projected.lines];
+    if (geometry.length) map.current?.fit({type:'FeatureCollection',features:geometry});
+    if (!scoped.assets.some(row => row.kind === 'cto')) setNotice({text:'Nenhuma CTO vinculada à PON por uma continuidade cadastrada.'});
+  }
+  function openSplitEditor(target: NetworkTarget, view: 'rack'|'topology'|'optical') {
+    if (!inventory) return;
+    const index = createNetworkIndex(inventory);
+    const asset = target.kind === 'asset' ? index.assets.get(target.id)
+      : target.kind === 'port' ? index.assets.get(index.ports.get(target.id)?.asset_id ?? -1) : undefined;
+    const site = target.kind === 'site' ? target.id : asset?.site_id ?? null;
+    if (view === 'topology') { setTopologySite(site); setTopologyOpen(true); return; }
+    if (view === 'optical' && target.kind === 'cable' && index.cables.has(target.id)) { setCableView({id:target.id}); return; }
+    if (view === 'optical' && asset && (asset.kind === 'cto' || asset.kind === 'splice')) { openBoxSheet(asset.id); return; }
+    if (view === 'rack' && site != null && index.sites.has(site)) {
+      openPop(site, asset ? {assetId:asset.id, rackId:asset.kind==='rack'?asset.id:index.assetRack(asset.id)?.id} : {});
+    }
+  }
   function openLogicalTopology() {
     if (picker || draft || editLocation || spliceEditorId || cableView || popWorkspaceId || portDetailId || archiveTarget || inventoryOpen || trashOpen) {
       setNotice({ text: 'Conclua ou feche a ferramenta aberta antes de abrir a topologia.' });
@@ -943,7 +1059,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     }
     closeMenuAreas();
     setDrawer(false); setContextMenu(null); setInspectorOpen(false);
-    setTopologyOpen(true);
+    setTopologySite(null); setTopologyOpen(true);
   }
 
   function openRuptureVisual(row: RecordedIncident | null = null) {
@@ -960,6 +1076,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   type WorkspaceArea = 'noc' | 'zabbix' | 'inventory' | 'trash' | 'engineering' | 'sandbox' | 'integrations' | 'netbox' | 'radius' | 'correlation';
   function closeMenuAreas(keep?: WorkspaceArea) {
     setTopologyOpen(false); setRuptureOpen(false); setRuptureSelection(null);
+    setPonMatrixOpen(false); setDashboardOpen(false); setSplitOpen(false); setSplitTarget(null);
     if (keep !== 'inventory') { setInventoryOpen(false); setPicker(null); }
     if (keep !== 'zabbix') setMonitoringOpen(false);
     if (keep !== 'noc') { setNocOpen(false); setNocFilters(noFilters); }
@@ -986,6 +1103,12 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     { id: 'map', label: 'Mapa', entries: [
       { id: 'map', label: adminOpen ? 'Voltar ao mapa' : 'Mapa', compactLabel: 'Mapa', icon: MapIcon, shortcut: '1', mobilePrimary: true,
         onActivate: openMapArea },
+      ...(role !== 'viewer' ? [
+        { id: 'start-dashboard', label: 'Painel inicial', icon: LayoutDashboard, active: dashboardOpen && !adminOpen,
+          onActivate: inMap(() => openReadOnlyArea('dashboard')) },
+        { id: 'split-workspace', label: 'Tela dividida', icon: Columns2, active: splitOpen && !adminOpen,
+          onActivate: inMap(() => splitOpen ? setSplitOpen(false) : openReadOnlyArea('split')) },
+      ] : []),
       { id: 'layers', label: 'Camadas da rede', compactLabel: 'Camadas', icon: Layers3, active: (mobileNavigation ? drawer : desktopLayers) && !adminOpen,
         controls: 'layers-panel', onActivate: inMap(() => {
           if (mobileNavigation) setDrawer(open => !open);
@@ -1001,6 +1124,9 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
       { id: 'zabbix', label: 'Zabbix', icon: Activity, active: monitoringOpen && !adminOpen,
         onActivate: inMap(() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null), 'zabbix') },
       ...(role !== 'viewer' ? [{
+        id: 'pon-matrix', label: 'Painel visual das OLTs', compactLabel: 'OLTs', icon: Grid3X3, active: ponMatrixOpen && !adminOpen,
+        onActivate: inMap(() => openReadOnlyArea('matrix')),
+      }, {
         id: 'logical-topology', label: 'Topologia interativa', compactLabel: 'Topologia', icon: Network, active: topologyOpen && !adminOpen,
         onActivate: inMap(openLogicalTopology),
       }, {
@@ -1008,7 +1134,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
         onActivate: inMap(() => openRuptureVisual()),
       }, {
         id: 'videowall', label: 'Videowall', icon: Monitor, active: wallActive,
-        onActivate: inMap(() => { setMobileNavOpen(false); setTopologyOpen(false); setRuptureOpen(false); setRuptureSelection(null); setWallOpen(true); }),
+        onActivate: inMap(() => { setMobileNavOpen(false); setTopologyOpen(false); setRuptureOpen(false); setRuptureSelection(null); setSplitOpen(false); setDashboardOpen(false); setPonMatrixOpen(false); setWallOpen(true); }),
       }] : []),
     ] },
     { id: 'inventory', label: 'Inventário', entries: [
@@ -1076,9 +1202,9 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
 
       <div className="maps-shell-workspace">
         <NavigationShell groups={navigation} mobileOpen={mobileNavOpen} onDismiss={() => setMobileNavOpen(false)}
-          shortcutsEnabled={!wallActive && !topologyOpen && !picker && !draft && !archiveTarget && !trashOpen && !cableView && !spliceEditorId && !popWorkspaceId} />
+          shortcutsEnabled={!wallActive && !topologyOpen && !dashboardOpen && !ponMatrixOpen && !picker && !draft && !archiveTarget && !trashOpen && !cableView && !spliceEditorId && !popWorkspaceId} />
         {adminOpen && <div className="maps-admin-content">{activeAdmin?.content}</div>}
-        <div className="workspace" hidden={adminOpen}>
+        <div className={splitOpen && !wallActive ? "workspace split-workspace-active" : "workspace"} hidden={adminOpen}>
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''} ${desktopLayers ? '' : 'sidebar-hidden'}`} aria-label="Camadas e importação">
           <div className="sidebar-title">
             <div className="sidebar-title-icon"><Layers3 size={18} /></div>
@@ -1093,7 +1219,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
                   <span className="layer-icon" style={{ '--layer-color': color } as CSSProperties}><Icon size={16} strokeWidth={1.9} /></span>
                   <span className="layer-name">{name}</span>
                   <span className="layer-count" aria-hidden="true">{layerCounts.get(id) ?? 0}</span>
-                  <input className="switch" type="checkbox" role="switch" checked={visible[id] && !(id === 'customer' && nocOpen)} disabled={id === 'customer' && nocOpen} onChange={() => toggle(id)} />
+                  <input className="switch" type="checkbox" role="switch" checked={visible[id] && !(id === 'customer' && protectedView) && !(id === 'ont' && hideOperationalOnuLocations)} disabled={(id === 'customer' && protectedView) || (id === 'ont' && hideOperationalOnuLocations)} onChange={() => toggle(id)} />
                 </label>
               );
             })}
@@ -1193,6 +1319,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               <div className="breadcrumbs">Operações <ChevronRight size={13} /> <span>Mapa</span></div>
               <h1>Mapa da rede</h1>
               <p>{showingDemo && <>São Paulo, SP <span>·</span> </>}FTTH / GPON</p>
+              {!wallActive && <MapProfilePicker profile={mapProfile} onChange={switchProfile} disabled={editingWorkspace || ruptureActive} />}
             </div>
             <div className="map-tools" aria-label="Ferramentas do mapa">
               <div className="tool-group mobile-tools">
@@ -1238,12 +1365,12 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
           </section>
 
           <div className="map-viewport">
-            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={wallActive || ruptureActive ? wallVisible : visible} clustering={clustering} imports={wallActive || ruptureActive ? noWallImports : mapImports} paths={wallActive || ruptureActive ? noWallPaths : paths}
+            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={protectedView ? wallVisible : visible} clustering={clustering} imports={wallActive || ruptureActive ? noWallImports : mapDisplayImports} paths={wallActive || ruptureActive ? noWallPaths : paths}
               draft={wallActive ? null : picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} networkStatus={wallActive ? wallStates : networkStatus} trace={wallActive || ruptureActive ? null : tracedFeatures}
+              network={network} networkStatus={wallActive ? wallStates : networkStatus} trace={wallActive || ruptureActive || splitOpen ? null : tracedFeatures}
               zoomAlarms={{snapshot: nocData, stream: noc.state, alarms: zoomScopedAlarms, demoMap: showingDemo}}
               smartZoomControls={!wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && !tracedFeatures}
-              suspects={wallActive ? null : ruptureActive ? ruptureView?.collection ?? null : mapSuspects} backboneTraffic={wallActive || ruptureActive ? null : traffic}
+              suspects={wallActive ? null : ruptureActive ? ruptureView?.collection ?? null : operationalSuspects ? mapSuspects : null} backboneTraffic={wallActive || ruptureActive ? null : traffic}
               heatmap={wallActive || ruptureActive ? null : heatmap} preventive={wallActive || ruptureActive ? null : preventiveLayer}
               maintenance={wallActive || ruptureActive ? null : maintenanceMap} terminalPick={!wallActive && picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={!wallActive && picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
@@ -1292,7 +1419,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               <strong>SIMULAÇÃO · {engineeringLayer.data.features.length} elementos</strong><span>Sem alteração da rede real</span>
               <button type="button" className="plain-button" aria-label="Limpar simulação no mapa" onClick={() => setSimulationPreview(null)}><X size={16} /></button>
             </div>}
-            {!ruptureActive && Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
+            {!ruptureActive && operationalSuspects && Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
               <i aria-hidden="true" /><span>{incidentFocus ? `Incidente #${incidentFocus.id} · ${incidentFocus.resolved_at ? 'recuperado' : 'em aberto'}` :
                 faultPon === null ? 'CTOs e trechos suspeitos' : 'CTOs e trechos desta PON'}</span>
               {mapSuspects?.features.some(feature => feature.properties?.geo_status) && <>
@@ -1303,7 +1430,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               {(faultPon !== null || incidentFocus) && <button type="button" className="plain-button"
                 onClick={() => { setIncidentFocus(null); setFaultPon(null); }}>Mostrar todos</button>}
             </div>}
-            {!ruptureActive && tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
+            {!ruptureActive && !splitOpen && tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
               <div className="trace-map-heading">
                 <span><i /> {traceSeed ? `${traceSeed.cable} · FO ${traceSeed.strand}` : 'Caminho óptico'}</span>
                 <button type="button" className="plain-button" onClick={() => { setTrace(null); setSpliceTrace(null); }} aria-label="Limpar caminho óptico"><X size={14} /></button>
@@ -1414,11 +1541,24 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
                 </span>)}
                 <span title="Outras capacidades ou cabos sem contagem cadastrada"><i />Outros cabos</span>
               </>}
-              <span><i className="key-backbone" />Backbone</span>
+              {visible.backbone && <span><i className="key-backbone" />Backbone</span>}
               {visible.cto && Boolean(pendingCtos?.length) && <span><i className="key-pending-cto" />CTO pendente</span>}
             </div>
           </footer>
         </main>
+        {splitOpen && !wallActive && !adminOpen && <SplitWorkspace inventory={inventory} target={splitTarget}
+          onTarget={setSplitTarget} onLocate={geometry => map.current?.fit(geometry)} onOpen={openSplitEditor}
+          onClose={() => {setSplitOpen(false);setSplitTarget(null);}} />}
+        {dashboardOpen && !adminOpen && !wallActive && role !== 'viewer' && <Suspense fallback={<aside className="inventory-panel"><p role="status">Carregando visão geral…</p></aside>}>
+          <StartDashboard inventory={inventory} snapshot={nocData} stream={noc.state} demoMap={showingDemo}
+            openAtStartup={dashboardStartup} onStartupChange={enabled => {setDashboardStartup(enabled);writeStartDashboardPreference(enabled);}}
+            onClose={() => setDashboardOpen(false)} onInspect={target => {setDashboardOpen(false);inspect(target);}}
+            onOpenNoc={() => {closeMenuAreas('noc');setNocOpen(true);}} />
+        </Suspense>}
+        {ponMatrixOpen && !adminOpen && !wallActive && role !== 'viewer' && <Suspense fallback={<aside className="inventory-panel"><p role="status">Carregando OLTs…</p></aside>}>
+          <PonMatrix inventory={inventory} snapshot={nocData} stream={noc.state} monitoring={monitoringAvailable ? monitoring : null}
+            onClose={() => setPonMatrixOpen(false)} onOpenPon={openPonOnMap} />
+        </Suspense>}
         {inventoryOpen && <InventoryPanel registration={registration} projectId={projectId} onProject={id => { setProjectId(id); setTrace(null); setSelection(null); }} data={inventory} loading={inventoryLoading} loadError={inventoryError} picking={picker !== null} mapPreviewOnly={geogridPreview !== null}
           trace={trace} onTrace={displayTrace} onCenter={showGeometry} onReload={reloadInventory}
           canUndoImport={!role || role === 'admin'}
@@ -1453,7 +1593,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
         </Suspense>}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
         {topologyOpen && !adminOpen && !wallActive && <Suspense fallback={<aside className="inventory-panel"><p role="status">Carregando topologia…</p></aside>}>
-          <LogicalTopology inventory={inventory} snapshot={nocData} stream={noc.state} onClose={() => setTopologyOpen(false)}
+          <LogicalTopology initialSite={topologySite} inventory={inventory} snapshot={nocData} stream={noc.state} onClose={() => setTopologyOpen(false)}
             onInspect={target => { setTopologyOpen(false); inspect(target); }} />
         </Suspense>}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}

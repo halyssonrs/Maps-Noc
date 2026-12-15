@@ -1,0 +1,25 @@
+.rack-port-lens { min-width: 0; border-radius: .65rem; border: 1px solid var(--line-strong, var(--line)); background: var(--surface-raised, var(--panel)); padding: .75rem; display: grid; gap: .65rem; }
+.rack-port-lens:focus { outline: 2px solid var(--brand, #65cfdf); outline-offset: 2px; }
+.rack-port-lens h3,.rack-port-lens h4,.rack-port-lens p { margin: 0; }
+.rack-port-lens-head { display: flex; align-items: center; gap: .5rem; justify-content: space-between; flex-wrap: wrap; }
+.rack-port-lens-head h3 { font-size: 1rem; font-weight: 700; }
+.rack-port-lens-head h3 span, .rack-port-lens-head small { color: var(--muted); font-size: .76rem; }
+.rack-port-lens-head small,.rack-port-lens-actions { display: flex; align-items: center; gap: .35rem; }
+.rack-port-lens-grid { max-height: min(19rem, 40vh); overflow: auto; padding: .2rem; display: grid; gap: .3rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,7.6rem),1fr)); }
+.rack-port-lens-grid button { border: 1px solid var(--line-strong, var(--line)); border-radius: .4rem; min-width: 0; min-height: 44px; padding: .4rem; display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; text-align: left; }
+.rack-port-lens-grid button strong { overflow-wrap: anywhere; }
+.rack-port-lens-grid button small { flex-basis: 100%; color: var(--muted); }
+.rack-port-lens button[aria-pressed="true"] { outline: 2px solid light-dark(#047083,#73e7ef); outline-offset: -2px; }
+.rack-port-lens[data-enlarged="true"] .rack-port-lens-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+.rack-port-lens[data-enlarged="true"] .rack-port-lens-grid button { font-size: 1.08rem; min-height: 66px; padding: .6rem; }
+.rack-port-lens-jack { display: inline-block; inline-size: .82rem; block-size: .62rem; border: 2px solid currentColor; border-radius: 3px; flex-shrink: 0; }
+.rack-port-lens-jack[data-kind="pon"] { color: light-dark(#116b52,#81d5b7); }
+.rack-port-lens-jack[data-kind="optical"] { color: light-dark(#6746a2,#d2b5ff); }
+.rack-port-lens-details { border-top: 1px solid var(--line); padding-top: .6rem; display: grid; gap: .45rem; font-size: .85rem; overflow-wrap: anywhere; }
+.rack-port-lens-details h4 { font-weight: 700; }
+.rack-port-lens-module { display: flex; align-items: start; flex-wrap: wrap; gap: .45rem; padding: .55rem; border-radius: .4rem; background: var(--surface-sunken, var(--panel)); }
+.rack-port-lens-links { margin: 0; padding: 0; display: grid; gap: .4rem; list-style: none; }
+.rack-port-lens-links li { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.rack-port-lens-links li button { min-height: 44px; text-align: left; max-width: 100%; }
+.rack-port-lens-links li button small { display: block; }
+.rack-port-lens-search { display: grid; gap: .3rem; min-width: 0; font-size: .82rem; }

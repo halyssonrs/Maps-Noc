@@ -195,3 +195,11 @@
 .rack-led-legend strong { color: #fbbf24; }
 .pop-port-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 .pop-workspace > .port-detail { position: absolute; inset: 8px 8px 8px auto; z-index: 50; width: min(460px, calc(100% - 16px)); max-height: calc(100% - 16px); box-shadow: 0 8px 40px #0009; }
+
+.rack-cabinet-device[aria-pressed="true"] { outline: 2px solid #78ebef; outline-offset: -2px; }
+.rack-cabinet-device[data-rack-peer="true"]:not([aria-pressed="true"]) { outline: 2px dashed #ffd278; outline-offset: -2px; }
+.rack-cabinet-sockets i[data-socket-selected="true"] { border-color: #fff1b9; background: #9b7428; }
+.rack-cabinet-cords[data-highlight-active="true"] g[data-cord-selected="false"] { opacity: .26; }
+.rack-cabinet-cords path[data-active="true"] { stroke: #ffd278; stroke-width: 3.5; }
+.rack-cabinet-cords g[data-cord-selected="true"] circle { fill: #ffeca9; }
+.rack-lens-opposite { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }

@@ -1,0 +1,55 @@
+.incident-timeline-disclosure {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-sunken);
+  padding: .65rem;
+}
+.incident-timeline-disclosure summary { cursor: pointer; font-weight: 650; }
+.incident-timeline { color: var(--ink); font-size: .8rem; }
+.incident-timeline p { color: var(--muted); margin: .55rem 0; }
+.incident-timeline .incident-timeline-origin strong { color: var(--ink); }
+.incident-timeline ol {
+  margin: .75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.incident-timeline li {
+  display: grid;
+  position: relative;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  column-gap: .65rem;
+  padding-bottom: .7rem;
+}
+.incident-timeline li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  width: 2px;
+  left: calc(1rem - 1px);
+  top: 1.7rem;
+  bottom: 0;
+  background: var(--line-strong);
+}
+.incident-timeline-mark {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--ink);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+.incident-timeline li[data-kind='opening'] .incident-timeline-mark { border-color: var(--warning); color: var(--warning); }
+.incident-timeline li[data-kind='recovery'] .incident-timeline-mark { border-color: var(--success); color: var(--success); }
+.incident-timeline li > div {
+  border-radius: .45rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: .5rem .65rem;
+  display: grid;
+  gap: .2rem;
+  overflow-wrap: anywhere;
+}
+.incident-timeline li small { color: var(--muted); font-size: .65rem; letter-spacing: .06em; }
+.incident-timeline li time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.incident-timeline li p { margin: .15rem 0 0; }

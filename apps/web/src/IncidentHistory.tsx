@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Filters, RecordedIncident } from './noc';
 import { sampleTime } from './monitoring';
 import { eligibleRupture } from './ruptureVisual';
+import { IncidentTimeline } from './IncidentTimeline';
 
 const confidence = { none: 'Não determinada', low: 'Baixa', medium: 'Média' };
 const impactLabels = { affected: 'Afetada', mixed: 'Parcial', potential: 'Possivelmente afetada' };
@@ -35,6 +36,7 @@ export function IncidentCard({ incident, onOpen, onWorkOrder, onVisualizeRupture
     {incident.mode === 'demo' && <small>Incidente de demonstração</small>}
     {Object.values(incident.telegram).some(state => ['failed', 'uncertain', 'skipped'].includes(state ?? '')) &&
       <small className="inv-error">Aviso Telegram não confirmado ou não enviado.</small>}
+    <IncidentTimeline incident={incident} />
     <button className="inv-secondary" type="button" onClick={() => onOpen(incident)}>Ver incidente no mapa</button>
     {onVisualizeRupture && eligibleRupture(incident) && <button className="inv-secondary" type="button" onClick={() => onVisualizeRupture(incident)}>Abrir modo de rompimento</button>}
     {incident.mode === 'live' && onWorkOrder && <button className="inv-secondary" type="button" onClick={() => onWorkOrder(incident)}>Ordem de serviço deste incidente</button>}

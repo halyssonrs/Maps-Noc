@@ -10,6 +10,7 @@ import {
 import './logicalTopology.css';
 
 type Props = {
+  initialSite?: number | null;
   inventory: Inventory | null;
   snapshot: Snapshot | null;
   stream: string;
@@ -30,13 +31,13 @@ function rate(value: number) {
   return `${format.format(value)} bps`;
 }
 
-export function LogicalTopology({ inventory, snapshot, stream, onClose, onInspect }: Props) {
+export function LogicalTopology({ initialSite = null, inventory, snapshot, stream, onClose, onInspect }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const board = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
   const [scalePreference, setScalePreference] = useState('auto');
   const title = useId();
-  const [site, setSite] = useState<number | null>(null);
+  const [site, setSite] = useState<number | null>(initialSite);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [pick, setPick] = useState<{ type: 'node' | 'edge'; key: string } | null>(null);

@@ -1,0 +1,25 @@
+.optical-view-controls, .optical-preview-actions {
+  min-width: 0; padding: .65rem; border: 1px solid var(--line-strong); border-radius: .55rem;
+  font-size: .82rem; background: var(--surface-raised);
+}
+.optical-view-controls legend { padding-inline: .25rem; font-weight: 700; }
+.optical-view-controls label { overflow-wrap: anywhere; }
+.optical-view-controls select { display: block; max-width: 100%; width: 100%; margin-top: .3rem; }
+.optical-view-controls small { color: var(--muted); }
+.splice-node[data-spotlight="true"] { box-shadow: 0 0 0 2px #7debf4; }
+.splice-node[data-spotlight="false"] { opacity: .58; }
+.splice-terminal[data-focused="true"] { background: #214559; }
+.optical-path-pulse .react-flow__edge-path { stroke-dasharray: 10 6; animation: optical-continuity 1.8s linear infinite; }
+@keyframes optical-continuity { to { stroke-dashoffset: -32; } }
+@media (prefers-reduced-motion: reduce) {
+  .optical-path-pulse .react-flow__edge-path { animation: none; }
+}
+@media (max-width: 760px) {
+  .optical-overview { width: 100px; height: 64px; margin: 6px; }
+}
+.optical-cable-animation { align-self: center; }
+.cable-trace li[data-continuity="documented"] { border-inline-start: 3px solid #70d6c4; padding-inline-start: .45rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .cable-trace li[data-continuity="documented"] { animation: optical-route-focus 1.8s ease-in-out infinite alternate; }
+  @keyframes optical-route-focus { to { border-inline-start-color: transparent; } }
+}

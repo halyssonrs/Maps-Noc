@@ -1,0 +1,52 @@
+.pon-matrix-dialog {
+  width: min(1120px, calc(100vw - 32px)); max-height: calc(100dvh - 28px);
+  color: var(--ink, CanvasText); background: var(--panel, Canvas);
+  border: 1px solid var(--line-strong, GrayText); border-radius: 18px;
+  padding: 20px; margin: auto; overflow: auto; overscroll-behavior: contain;
+  box-shadow: var(--shadow-float, 0 20px 64px #0006);
+  --pon-up: light-dark(#087050, #7cecc5); --pon-down: light-dark(#a81c34, #ff95a4);
+  --pon-warn: light-dark(#855e06, #ffd178);
+}
+.pon-matrix-dialog::backdrop { background: #081022b8; }
+.pon-matrix-heading { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
+.pon-matrix-heading h2 { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; font-weight: 700; }
+.pon-matrix-heading p, .pon-matrix-note { margin-block: .5rem .85rem; color: var(--muted, GrayText); }
+.pon-matrix-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem 1rem; }
+.pon-matrix-tools label { min-width: 0; flex: 1 1 145px; max-width: 300px; display: grid; gap: .3rem; font-size: .84rem; }
+.pon-matrix-tools :is(input, select) {
+  min-width: 0; width: 100%; min-height: 40px; border: 1px solid var(--line, GrayText);
+  border-radius: 8px; color: inherit; padding: 5px 8px; background: var(--surface-raised, Canvas);
+}
+.pon-matrix-tools > span { font-size: .82rem; padding-block: .45rem; }
+.pon-matrix-feed { display: inline-flex; gap: .35rem; align-items: center; color: var(--muted); }
+.pon-matrix-feed[data-live="true"] { color: var(--pon-up); }
+.pon-matrix-note { font-size: .83rem; }
+.pon-matrix-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: .65rem; }
+.pon-matrix-card {
+  --pon-state: var(--muted, GrayText);
+  padding: .65rem; border: 1px solid var(--line, GrayText); border-radius: 11px; min-width: 0; display: grid;
+  align-content: start; gap: .4rem; background: var(--surface-raised, Canvas); overflow-wrap: anywhere;
+}
+.pon-matrix-card[data-state="online"] { --pon-state: var(--pon-up); }
+.pon-matrix-card[data-state="offline"] { --pon-state: var(--pon-down); }
+.pon-matrix-card:is([data-state="affected"], [data-state="stale"], [data-state="high"]) { --pon-state: var(--pon-warn); }
+.pon-matrix-card-heading { display: flex; gap: .35rem; justify-content: space-between; align-items: center;
+  text-align: start; border: 1px solid var(--line, GrayText); border-radius: 7px; padding: .4rem; min-height: 42px; font-weight: 650; cursor: pointer; }
+.pon-matrix-card-heading[aria-pressed="true"] { border-color: var(--pon-state); box-shadow: inset 0 0 0 1px var(--pon-state); }
+.pon-matrix-card-heading small { color: var(--pon-state); }
+.pon-matrix-card-heading i { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--pon-state); }
+.pon-matrix-counts, .pon-matrix-detail dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: 0; }
+.pon-matrix-counts dt, .pon-matrix-detail dt { color: var(--muted, GrayText); font-size: .72rem; }
+.pon-matrix-counts dd, .pon-matrix-detail dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.pon-matrix-map { display: inline-flex; justify-content: center; align-items: center; gap: .4rem; min-height: 40px; }
+.pon-matrix-pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .75rem; margin-top: .75rem; }
+.pon-matrix-detail { border: 1px solid var(--line, GrayText); border-radius: 10px; margin-top: .75rem; padding: .75rem; }
+.pon-matrix-detail h3 { font-weight: 700; margin-bottom: .4rem; }
+.pon-matrix-detail small { color: var(--muted, GrayText); display: block; margin-top: .45rem; }
+@media (max-width: 580px) {
+  .pon-matrix-dialog { width: calc(100vw - 14px); padding: 12px; border-radius: 12px; }
+  .pon-matrix-heading h2 { font-size: 1rem; }
+  .pon-matrix-tools label { max-width: none; }
+}
+.pon-matrix-detail dl { display: grid; grid-template-columns: 1fr; }
+.pon-matrix-detail dl > div { border-bottom: 1px solid var(--line, GrayText); padding-bottom: .3rem; }

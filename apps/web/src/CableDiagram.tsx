@@ -1,3 +1,4 @@
+import './opticalDiagramView.css';
 import { ArrowLeft, Crosshair, GitFork, Pencil, Route, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { FeatureCollection } from 'geojson';
@@ -21,6 +22,7 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
   const [strandInput, setStrandInput] = useState('');
   const [tubeInput, setTubeInput] = useState(cable.template_id ? '' : String(cable.tube_count ?? ''));
   const [fiberId, setFiberId] = useState(initialFiberId);
+  const [animateTrace, setAnimateTrace] = useState(false);
   const [tracing, setTracing] = useState(Boolean(autoTrace));
   const [scope, setScope] = useState<TraceScope>('both');
   const routePanel = useRef<HTMLElement>(null);
@@ -36,6 +38,9 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
   const fiber = groups.flatMap(([, group]) => group.fibers).find(item => item.id === fiberId);
   const segment = fiber && index.fiberLinks.get(fiber.id);
   const path = useMemo(() => tracing && fiber ? index.trace(fiber) : undefined, [fiber, index, tracing]);
+  const visibleDirections = traceDirections(scope);
+  const hasDocumentedSteps = Boolean(path && visibleDirections.some(direction =>
+    path[direction].steps.some(step => index.ports.has(step.from) && index.ports.has(step.to))));
   const occupied = useMemo(() => new Set(index.fiberLinks.keys()), [index]);
   const count = groups.reduce((sum, [, group]) => sum + group.fibers.length, 0);
 
@@ -222,12 +227,17 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
               <button className="inv-secondary" type="button" onClick={() => onMap(index.geometry(cable, path, scope))}>
                 <Crosshair size={16} /> Mostrar caminho no mapa
               </button>
+              <label className="optical-cable-animation">
+                <input type="checkbox" checked={animateTrace && hasDocumentedSteps} disabled={!hasDocumentedSteps}
+                  onChange={event => setAnimateTrace(event.target.checked)} /> Animar continuidade cadastrada
+              </label>
             </div>
-            {traceDirections(scope).map(direction => <section key={direction}>
+            {visibleDirections.map(direction => <section key={direction}>
               <h4>{direction === 'upstream' ? 'Em direção à OLT' : 'Em direção às saídas e ONUs'}</h4>
               {path[direction].ends.length > 1 && <p className="inv-muted">{path[direction].ends.length} pontos finais neste sentido.</p>}
               <ul>
-                {path[direction].steps.map(({ from, to, link }) => <li key={link.id}>
+                {path[direction].steps.map(({ from, to, link }) => <li key={link.id}
+                  data-continuity={animateTrace && index.ports.has(from) && index.ports.has(to) ? 'documented' : undefined}>
                   {index.description(index.ports.get(from))} → <em>{index.connectionLabel(link, direction)}</em> → {index.description(index.ports.get(to))}
                 </li>)}
                 {path[direction].ends.map(({ id, reason, outcome }) => <li key={id} data-outcome={outcome}>

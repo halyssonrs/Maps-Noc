@@ -781,3 +781,27 @@ condicionais de integração/autenticação/cartografia externa foram
 ignorados neste ambiente. Build TypeScript/Vite e Compose base,
 produção e HTTPS Windows verificados. Capturas sintéticas em desktop
 e celular inspecionadas. Nenhum dado ou servidor operacional alterado.
+
+### Painéis, perfis e espaços de trabalho
+
+- Matriz PON visual por OLT, estados e contagens com evidências registradas,
+  potência observada e investigação da rede de acesso no mapa.
+- Organização óptica reversível, minimapa e caminhos documentados.
+- Perfis de mapa, com camadas e recorte restaurados durante a sessão.
+- Tela dividida com prévias e seleção sincronizada no mesmo mapa.
+- Lupa do rack: portas, módulos e ligações entre faces.
+- Linha do tempo por incidente e ordem de serviço, sem preencher lacunas.
+- Painel inicial personalizável e abertura automática opcional.
+
+Somente aplicação web, mantendo schema 053 e permissões existentes.
+Guias vinculados no README; a homologação operacional depende das
+fontes reais e da implantação pelo responsável.
+
+Validação: 463 testes Pytest com PostgreSQL/PostGIS descartável; 54
+cenários Playwright distintos aprovados, incluindo 18 novos, e cinco
+condicionais ignorados. Depois de inspecionar visualmente o minimapa,
+os componentes foram renderizados corretamente e cinco testes de
+diagrama/fusão foram repetidos com sucesso (um condicional ignorado).
+Build TypeScript/Vite e Compose base, produção e HTTPS Windows
+verificados. Capturas das sete funcionalidades com dados sintéticos
+inspecionadas; nenhuma alteração à VM ou às integrações reais.
