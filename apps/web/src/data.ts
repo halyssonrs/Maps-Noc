@@ -11,6 +11,7 @@ export type NetworkKind = PointKind | 'fiber' | 'backbone';
 export interface NetworkInfo {
   map_color?: string;
   marker_icon?: string;
+  registered_fibers?: number;
   marker_offset?: 'left' | 'right';
   kind: NetworkKind;
   name: string;

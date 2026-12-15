@@ -2,20 +2,30 @@ import type { FeatureCollection } from 'geojson';
 import {
   AttributionControl, Map as LibreMap, ScaleControl, type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
 } from 'maplibre-gl';
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { BASE_STYLES, baseUrlFor, satelliteStyle, satelliteSourceId, schematicStyle, styleAttribution, type BaseId, type BaseStyleId } from './basemap';
 import { demoEnabled } from './demoMode';
 import { createBackboneTrafficAnimator, type BackboneTrafficFrame, type BackboneTrafficStatus } from './backboneTraffic';
 import './backboneTraffic.css';
+import { playRupturePulse } from './ruptureLayers';
 import { installHeatmap, syncHeatmap } from './heatmapLayer';
 import { installMaintenance, syncMaintenance } from './maintenanceLayer';
 import { installPreventive, syncPreventive } from './preventiveLayer';
-import { center, type Coordinate, type NetworkInfo } from './data';
+import { assets, center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
 import { containsViewport, denseMapThreshold, detailedMapZoom, paddedViewport, type Viewport } from './mapPerformance';
 import {
   clusterLayer, clusterSource, installLayers, selectableLayers, syncImports, syncNetwork, syncPaths, syncSearch, syncTrace, syncSuspects, type MapLayers,
 } from './mapLayers';
+
+import { installZoomAlarmLayer, syncZoomAlarmLayer } from './smartMapAlarmLayer';
+import { zoomAlarmCount, zoomBand, type ZoomAlarmCount, type ZoomAlarmInput, type ZoomBand } from './smartMapZoom';
+import './smartMapZoom.css';
+
+const zoomPreference = 'soul.maps.smartZoom.v1';
+const zoomLabels = { overview: 'Panorama', network: 'Rede externa', detail: 'Detalhe' };
+const alarmLabels = { demo: 'Demonstração · alarmes simulados não contabilizados', stale: 'Alarmes · leituras vencidas',
+  waiting: 'Alarmes · aguardando telemetria', unavailable: 'Alarmes · telemetria indisponível' };
 
 export type BaseStatus = 'loading' | 'online' | 'offline' | 'unavailable';
 export interface Selection {
@@ -29,12 +39,15 @@ export interface MapActions {
   zoom: (direction: 1 | -1) => void;
   home: () => void;
   locate: (location: Coordinate) => void;
-  fit: (collection: FeatureCollection) => void;
+  fit: (collection: FeatureCollection, occupied?: { right?: number; bottom?: number }) => void;
 }
 
 interface MapCanvasProps extends MapLayers {
   ref: Ref<MapActions>;
   backboneTraffic?: BackboneTrafficFrame | null;
+  smartZoomControls?: boolean;
+  zoomAlarms?: ZoomAlarmInput;
+
   heatmap?: FeatureCollection | null;
   preventive?: FeatureCollection | null;
   maintenance?: FeatureCollection | null;
@@ -65,8 +78,44 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   const instance = useRef<LibreMap | null>(null);
   const zoomTarget = useRef<number | null>(null);
   const renderedViewport = useRef<Viewport | null>(null);
+  const lastBand = useRef<ZoomBand>('manual');
+  const [smartEnabled, setSmartEnabled] = useState(() => {
+    try { return localStorage.getItem(zoomPreference) === 'on'; } catch { return false; }
+  });
+  const [band, setBand] = useState<ZoomBand>('manual');
+  const useSmart = props.smartZoomControls !== false && smartEnabled &&
+    !props.draft && !props.onPick && !props.terminalPick && !props.trace;
+  const useSmartRef = useRef(useSmart);
+  useSmartRef.current = useSmart;
+  const overviewAlarmActive = useSmart && band === 'overview';
+  const [clock, setClock] = useState(0);
+  useEffect(() => {
+    if (!overviewAlarmActive || !props.zoomAlarms?.snapshot) return;
+    // No stream frame is required to expire badges on time.
+    const tick = () => setClock(Date.now() / 1000);
+    const now = Date.now() / 1000;
+    const { generated_at, zabbix } = props.zoomAlarms.snapshot;
+    const until = Math.min(generated_at + 30, (zabbix?.last_success ?? 0) + 180);
+    const timer = Number.isFinite(until) && until > now ? window.setTimeout(tick, (until - now) * 1000 + 20) : undefined;
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', tick); };
+  }, [overviewAlarmActive, props.zoomAlarms?.snapshot]);
+  const alarmInput = props.zoomAlarms;
+  const summary = useMemo<ZoomAlarmCount | null>(() => overviewAlarmActive ? zoomAlarmCount(
+    alarmInput, Math.max(clock, Date.now() / 1000), props.network?.nodes ?? assets, props.visible.pop,
+  ) : null, [overviewAlarmActive, alarmInput?.snapshot, alarmInput?.stream, alarmInput?.alarms, alarmInput?.demoMap,
+    clock, props.network?.nodes, props.visible.pop]);
+  const summaryRef = useRef(summary);
+  summaryRef.current = summary;
+
   function syncViewport(map: LibreMap, state: MapLayers, onlyMoved = false) {
     const last = renderedViewport.current;
+    const nextBand = zoomBand(map.getZoom(), useSmartRef.current, false);
+    const bandChanged = lastBand.current !== nextBand;
+    if (bandChanged) {
+      lastBand.current = nextBand;
+      setBand(nextBand);
+    }
     let next = last;
     if ((state.network?.nodes.length ?? 0) < denseMapThreshold || map.getZoom() < detailedMapZoom) {
       next = null;
@@ -75,9 +124,9 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       const viewport = { west: bounds.getWest(), east: bounds.getEast(), south: bounds.getSouth(), north: bounds.getNorth() };
       if (!last || !containsViewport(last, viewport)) next = paddedViewport(viewport);
     }
-    if (!onlyMoved || next !== last) {
+    if (!onlyMoved || next !== last || bandChanged) {
       renderedViewport.current = next;
-      syncNetwork(map, state.visible, state.network, next, state.networkStatus);
+      syncNetwork(map, state.visible, state.network, next, state.networkStatus, nextBand);
     }
   }
   const baseRef = useRef(base);
@@ -90,6 +139,7 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   const [unavailable, setUnavailable] = useState(false);
   const [ready, setReady] = useState(false);
   const animator = useRef<ReturnType<typeof createBackboneTrafficAnimator> | null>(null);
+  const stopRupturePulse = useRef<(() => void) | null>(null);
   const [trafficStatus, setTrafficStatus] = useState<BackboneTrafficStatus>(null);
 
   useImperativeHandle(ref, () => ({
@@ -104,11 +154,14 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     },
     home: () => instance.current?.easeTo({ center: initialCenter, zoom: initialZoom(), bearing: 0, pitch: 0, duration: 400 }),
     locate: (location) => instance.current?.easeTo({ center: location, zoom: 16.8, duration: 420 }),
-    fit: (collection) => {
+    fit: (collection, occupied) => {
       const map = instance.current;
       if (!map) return;
       const { clientWidth, clientHeight } = map.getContainer();
-      const padding = Math.min(56, Math.floor(Math.min(clientWidth, clientHeight) / 4));
+      const right = Math.max(0, Math.min(occupied?.right ?? 0, clientWidth * .65));
+      const bottom = Math.max(0, Math.min(occupied?.bottom ?? 0, clientHeight * .65));
+      const margin = Math.min(56, Math.floor(Math.min(clientWidth - right, clientHeight - bottom) / 4));
+      const padding = { left: margin, top: margin, right: margin + right, bottom: margin + bottom };
       map.fitBounds(geographicBounds(collection), { padding, maxZoom: 16, duration: 420 });
     },
   }), []);
@@ -173,6 +226,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
     map.on('style.load', () => {
       const state = latest.current;
       installLayers(map, state.clustering);
+      installZoomAlarmLayer(map);
+      syncZoomAlarmLayer(map, summaryRef.current);
       installHeatmap(map);
       syncHeatmap(map, state.heatmap);
       installPreventive(map);
@@ -185,6 +240,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       syncSearch(map, state.searchPoint);
       syncTrace(map, state.trace);
       syncSuspects(map, state.suspects);
+      stopRupturePulse.current?.();
+      stopRupturePulse.current = playRupturePulse(map, state.suspects);
       animator.current?.update(state.visible.backbone ? state.backboneTraffic ?? null : null);
       setReady(true);
     });
@@ -427,6 +484,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       styleAbort.abort();
       animator.current?.dispose();
       animator.current = null;
+      stopRupturePulse.current?.();
+      stopRupturePulse.current = null;
       map.remove();
       instance.current = null;
       zoomTarget.current = null;
@@ -447,7 +506,11 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   useEffect(() => {
     const map = instance.current;
     if (map) syncViewport(map, props);
-  }, [props.visible, props.network, props.networkStatus]);
+  }, [props.visible, props.network, props.networkStatus, useSmart]);
+
+  useEffect(() => {
+    if (instance.current) syncZoomAlarmLayer(instance.current, summary);
+  }, [summary]);
 
   useEffect(() => {
     instance.current?.getSource<GeoJSONSource>(clusterSource)?.setClusterOptions({
@@ -484,7 +547,11 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   }, [props.trace]);
   useEffect(() => {
     const map = instance.current;
-    if (map) syncSuspects(map, props.suspects);
+    if (map) {
+      syncSuspects(map, props.suspects);
+      stopRupturePulse.current?.();
+      stopRupturePulse.current = playRupturePulse(map, props.suspects);
+    }
   }, [props.suspects]);
 
   useEffect(() => {
@@ -504,6 +571,24 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   return (
     <>
       <div className="map-canvas" data-testid="map-canvas" data-base={base} aria-busy={!ready && !unavailable} ref={target} />
+      {props.smartZoomControls !== false && <section className="smart-map-zoom" aria-label="Detalhes por zoom">
+        <button type="button" aria-pressed={smartEnabled} onClick={() => {
+          const enabled = !smartEnabled;
+          setSmartEnabled(enabled);
+          try { localStorage.setItem(zoomPreference, enabled ? 'on' : 'off'); } catch { /* armazenamento indisponível */ }
+        }}>Zoom inteligente</button>
+        {smartEnabled && <p>{useSmart && band !== 'manual' ? zoomLabels[band] : 'Visualização completa temporária'}</p>}
+        {summary && (summary.health !== 'live' ? <p>{alarmLabels[summary.health]}</p> : <details>
+          <summary>Alarmes ativos no recorte: {summary.total}</summary>
+          <div className="smart-map-zoom-regions">
+            {summary.unplaced > 0 && <p>{summary.unplaced} sem POP visível no mapa</p>}
+            {summary.regions.length > 0 && <ul>{summary.regions.map(region => <li key={region.name}>
+              <strong>{region.name}: {region.count}</strong>
+              <ul>{region.sites.map(site => <li key={site.id}>{site.code}: {site.count}</li>)}</ul>
+            </li>)}</ul>}
+          </div>
+        </details>)}
+      </section>}
       {trafficStatus && <p className="map-backbone-traffic-status" role="status">
         {trafficStatus === 'demo' ? 'Backbone · tráfego simulado' : 'Backbone · utilização medida pelo Zabbix'}
       </p>}

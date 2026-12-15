@@ -1,0 +1,88 @@
+.logical-topology {
+  --topo-link: light-dark(#40556d, #8da7bc);
+  --topo-cable: light-dark(#566476, #7e92a5);
+  --topo-backbone: light-dark(#6744a9, #bea3ff);
+  --topo-live: light-dark(#076b48, #77ecc3);
+  --topo-fault: light-dark(#ad233c, #ff8d9c);
+  --topo-warn: light-dark(#895800, #ffce7c);
+  position: fixed;
+  inset: 0; margin: auto; height: fit-content;
+  color: var(--ink, CanvasText);
+  background: var(--panel, Canvas);
+  border: 1px solid var(--line, GrayText);
+  border-radius: 14px;
+  padding: 18px;
+  width: min(1240px, calc(100vw - 28px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  box-shadow: 0 20px 64px #0006;
+}
+.logical-topology::backdrop { background: #081022ac; }
+.logical-topology-header,.logical-topology-toolbar,.logical-topology-legend,.logical-topology-page {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+}
+.logical-topology-header { justify-content: space-between; align-items: flex-start; flex-wrap: nowrap; }
+.logical-topology-header h2 { font-size: 1.2rem; font-weight: 700; }
+.logical-topology-header h2, .logical-topology-toolbar label span { display: flex; align-items: center; gap: 8px; margin: 0; }
+.logical-topology p { margin: 6px 0 12px; }
+.logical-topology-toolbar label { display: grid; gap: 5px; min-width: 0; }
+.logical-topology-toolbar :is(select,input) {
+  max-width: 280px; width: 100%; min-height: 35px; border: 1px solid var(--line, GrayText);
+  border-radius: 6px; color: inherit; background: var(--surface-raised, Canvas); padding: 5px 8px;
+}
+.logical-topology-feed {
+  padding: 6px 9px; border: 1px solid var(--line, GrayText); border-radius: 16px;
+  font-size: .82rem; margin-top: auto;
+}
+.logical-topology [data-state="online"] { color: var(--topo-live); }
+.logical-topology :is([data-state="offline"], [data-state="affected"]) { color: var(--topo-fault); }
+.logical-topology [data-state="stale"] { color: var(--topo-warn); }
+.logical-topology-legend { margin: 12px 0; font-size: .8rem; }
+.logical-topology-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.logical-topology-legend i { display: inline-block; width: 18px; border-bottom: 2px solid var(--topo-link); }
+.logical-topology-legend i[data-kind="cable"] { border-bottom: 2px dashed var(--topo-cable); }
+.logical-topology-legend i[data-kind="backbone"] { border-bottom-color: var(--topo-backbone); }
+.logical-topology-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 270px); gap: 12px; }
+.logical-topology-scroll,.logical-topology-detail { border: 1px solid var(--line, GrayText); border-radius: 9px; overflow: auto; }
+.logical-topology-scroll {
+  height: min(53vh, 580px); background-color: var(--surface-raised, Canvas);
+  background-image: radial-gradient(var(--line, GrayText) 1px, transparent 1px); background-size: 20px 20px;
+}
+.logical-topology-scaled { position: relative; overflow: clip; }
+.logical-topology-grid { position: relative; transform-origin: top left; }
+.logical-topology-grid svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.logical-topology-line,.logical-topology-pulse { fill: none; stroke: var(--topo-link); stroke-width: 2; }
+.logical-topology-grid [data-kind="cable"] .logical-topology-line { stroke: var(--topo-cable); stroke-dasharray: 6 5; }
+.logical-topology-grid [data-kind="backbone"] .logical-topology-line { stroke: var(--topo-backbone); stroke-width: 3; }
+.logical-topology-grid [data-selected] .logical-topology-line { stroke-width: 4; }
+.logical-topology-pulse { stroke: var(--topo-live); stroke-width: 4; animation: logical-topology-traffic 2s ease-in-out infinite alternate; }
+.logical-topology-pulse[data-high] { stroke: var(--topo-warn); }
+@keyframes logical-topology-traffic { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .logical-topology-pulse { animation: none; } }
+.logical-topology-node {
+  position: absolute; display: flex; align-items: center; gap: 8px; text-align: left;
+  border: 1px solid var(--line, GrayText); border-radius: 8px; background: var(--panel, Canvas);
+  color: inherit; padding: 8px; cursor: pointer; box-shadow: 0 4px 9px #0001;
+}
+.logical-topology-node[aria-pressed="true"] { outline: 2px solid var(--topo-backbone); outline-offset: 2px; }
+.logical-topology-node span { display: grid; min-width: 0; }
+.logical-topology-node svg { position: static; flex: 0 0 auto; }
+.logical-topology-node strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logical-topology-node small, .logical-topology-detail button small { display: block; font-size: .76rem; }
+.logical-topology-detail { padding: 12px; max-height: min(58vh, 620px); }
+.logical-topology-detail :is(h3,h4) { font-weight: 650; margin: 0 0 6px; overflow-wrap: anywhere; }
+.logical-topology-detail ul { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 4px; }
+.logical-topology-detail li > :is(button, span) {
+  display: block; width: 100%; border: 1px solid var(--line, GrayText);
+  color: inherit; background: var(--surface-raised, Canvas); border-radius: 5px; text-align: left; padding: 6px;
+  overflow-wrap: anywhere;
+}
+.logical-topology-detail li > button { cursor: pointer; }
+.logical-topology-page { margin-top: 8px; font-size: .8rem; }
+.logical-topology-note { font-size: .83rem; }
+@media (max-width: 720px) {
+  .logical-topology { padding: 11px; }
+  .logical-topology-workspace { grid-template-columns: minmax(0, 1fr); }
+  .logical-topology-scroll { height: 38dvh; }
+  .logical-topology-detail { max-height: 40dvh; }
+}

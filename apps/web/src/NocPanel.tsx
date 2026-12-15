@@ -74,12 +74,13 @@ function Stat({ label, value }: { label: string; value: number }) {
   return <div className="inv-record noc-stat"><span>{label}</span><strong>{value.toLocaleString('pt-BR')}</strong></div>;
 }
 
-export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaintenance, maintenance, onFilters, onOpenSplice, cables, inventory, onLocateIncident, onOpenIncident, onClose }: {
+export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaintenance, maintenance, onFilters, onOpenSplice, cables, inventory, onLocateIncident, onOpenIncident, onVisualizeRupture, onClose }: {
   data: Snapshot | null; view: ReturnType<typeof sliceNoc> | null; filters: Filters;
   live: 'connecting' | 'live' | 'unavailable'; canConfigure: boolean; canMuteMaintenance: boolean; maintenance: WindowRecord[];
   onFilters: (filters: Filters) => void; onClose: () => void;
   onOpenSplice?: (id: number) => void;
   cables: CableRecord[]; inventory: import('./inventory').Inventory | null; onLocateIncident: (ponId: number) => void; onOpenIncident: (incident: RecordedIncident) => void;
+  onVisualizeRupture?: (incident: RecordedIncident) => void;
 }) {
   const [tab, setTab] = useState<'live' | 'history' | 'audit' | 'health' | 'lab' | 'maintenance' | 'orders' | 'reports'>('live');
   const [orderIncident, setOrderIncident] = useState<number | undefined>();
@@ -145,7 +146,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaint
         </> }
       {tab === 'maintenance' && <MaintenancePanel inventory={inventory} backbone={data?.backbone} canEdit={canConfigure} canMute={canMuteMaintenance} />}
       {tab === 'lab' && <IncidentLab />}
-      {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} onWorkOrder={openOrder} />}
+      {tab === 'history' && <IncidentHistory filters={filters} onOpen={onOpenIncident} onWorkOrder={openOrder} onVisualizeRupture={onVisualizeRupture} />}
       {tab === 'orders' && <Suspense fallback={<p role="status">Carregando ordens de serviço…</p>}><WorkOrdersPanel key={orderIncident ?? 'all'} incidentId={orderIncident} onResetIncident={() => setOrderIncident(undefined)} /></Suspense>}
       {tab === 'reports' && <Suspense fallback={<p role="status">Carregando relatórios…</p>}><ManagementReportsPanel /></Suspense>}
       {tab === 'audit' && <TopologyAuditPanel />}
@@ -167,7 +168,7 @@ export function NocPanel({ data, view, filters, live, canConfigure, canMuteMaint
         <section className="inv-stack" aria-label="Histórico de incidentes">
           <h3>Histórico de incidentes</h3>
           {!view.incidents.length && <p className="inv-muted">Nenhum incidente registrado neste recorte.</p>}
-          {view.incidents.slice(0, 15).map(incident => <IncidentCard key={incident.id} incident={incident} onOpen={onOpenIncident} onWorkOrder={openOrder} />)}
+          {view.incidents.slice(0, 15).map(incident => <IncidentCard key={incident.id} incident={incident} onOpen={onOpenIncident} onWorkOrder={openOrder} onVisualizeRupture={onVisualizeRupture} />)}
           <button type="button" className="inv-secondary" onClick={() => setTab('history')}>Consultar histórico completo</button>
         </section>
         <section className="inv-stack" aria-label="Impacto na rede óptica">

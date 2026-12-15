@@ -10,6 +10,8 @@ import { networkDiff, nodesInViewport, type Viewport } from './mapPerformance';
 import type { MapState } from './noc';
 import type { networkFrom } from './inventory';
 import { installBackboneTraffic } from './backboneTraffic';
+import { mountRuptureLayers } from './ruptureLayers';
+import { zoomAllows, type ZoomBand } from './smartMapZoom';
 
 export interface ImportLayer {
   id: string;
@@ -44,6 +46,7 @@ const markerLayer = 'noc-marker';
 const popSiteLayer = 'noc-pop-site';
 const isPopSite: ExpressionSpecification = ['all', ['==', ['get', 'kind'], 'pop'], ['!', ['has', 'marker_icon']]];
 const groupLayer = 'noc-group';
+const fiberCountLayer = 'noc-fiber-count';
 const importColor: ExpressionSpecification = ['match', ['get', 'preview_status'], 'ready', '#62daa8', 'duplicate', '#f2c460', 'pending', '#ff9d52', 'rejected', '#ff8197', '#70adff'];
 export const selectableLayers = [popSiteLayer, markerLayer, 'noc-connection', 'noc-import-point', 'noc-import-line', 'noc-import-fill',
   'noc-geogrid-point', 'noc-geogrid-line'];
@@ -172,6 +175,15 @@ export function installLayers(map: Map, clustering: boolean): void {
       'line-color': ['match', ['get', 'kind'], 'backbone', 'rgba(0,0,0,0)', ['to-color', ['get', 'map_color'], defaultCableMapColor]],
     },
   });
+  map.addLayer({
+    id: fiberCountLayer, type: 'symbol', source: 'noc-links', minzoom: 16,
+    filter: ['all', ['==', ['get', 'kind'], 'fiber'], ['has', 'registered_fibers'],
+      ['>=', ['get', 'registered_fibers'], 1], ['<=', ['get', 'registered_fibers'], 144]],
+    layout: {
+      visibility: 'none', 'symbol-placement': 'line-center', 'icon-rotation-alignment': 'viewport',
+      'icon-image': ['concat', 'registered-fo-', ['to-string', ['get', 'registered_fibers']]],
+    },
+  });
   map.addLayer({ id: 'noc-import-fill', type: 'fill', source: 'noc-imports', filter: ['==', ['geometry-type'], 'Polygon'],
     paint: { 'fill-color': '#55a6ff', 'fill-opacity': 0.21 } });
   map.addLayer({ id: 'noc-import-line', type: 'line', source: 'noc-imports',
@@ -232,7 +244,7 @@ export function installLayers(map: Map, clustering: boolean): void {
   map.addLayer({ id: 'noc-search-point', type: 'circle', source: 'noc-search',
     paint: { 'circle-color': '#68b3ff', 'circle-radius': 6, 'circle-stroke-width': 3, 'circle-stroke-color': '#eef7ff',
       'circle-translate': [0, -26] } });
-  map.addLayer({ id: 'noc-suspect-line', type: 'line', source: 'noc-suspects', filter: ['==', ['geometry-type'], 'LineString'],
+  map.addLayer({ id: 'noc-suspect-line', type: 'line', source: 'noc-suspects', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!', ['has', 'rupture_kind']]],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['==', ['get', 'archived_incident'], true], '#78bdaf', '#ff9350'], 'line-width': 7, 'line-dasharray': [1.6, .85] } });
   map.addLayer({ id: 'noc-suspect-cohort', type: 'circle', source: 'noc-suspects',
@@ -240,6 +252,7 @@ export function installLayers(map: Map, clustering: boolean): void {
     paint: { 'circle-radius': 13,
       'circle-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', 'potential', '#9faac2', '#ff9350'],
       'circle-opacity': .38, 'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', 'potential', '#9faac2', '#ff9350'] } });
+  mountRuptureLayers(map);
   map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],
@@ -265,6 +278,36 @@ function updateSource(map: Map, id: string, data: FeatureCollection): void {
 type Node = Feature<Point, NetworkInfo>;
 type Line = Feature<LineString, NetworkInfo>;
 const rendered = new WeakMap<GeoJSONSource, (Node | Line)[]>();
+const countSprites = new WeakMap<Map, { lines: Line[]; visibility: 'visible' | 'none' }>();
+function syncFiberCountLayer(map: Map, lines: Line[], show: boolean) {
+  if (!map.getLayer(fiberCountLayer)) return;
+  const visibility = show ? 'visible' : 'none';
+  const last = countSprites.get(map);
+  // A replacement style declares its own visibility and drops the sprites.
+  const actual = map.getLayoutProperty(fiberCountLayer, 'visibility');
+  if (last?.lines === lines && last.visibility === visibility && actual === visibility) return;
+  if (show) {
+    const counts = new Set(lines.flatMap(({ properties }) => {
+      const count = properties.registered_fibers;
+      return Number.isInteger(count) && count! > 0 && count! <= 144 ? [count!] : [];
+    }));
+    for (const count of counts) canvasIcon(map, `registered-fo-${count}`, ctx => {
+      ctx.beginPath();
+      ctx.roundRect(1, 11, 38, 18, 5);
+      ctx.fillStyle = '#12243b';
+      ctx.fill();
+      ctx.strokeStyle = '#96e7ee';
+      ctx.stroke();
+      ctx.font = 'bold 9px system-ui';
+      ctx.fillStyle = '#effbff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${count} FO`, 20, 20);
+    });
+  }
+  if (actual !== visibility) map.setLayoutProperty(fiberCountLayer, 'visibility', visibility);
+  countSprites.set(map, { lines, visibility });
+}
 const lineVisibility = new WeakMap<GeoJSONSource, { lines: Line[]; fiber: boolean; backbone: boolean }>();
 
 export function updateNetworkSource(source: GeoJSONSource, features: (Node | Line)[]): void {
@@ -277,22 +320,26 @@ export function updateNetworkSource(source: GeoJSONSource, features: (Node | Lin
 }
 
 export function syncNetwork(map: Map, visible: MapLayers['visible'], network?: MapLayers['network'],
-                            viewport: Viewport | null = null, status?: MapLayers['networkStatus']): void {
+                            viewport: Viewport | null = null, status?: MapLayers['networkStatus'], band: ZoomBand = 'manual'): void {
   const lines = network?.lines ?? connections;
   const linkSource = map.getSource<GeoJSONSource>('noc-links');
   if (linkSource) {
+    const fiber = visible.fiber && zoomAllows('fiber', band);
+    const backbone = visible.backbone;
     const last = lineVisibility.get(linkSource);
-    if (!last || last.lines !== lines || last.fiber !== visible.fiber || last.backbone !== visible.backbone) {
-      updateNetworkSource(linkSource, lines.filter(({ properties }) => visible[properties.kind]));
-      lineVisibility.set(linkSource, { lines, fiber: visible.fiber, backbone: visible.backbone });
+    if (!last || last.lines !== lines || last.fiber !== fiber || last.backbone !== backbone) {
+      updateNetworkSource(linkSource, lines.filter(({ properties }) => properties.kind === 'backbone' ? backbone : properties.kind === 'fiber' && fiber));
+      lineVisibility.set(linkSource, { lines, fiber, backbone });
     }
   }
+  syncFiberCountLayer(map, lines, band === 'detail' && visible.fiber);
   const nodeSource = map.getSource<GeoJSONSource>(nodes);
   if (!nodeSource) return;
   const sprites = new Set<string>();
   const visibleNodes = nodesInViewport(network?.nodes ?? assets, viewport).flatMap(feature => {
     const { properties } = feature;
-    if (!visible[properties.kind]) return [];
+    const site = properties.kind === 'pop' && properties.asset_id == null && !properties.marker_icon;
+    if (!visible[properties.kind] || !zoomAllows(properties.kind, band, site)) return [];
     if (properties.marker_icon?.startsWith('hw:')) sprites.add(properties.marker_icon);
     const next = properties.asset_id == null ? undefined : status?.get(properties.asset_id);
     return [next && next !== properties.operational_status

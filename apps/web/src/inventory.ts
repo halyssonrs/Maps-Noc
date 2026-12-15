@@ -479,7 +479,8 @@ export function networkFrom(data: Inventory, statuses?: Map<number, MapState>,
   for (const fiber of data.fibers) capacity.set(fiber.cable_id, (capacity.get(fiber.cable_id) ?? 0) + 1);
   const lines: Feature<LineString, NetworkInfo>[] = [
     ...data.cables.map(({ id, code, name, geometry, map_color }): Feature<LineString, NetworkInfo> => ({
-      type: 'Feature', id: `cable:${id}`, geometry, properties: { kind: 'fiber', name: code, detail: name, map_color: cableMapColor(capacity.get(id) ?? 0, map_color) },
+      type: 'Feature', id: `cable:${id}`, geometry, properties: { kind: 'fiber', name: code, detail: name, map_color: cableMapColor(capacity.get(id) ?? 0, map_color),
+        ...(capacity.has(id) ? { registered_fibers: capacity.get(id)! } : {}) },
     })),
     ...data.backbone.map(({ id, code, capacity_bps, geometry }): Feature<LineString, NetworkInfo> => ({
       type: 'Feature', id: `backbone:${id}`, geometry, properties: { kind: 'backbone', name: code, detail: `${capacity_bps / 1e9} Gbps` },

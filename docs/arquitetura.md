@@ -883,3 +883,29 @@ operacionais; o relatório gerencial por POP usa a API existente e separa
 cobertura de disponibilidade. Consulta somente enquanto a aba está
 visível. [Videowall](videowall-noc.md). Nenhuma nova migração, endpoint ou
 escrita nos sistemas externos.
+
+### Cartografia adaptativa, topologia e triagem visual
+
+A projeção cartográfica opcional aplica níveis de detalhe às feições
+já autorizadas pelos filtros. Não altera a fonte de inventário nem
+a geometria de uma fibra. As contagens de alarmes derivam de IDs de
+problemas distintos, POPs explicitamente associados e telemetria com
+validade temporal. Preferências ficam no navegador. O zoom manual e
+ferramentas de edição preservam a documentação completa.
+
+A topologia lógica constrói um grafo em memória a partir de portas,
+conexões, cabos e backbone existentes, distinguindo uma associação de
+extremidade física de uma continuidade elétrica/óptica. O recorte por
+POP e a paginação limitam a carga visual. A animação e os estados
+operacionais usam o retrato NOC existente; ausência de medição não
+significa zero tráfego. Sem nova sessão de coleta.
+
+A triagem visual usa um incidente persistido real e os candidatos
+registrados, cruzando o recorte de infraestrutura com a avaliação
+NOC atual. O realce acompanha o traçado cadastrado e não calcula
+um ponto provável através de mera proximidade. Medidas e contagens
+são apresentadas conforme evidência; as coordenadas individuais de
+assinantes não são consultadas pela projeção. A pulsação expira quando
+a evidência deixa de ser atual; a recuperação registrada retira os
+destaques. Preferência de movimento reduzido é respeitada.
+Nenhuma API, tabela ou gravação externa adicional.

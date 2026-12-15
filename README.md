@@ -1144,3 +1144,27 @@ falta de evidência como falha ou ausência de incidentes. Acesse o
 [aparência](docs/aparencia-interface.md),
 [navegação contextual](docs/navegacao-contextual.md)
 e [videowall](docs/videowall-noc.md). Sem migração nova: schema 053.
+
+### Mapa inteligente, topologia e modo de rompimento
+
+Ative **Zoom inteligente** para alternar automaticamente entre panorama
+(POPs, backbone e alarmes ativos por município/POP), infraestrutura
+(cabos, CTOs e caixas de emenda) e detalhe (postes, equipamentos e
+contagem de fibras registradas). Os filtros manuais continuam válidos;
+edição e rastreamento suspendem o recorte automático. Consulte o
+[guia do mapa inteligente](docs/mapa-inteligente.md).
+
+Em **Monitoramento → Topologia interativa**, explore o backbone e os
+equipamentos por POP, suas portas, conexões registradas e extremidades
+físicas. O tráfego é animado somente em enlaces com medição Zabbix real,
+válida e atual; um cadastro não comprova continuidade ou estado.
+[Guia da topologia](docs/topologia-interativa.md).
+
+Em **Monitoramento → Modo rompimento**, selecione um incidente real em
+aberto ou abra-o pela central de incidentes. As CTOs e hipóteses de
+trecho são destacadas com evidência cadastrada, sem simular o ponto do
+corte. O painel separa clientes offline observados, vinculados e dados
+desconhecidos; nenhum cliente individual é exibido. Evidência vencida
+é identificada e a animação é interrompida.
+[Guia do modo visual de rompimento](docs/modo-visual-rompimento.md).
+Sem alteração na API nem nova migração: schema 053.

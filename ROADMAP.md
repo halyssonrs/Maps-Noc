@@ -755,3 +755,29 @@ cartografia externa ou ambiente de integração completo não foram executados.
 Build TypeScript/Vite e configuração Compose base/produção/HTTPS Windows
 verificados. Temas e menu móvel inspecionados com registros fictícios.
 Nenhum servidor operacional ou dado real foi alterado.
+
+### Evolução visual da operação de rede
+
+- Zoom inteligente opcional com três faixas cartográficas, contagem de
+  fibras cadastradas e alarmes reais agrupados por município e POP,
+  respeitando filtros, cadastro e recorte de desempenho.
+- Topologia interativa de backbone e equipamentos por POP consultando
+  somente vínculos existentes; portas e tráfego condicionados à
+  telemetria válida em vez de estados presumidos.
+- Modo visual de rompimento para incidentes reais em aberto, com CTOs,
+  faixa de hipótese de trecho, agregados e confiança da evidência.
+  Sem inventar ponto de corte ou exibir assinantes individuais.
+
+[Mapa inteligente](docs/mapa-inteligente.md) ·
+[Topologia](docs/topologia-interativa.md) ·
+[Modo de rompimento](docs/modo-visual-rompimento.md).
+Somente frontend; schema 053, sem novas consultas aos sistemas externos.
+
+Validação: 463 testes Pytest em PostgreSQL/PostGIS descartável; 44
+cenários de interface distintos aprovados, incluindo 12 novos testes
+e a revisão do assistente no menu móvel. A repetição após os ajustes
+de enquadramento, escala e escopo aprovou 18 cenários. Nove testes
+condicionais de integração/autenticação/cartografia externa foram
+ignorados neste ambiente. Build TypeScript/Vite e Compose base,
+produção e HTTPS Windows verificados. Capturas sintéticas em desktop
+e celular inspecionadas. Nenhum dado ou servidor operacional alterado.

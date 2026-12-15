@@ -1,0 +1,19 @@
+.smart-map-zoom {
+  position: absolute;
+  z-index: 1;
+  top: .55rem;
+  right: .6rem;
+  max-width: min(17rem, calc(100% - 1.2rem));
+  border: 1px solid light-dark(#91a8bc, #466277);
+  border-radius: .55rem;
+  background: light-dark(#fff, #132131);
+  color: light-dark(#263e52, #deedf6);
+  font-size: .73rem;
+  box-shadow: 0 2px 8px #09152832;
+}
+.smart-map-zoom button { min-height: 30px; padding: .25rem .55rem; }
+.smart-map-zoom button[aria-pressed="true"] { color: light-dark(#00576a, #91f3f8); font-weight: 700; }
+.smart-map-zoom p, .smart-map-zoom details { padding: 0 .55rem .3rem; margin: 0; }
+.smart-map-zoom summary { padding: .25rem 0; cursor: pointer; }
+.smart-map-zoom ul { margin: .12rem 0; padding-inline-start: 1rem; }
+.smart-map-zoom .smart-map-zoom-regions { max-height: min(11rem, 27vh); overflow: auto; }

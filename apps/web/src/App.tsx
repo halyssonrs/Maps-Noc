@@ -1,10 +1,12 @@
 import { stableNetworkScope, type NetworkScope } from './mapPerformance';
 import { maintenanceFeatures } from './maintenanceLayer';
 import { incidentCtoFeatures } from './incidentGeography';
+import { currentRuptureEvidence, eligibleRupture, ruptureMapView } from './ruptureVisual';
+import { RuptureVisualPanel } from './RuptureVisualPanel';
 import { cableMapPalette } from './cableMapColors';
 import {
   Activity, Database, Eye, FlaskConical, Gauge, Box, Cable, Check, ChevronRight, CircleDot, ClipboardList, Crosshair, GitFork, House, Layers3, MapPin,
-  Map as MapIcon, Menu, Monitor, Minus, MoveRight, Network, Pencil, PlugZap, Plus, Radio, Route, Ruler, ScrollText, Server, ShieldCheck, SquareTerminal, Trash2, Undo2, Upload, UserRound, Users, UtilityPole, X,
+  Map as MapIcon, Menu, Monitor, Minus, MoveRight, Network, Pencil, PlugZap, Plus, Radio, Radar, Route, Ruler, ScrollText, Server, ShieldCheck, SquareTerminal, Trash2, Undo2, Upload, UserRound, Users, UtilityPole, X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react';
 import type { FeatureCollection } from 'geojson';
@@ -43,6 +45,7 @@ import type { EditableRecord, MapPick } from './InventoryForm';
 import { networkFrom, nearestPole, requestInventory, traceGeometry, type Inventory, type InventoryKind, type CableRecord, type Trace } from './inventory';
 
 const IntegrationCenter = lazy(() => import('./IntegrationCenter'));
+const LogicalTopology = lazy(() => import('./LogicalTopology'));
 
 const icons = {
   pop: House, splitter: GitFork, ont: Box, fiber: Cable, backbone: Network,
@@ -132,8 +135,12 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const [simulationPreview, setSimulationPreview] = useState<{ cableIds: number[]; ctoIds: number[] } | null>(null);
   const [nocOpen, setNocOpen] = useState(false);
   const [wallOpen, setWallOpen] = useState(false);
+  const [topologyOpen, setTopologyOpen] = useState(false);
+  const [ruptureOpen, setRuptureOpen] = useState(false);
+  const [ruptureSelection, setRuptureSelection] = useState<RecordedIncident | null>(null);
   const wallActive = wallOpen && role !== 'viewer';
-  const wallNow = useVideoWallClock(wallActive);
+  const ruptureActive = ruptureOpen && !wallActive && !adminOpen && role !== 'viewer';
+  const wallNow = useVideoWallClock(wallActive || ruptureActive);
   const [wallLayout, setWallLayout] = useState<'side' | 'bottom'>('side');
   const [wallCards, setWallCards] = useState(true);
   const configureWall = useCallback((layout: 'side' | 'bottom', cards: boolean) => {
@@ -270,7 +277,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     }).finally(() => { monitoringRequest.current = false; });
   }, []);
 
-  const noc = useNocStream(Boolean(inventory) || nocOpen || wallActive);
+  const noc = useNocStream(Boolean(inventory) || nocOpen || wallActive || topologyOpen || ruptureActive);
   const nocData = noc.snapshot;
   const [faultPon, setFaultPon] = useState<number | null>(null);
   const [incidentFocus, setIncidentFocus] = useState<RecordedIncident | null>(null);
@@ -422,7 +429,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const maintenanceMap = useMemo(() => inventoryForMap && nocData && nocView
     ? maintenanceFeatures(inventoryForMap, nocData, nocView, activeMaintenance, visible)
     : null, [inventoryForMap, nocData, nocView, activeMaintenance, visible]);
-  const mapShowCustomers = visible.customer && !nocOpen && !wallActive;
+  const mapShowCustomers = visible.customer && !nocOpen && !wallActive && !ruptureActive;
   // The live snapshot changes even when the selected region hasn't changed.
   // Compare only membership so those updates can retain spatial projection.
   const mapScopeCache = useRef<NetworkScope | null>(null);
@@ -435,6 +442,61 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     mapScopeCache.current = stable;
     return stable;
   }, [nocView]);
+  const ruptureInScope = useCallback((row: RecordedIncident) => {
+    if (gisScope.pon && String(row.pon_id) !== gisScope.pon) return false;
+    if (gisScope.olt && String(row.olt_id) !== gisScope.olt) return false;
+    if (nocFilters.pon && String(row.pon_id) !== nocFilters.pon) return false;
+    if (nocFilters.olt && String(row.olt_id) !== nocFilters.olt) return false;
+    if (gisScope.site || project || nocFilters.site || nocFilters.city) {
+      const siteId = row.site_id ?? inventory?.assets.find(asset => asset.id === row.olt_id)?.site_id ??
+        nocData?.olts.find(olt => olt.id === row.olt_id)?.site_id;
+      if (gisScope.site && String(siteId) !== gisScope.site) return false;
+      if (nocFilters.site && String(siteId) !== nocFilters.site) return false;
+      if (project && siteId !== project.site_id) return false;
+      if (nocFilters.city) {
+        const city = row.city ?? inventory?.sites.find(site => site.id === siteId)?.city ??
+          nocData?.sites.find(site => site.id === siteId)?.city;
+        if (city?.trim().toLocaleLowerCase('pt-BR') !== nocFilters.city.trim().toLocaleLowerCase('pt-BR')) return false;
+      }
+    }
+    return true;
+  }, [gisScope, project, inventory, nocData, nocFilters]);
+  const ruptureChoices = useMemo(() => (nocView?.incidents ?? []).filter(row => eligibleRupture(row) && ruptureInScope(row)),
+    [nocView, ruptureInScope]);
+  // A changed recorte must not retain a selection outside that recorte.
+  useEffect(() => {
+    if (ruptureActive && ruptureSelection && !ruptureInScope(ruptureSelection)) setRuptureSelection(null);
+  }, [ruptureActive, ruptureSelection, ruptureInScope]);
+  const zoomScopedAlarms = useMemo(() => {
+    const rows = nocView?.scoped ? nocView.alarms : nocData?.alarms;
+    if (!rows || (!project && !Object.values(gisScope).some(Boolean))) return nocView?.scoped ? rows : undefined;
+    const ids = new Set(inventoryForMap?.assets.map(asset => asset.id));
+    return rows.filter(row => row.asset_id != null && ids.has(row.asset_id));
+  }, [nocView, nocData, project, gisScope, inventoryForMap]);
+  // Retain a selected record during an interrupted stream; replace it with
+  // the actual updated or recovered record when received again.
+  useEffect(() => {
+    if (!ruptureActive || noc.state !== 'live' || nocData?.zabbix.mode !== 'live') return;
+    setRuptureSelection(previous => previous
+      ? nocData.incidents?.find(row => row.mode === 'live' && row.id === previous.id &&
+          row.olt_id === previous.olt_id && row.pon_id === previous.pon_id) ?? previous
+      : previous);
+  }, [ruptureActive, nocData, noc.state]);
+  const ruptureGeometry = useMemo(() => inventoryForMap && ({
+    assets: mapScope ? inventoryForMap.assets.filter(row => mapScope.assets.has(row.id)) : inventoryForMap.assets,
+    cables: mapScope ? inventoryForMap.cables.filter(row => mapScope.cables.has(row.id)) : inventoryForMap.cables,
+  }), [inventoryForMap, mapScope]);
+  const ruptureView = useMemo(() => ruptureActive && ruptureSelection
+    ? ruptureMapView(ruptureGeometry, ruptureSelection,
+      currentRuptureEvidence(ruptureSelection, nocData, noc.state === 'live', wallNow))
+    : null, [ruptureActive, ruptureGeometry, ruptureSelection, nocData, noc.state, wallNow]);
+  useEffect(() => {
+    if (ruptureActive && (picker || draft || editLocation || geogridPreview || archiveTarget || inventoryOpen ||
+      popWorkspaceId || spliceEditorId || cableView || portDetailId || trashOpen)) {
+      setRuptureOpen(false); setRuptureSelection(null);
+    }
+  }, [ruptureActive, picker, draft, editLocation, geogridPreview, archiveTarget, inventoryOpen,
+      popWorkspaceId, spliceEditorId, cableView, portDetailId, trashOpen]);
   const network = useMemo(() => {
     const inventory = inventoryForMap;
     if (!inventory) return demoEnabled && !role ? undefined : { nodes: [], lines: [] };
@@ -874,8 +936,30 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     setArchiveTarget(target);
   }
 
+  function openLogicalTopology() {
+    if (picker || draft || editLocation || spliceEditorId || cableView || popWorkspaceId || portDetailId || archiveTarget || inventoryOpen || trashOpen) {
+      setNotice({ text: 'Conclua ou feche a ferramenta aberta antes de abrir a topologia.' });
+      return;
+    }
+    closeMenuAreas();
+    setDrawer(false); setContextMenu(null); setInspectorOpen(false);
+    setTopologyOpen(true);
+  }
+
+  function openRuptureVisual(row: RecordedIncident | null = null) {
+    if (row && !eligibleRupture(row)) return;
+    if (picker || draft || editLocation || spliceEditorId || cableView || popWorkspaceId || portDetailId || archiveTarget || inventoryOpen || trashOpen) {
+      setNotice({ text: 'Conclua ou feche a ferramenta aberta antes de abrir o modo de rompimento.' });
+      return;
+    }
+    closeMenuAreas('noc');
+    setNocOpen(false); setDrawer(false); setContextMenu(null); setInspectorOpen(false);
+    setIncidentFocus(null); setFaultPon(null); setSelection(null); setRuptureSelection(row); setRuptureOpen(true);
+  }
+
   type WorkspaceArea = 'noc' | 'zabbix' | 'inventory' | 'trash' | 'engineering' | 'sandbox' | 'integrations' | 'netbox' | 'radius' | 'correlation';
   function closeMenuAreas(keep?: WorkspaceArea) {
+    setTopologyOpen(false); setRuptureOpen(false); setRuptureSelection(null);
     if (keep !== 'inventory') { setInventoryOpen(false); setPicker(null); }
     if (keep !== 'zabbix') setMonitoringOpen(false);
     if (keep !== 'noc') { setNocOpen(false); setNocFilters(noFilters); }
@@ -917,8 +1001,14 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
       { id: 'zabbix', label: 'Zabbix', icon: Activity, active: monitoringOpen && !adminOpen,
         onActivate: inMap(() => monitoringOpen ? setMonitoringOpen(false) : openMonitoring(null), 'zabbix') },
       ...(role !== 'viewer' ? [{
+        id: 'logical-topology', label: 'Topologia interativa', compactLabel: 'Topologia', icon: Network, active: topologyOpen && !adminOpen,
+        onActivate: inMap(openLogicalTopology),
+      }, {
+        id: 'rupture-visual', label: 'Modo rompimento', compactLabel: 'Rompimento', icon: Radar, active: ruptureActive,
+        onActivate: inMap(() => openRuptureVisual()),
+      }, {
         id: 'videowall', label: 'Videowall', icon: Monitor, active: wallActive,
-        onActivate: inMap(() => { setMobileNavOpen(false); setWallOpen(true); }),
+        onActivate: inMap(() => { setMobileNavOpen(false); setTopologyOpen(false); setRuptureOpen(false); setRuptureSelection(null); setWallOpen(true); }),
       }] : []),
     ] },
     { id: 'inventory', label: 'Inventário', entries: [
@@ -986,7 +1076,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
 
       <div className="maps-shell-workspace">
         <NavigationShell groups={navigation} mobileOpen={mobileNavOpen} onDismiss={() => setMobileNavOpen(false)}
-          shortcutsEnabled={!wallActive && !picker && !draft && !archiveTarget && !trashOpen && !cableView && !spliceEditorId && !popWorkspaceId} />
+          shortcutsEnabled={!wallActive && !topologyOpen && !picker && !draft && !archiveTarget && !trashOpen && !cableView && !spliceEditorId && !popWorkspaceId} />
         {adminOpen && <div className="maps-admin-content">{activeAdmin?.content}</div>}
         <div className="workspace" hidden={adminOpen}>
         <aside id="layers-panel" className={`sidebar ${drawer ? 'sidebar-open' : ''} ${desktopLayers ? '' : 'sidebar-hidden'}`} aria-label="Camadas e importação">
@@ -1148,12 +1238,14 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
           </section>
 
           <div className="map-viewport">
-            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={wallActive ? wallVisible : visible} clustering={clustering} imports={wallActive ? noWallImports : mapImports} paths={wallActive ? noWallPaths : paths}
+            <MapCanvas ref={map} base={base} onBaseChange={setBase} visible={wallActive || ruptureActive ? wallVisible : visible} clustering={clustering} imports={wallActive || ruptureActive ? noWallImports : mapImports} paths={wallActive || ruptureActive ? noWallPaths : paths}
               draft={wallActive ? null : picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
-              network={network} networkStatus={wallActive ? wallStates : networkStatus} trace={wallActive ? null : tracedFeatures}
-              suspects={wallActive ? null : mapSuspects} backboneTraffic={wallActive ? null : traffic}
-              heatmap={wallActive ? null : heatmap} preventive={wallActive ? null : preventiveLayer}
-              maintenance={wallActive ? null : maintenanceMap} terminalPick={!wallActive && picker?.kind === 'terminal' ? cableTerminals : undefined}
+              network={network} networkStatus={wallActive ? wallStates : networkStatus} trace={wallActive || ruptureActive ? null : tracedFeatures}
+              zoomAlarms={{snapshot: nocData, stream: noc.state, alarms: zoomScopedAlarms, demoMap: showingDemo}}
+              smartZoomControls={!wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && !tracedFeatures}
+              suspects={wallActive ? null : ruptureActive ? ruptureView?.collection ?? null : mapSuspects} backboneTraffic={wallActive || ruptureActive ? null : traffic}
+              heatmap={wallActive || ruptureActive ? null : heatmap} preventive={wallActive || ruptureActive ? null : preventiveLayer}
+              maintenance={wallActive || ruptureActive ? null : maintenanceMap} terminalPick={!wallActive && picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={!wallActive && picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={wallActive ? undefined : (index, point) => setPicker(current => {
                 if (current?.kind !== 'line' || !current.editing || index >= current.points.length) return current;
@@ -1163,7 +1255,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
                   points: current.points.map((value, i) => i === index ? point : value) };
               })}
               onPick={!wallActive && picker && picker.kind !== 'terminal' ? pickLocation : null}
-              searchPoint={wallActive ? null : searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={wallActive ? ignoreWallEdit : handleSelection}
+              searchPoint={wallActive || ruptureActive ? null : searchPoint} onBaseStatus={setBaseStatus} onZoom={setZoom} onSelect={wallActive ? ignoreWallEdit : handleSelection}
               onVertex={wallActive ? ignoreWallEdit : vertex} onNotice={(text, error) => setNotice({ text, error })}
               onCluster={() => setNotice({ text: 'Grupo de marcadores expandido.' })}
               onContextMenu={wallActive ? undefined : (payload) => { if (!picker && !geogridPreview) setContextMenu(payload); }} />
@@ -1187,20 +1279,20 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             </div>}
             {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
-            {heatmap && heatmap.features.length > 0 && <div className="failure-heatmap-key" role="region" aria-label="Legenda do mapa de calor">
+            {!ruptureActive && heatmap && heatmap.features.length > 0 && <div className="failure-heatmap-key" role="region" aria-label="Legenda do mapa de calor">
               <strong>{heatmap.features.some(feature => feature.properties?.mode === "demo") ? "DEMONSTRAÇÃO · " : ""}Incidentes com CTOs afetadas · {heatmap.features.length} CTO(s) no recorte</strong>
               <div className="failure-heatmap-gradient" aria-hidden="true" /><small>Menor → maior concentração · localização atual das CTOs</small>
               <button type="button" className="plain-button" aria-label="Ocultar mapa de calor" onClick={() => { setHeatmapOpen(false); setHeatmapPreview(null); }}><X size={15} /></button>
             </div>}
-            {engineeringMarker && engineeringOpen && <div className="engineering-marker-key" role="region" aria-label="Ponto de engenharia no mapa">
+            {!ruptureActive && engineeringMarker && engineeringOpen && <div className="engineering-marker-key" role="region" aria-label="Ponto de engenharia no mapa">
               <strong>{engineeringMarker.label}</strong>
               <button type="button" className="plain-button" aria-label="Limpar ponto de engenharia" onClick={() => setEngineeringMarker(null)}><X size={16} /></button>
             </div>}
-            {engineeringLayer && engineeringLayer.data.features.length > 0 && <div className="engineering-map-key" role="region" aria-label="Simulação no mapa">
+            {!ruptureActive && engineeringLayer && engineeringLayer.data.features.length > 0 && <div className="engineering-map-key" role="region" aria-label="Simulação no mapa">
               <strong>SIMULAÇÃO · {engineeringLayer.data.features.length} elementos</strong><span>Sem alteração da rede real</span>
               <button type="button" className="plain-button" aria-label="Limpar simulação no mapa" onClick={() => setSimulationPreview(null)}><X size={16} /></button>
             </div>}
-            {Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
+            {!ruptureActive && Boolean(mapSuspects?.features.length) && <div className="suspect-map-key" role="region" aria-label="Trechos de incidente no mapa">
               <i aria-hidden="true" /><span>{incidentFocus ? `Incidente #${incidentFocus.id} · ${incidentFocus.resolved_at ? 'recuperado' : 'em aberto'}` :
                 faultPon === null ? 'CTOs e trechos suspeitos' : 'CTOs e trechos desta PON'}</span>
               {mapSuspects?.features.some(feature => feature.properties?.geo_status) && <>
@@ -1211,7 +1303,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               {(faultPon !== null || incidentFocus) && <button type="button" className="plain-button"
                 onClick={() => { setIncidentFocus(null); setFaultPon(null); }}>Mostrar todos</button>}
             </div>}
-            {tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
+            {!ruptureActive && tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
               <div className="trace-map-heading">
                 <span><i /> {traceSeed ? `${traceSeed.cable} · FO ${traceSeed.strand}` : 'Caminho óptico'}</span>
                 <button type="button" className="plain-button" onClick={() => { setTrace(null); setSpliceTrace(null); }} aria-label="Limpar caminho óptico"><X size={14} /></button>
@@ -1227,6 +1319,9 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               </details>}
             </section> : null}
 
+            {ruptureActive && <RuptureVisualPanel incident={ruptureSelection} view={ruptureView} choices={ruptureChoices}
+              onSelect={setRuptureSelection} onClose={() => { setRuptureOpen(false); setRuptureSelection(null); }}
+              onFit={occupied => { if (ruptureView?.collection.features.length) map.current?.fit(ruptureView.collection, occupied); }} />}
             {draft && <section className="draft-view" aria-label={draft.kind === 'route' ? 'Desenho de rota' : 'Medição de distância'}>
               <div className="draft-head"><div>
                 <h2>{draft.kind === 'route' ? 'Desenhar rota' : 'Medir distância'}</h2>
@@ -1357,9 +1452,14 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             onPreview={value => { setSimulationPreview(value); if (value) revealEngineeringMap(); }} />
         </Suspense>}
         {sandboxOpen && <OpticalSandbox inventory={inventory} onClose={() => setSandboxOpen(false)} />}
+        {topologyOpen && !adminOpen && !wallActive && <Suspense fallback={<aside className="inventory-panel"><p role="status">Carregando topologia…</p></aside>}>
+          <LogicalTopology inventory={inventory} snapshot={nocData} stream={noc.state} onClose={() => setTopologyOpen(false)}
+            onInspect={target => { setTopologyOpen(false); inspect(target); }} />
+        </Suspense>}
         {nocOpen && <NocPanel data={nocData} view={nocView} filters={nocFilters} live={noc.state}
           canConfigure={role !== 'operator'} canMuteMaintenance={role === 'admin'} maintenance={activeMaintenance} onFilters={filters => { setFaultPon(null); setNocFilters(filters); }}
           cables={inventory?.cables ?? []} inventory={inventory} onLocateIncident={locateFault}
+          onVisualizeRupture={openRuptureVisual}
           onOpenIncident={incident => { setIncidentFocus(incident); setFaultPon(null); setVisible(current => ({ ...current, customer: false }));
             if (!window.matchMedia('(min-width: 1120px)').matches) setNocOpen(false); }}
           onOpenSplice={inventory ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}

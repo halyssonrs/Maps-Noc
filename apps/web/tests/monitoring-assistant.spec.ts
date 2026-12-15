@@ -39,6 +39,7 @@ test('revisa fontes e aplica somente após confirmar as sugestões selecionadas'
   });
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
   await page.goto('/');
+  await page.getByRole('button', { name: 'Mostrar menu principal', exact: true }).click();
   await page.getByRole('button', { name: 'Zabbix', exact: true }).click();
   await page.getByRole('button', { name: 'Assistente', exact: true }).click();
   const assistant = page.getByRole('region', { name: 'Configuração assistida do monitoramento' });
