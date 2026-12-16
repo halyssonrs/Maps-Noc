@@ -813,3 +813,7 @@ Camada opcional de qualidade atual por CTO, com agregados de RX das ONUs correla
 ## Visualizações de utilização das fibras e ramais PON
 
 Camadas opcionais e mutuamente exclusivas com os demais destaques operacionais: ocupação documentada por cabo e classificação cromática por PON com caminhos registrados. Respeitam recortes de inventário, projeto e NOC; não modificam a topologia, não exibem assinantes e não exigem migração. [Utilização](docs/mapa-utilizacao-fibras.md) · [Cores por PON](docs/mapa-cores-pon.md). Validação com rede real permanece pendente.
+
+## Cabeamento guiado por módulos
+
+Filtro físico por perfil óptico, conector, mídia, velocidade e código padronizado do catálogo; validação de registro na API. Migração 054 adiciona modelos Ethernet e preserva registros anteriores. [Compatibilidade](docs/compatibilidade-cabeamento.md). Validação com módulos físicos permanece pendente.

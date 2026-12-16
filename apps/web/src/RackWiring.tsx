@@ -3,6 +3,7 @@ import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
 import { PortLed, portLedState, ledLabels, type PortLeds } from './PortLed';
+import { cableEndpoint, cordCompatible, isCableModel } from './cabling';
 import { rackPortPair, isRackInternalPassThrough, type RackMedium } from './rackPortCompatibility';
 
 type Device = { asset: Asset; unit: number | null; height: number };
@@ -48,23 +49,26 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     (shownPorts.has(link.upstream_port_id) || shownPorts.has(link.downstream_port_id)));
   const drawable = rackLinks.filter(link => shownPorts.has(link.upstream_port_id) && shownPorts.has(link.downstream_port_id));
   const occupied = useMemo(() => new Set(physicalLinks.flatMap(link => [link.upstream_port_id, link.downstream_port_id])), [physicalLinks]);
-  const models = data.equipment_templates.filter(t => t.kind === 'patch_cord'
-    && (t.ports?.length ?? 0) >= 2 && t.ports.every(p => p.kind === 'optical'));
-  const model = models.find(t => String(t.id) === modelId);
-  const filteredModels = models.filter(item => item.id === model?.id || matchesModel(item, modelQuery));
+  const models = data.equipment_templates.filter(t => isCableModel(t,medium));
   const from = fromId == null ? undefined : portById.get(fromId);
   const to = toId == null ? undefined : portById.get(toId);
   const inspected = inspectedId == null ? undefined : portById.get(inspectedId);
   const inspectedLinks = rackLinks.filter(link => link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId);
   const label = (port?: Port) => port ? `${assetById.get(port.asset_id)?.code ?? 'Equipamento'} · ${port.label}` : '—';
+  const candidates = models.filter(item=>!from||cordCompatible(from,to,item));
+  const model = candidates.find(t => String(t.id) === modelId);
+  const filteredModels = candidates.filter(item => item.id === model?.id || matchesModel(item, modelQuery));
+  const legacyCopper = medium==='ethernet' && models.length===0;
   function pair(a: Port, b: Port): [Port, Port] | undefined {
-    return rackPortPair(a,b,assetById.get(a.asset_id),assetById.get(b.asset_id),medium);
+    const physical=rackPortPair(a,b,assetById.get(a.asset_id),assetById.get(b.asset_id),medium);
+    if(!physical)return;
+    return (legacyCopper?cordCompatible(a,b,undefined):models.some(m=>cordCompatible(a,b,m))) ? physical : undefined;
   }
   const selected = from && to && pair(from, to);
-  const configured = medium === 'ethernet' || Boolean(model);
+  const configured = legacyCopper || Boolean(model);
   const freePorts = [...portsByDevice.values()].flat().filter(port => !occupied.has(port.id));
-  const canStart = (port: Port) => freePorts.some(other => pair(port, other));
-  const canSave = Boolean(configured && from && to && selected && shownPorts.has(from.id) && shownPorts.has(to.id)
+  const canStart = (port: Port) => !cableEndpoint(port).issue && freePorts.some(other => rackPortPair(port,other,assetById.get(port.asset_id),assetById.get(other.asset_id),medium));
+  const canSave = Boolean(configured && from && to && selected && cordCompatible(from,to,model) && shownPorts.has(from.id) && shownPorts.has(to.id)
     && !occupied.has(from.id) && !occupied.has(to.id));
 
   useLayoutEffect(() => {
@@ -102,12 +106,14 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     setInspectedId(port.id);
     setFailure('');
     setMessage('');
-    if (!configured || occupied.has(port.id)) return;
-    if (!from && canStart(port)) { setFromId(port.id); setToId(null); return; }
+    if (occupied.has(port.id)) return;
+    const issue=cableEndpoint(port).issue; if(issue){setFailure(issue);return;}
+    if (!from && canStart(port)) { setFromId(port.id); setToId(null); setModelQuery(''); if(model&&!cordCompatible(port,undefined,model))setModelId(''); return; }
     if (port.id === fromId) { reset(); return; }
-    if (from && !occupied.has(from.id) && pair(from, port)) { setToId(port.id); return; }
+    if (from && !occupied.has(from.id) && pair(from, port)) { setToId(port.id); setModelQuery(''); if(model&&!cordCompatible(from,port,model))setModelId(''); return; }
+    if(from)setToId(null);
     setFailure(from
-      ? 'Essa porta não é compatível com a outra ponta. Escolha uma porta destacada ou limpe a seleção.'
+      ? 'Essa porta não é compatível com a outra ponta ou não há cabo comprovado. Confira módulos, conectores e mídia.'
       : 'Não há outra porta livre compatível com essa ponta. Confira o tipo de cabo e as portas cadastradas.');
   }
 
@@ -120,7 +126,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     try {
       await requestInventory('/rack-links', { method: 'POST', body: JSON.stringify({
         kind: 'patch', upstream_port_id: selected[0].id, downstream_port_id: selected[1].id,
-        cord_template_id: medium === 'optical' ? model?.id : null, fiber_id: null, notes: notes.trim(),
+        cord_template_id: model?.id ?? null, fiber_id: null, notes: notes.trim(),
       }) });
       reset();
       setModelId('');
@@ -141,27 +147,29 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   return <section className="rack-wiring" aria-label="Editor de cabeamento do rack">
     <header className="rack-wire-title">
       <div><h3><Cable size={18} /> Cabeamento do rack</h3>
-      <p>Escolha o cabo e clique em duas portas compatíveis. Interfaces de rede compatíveis, servidores, equipamentos e painéis; PON somente para entrada óptica FTTH.</p></div>
+      <p>Clique em duas portas compatíveis; o catálogo filtra automaticamente os cabos. Interfaces de rede compatíveis, servidores, equipamentos e painéis; PON somente para entrada óptica FTTH.</p></div>
       <span>{drawable.length} {drawable.length === 1 ? 'ligação nesta face' : 'ligações nesta face'}</span>
     </header>
     <div className="rack-wire-tools">
       <label>Tipo de cabo<select value={medium} disabled={pending} onChange={e => {
-        setMedium(e.target.value as Medium); reset(); setFailure(''); setMessage('');
+        setMedium(e.target.value as Medium); setModelId(''); setModelQuery(''); reset(); setFailure(''); setMessage('');
       }}>
         <option value="optical">Cordão óptico</option><option value="ethernet">Cabo Ethernet</option>
       </select></label>
-      {medium === 'optical' && <><label>Buscar modelo<input value={modelQuery} onChange={e => setModelQuery(e.target.value)}
+      {!legacyCopper && <><label>Buscar modelo<input value={modelQuery} onChange={e => setModelQuery(e.target.value)}
         placeholder="Ex.: SC-APC ou LC-UPC" /></label>
-      <label>Modelo do cordão<select value={modelId} disabled={pending} onChange={e => {
-        setModelId(e.target.value); reset(); setFailure(''); setMessage('');
+      <label>Modelo do cordão<select value={model?modelId:''} disabled={pending} onChange={e => {
+        setModelId(e.target.value); setFailure(''); setMessage('');
       }}>
         <option value="">Selecione no catálogo</option>
         {filteredModels.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label></>}
     </div>
+    {from && !candidates.length && !legacyCopper && <p className="rack-wire-note" role="status">Nenhum cabo compatível com a seleção. Confirme o módulo e o conector das duas pontas.</p>}
+    {medium==='optical' && from && !cableEndpoint(from).module && !cableEndpoint(from).connector && <small>Porta sem dados ópticos completos: compatibilidade não comprovada. Confira a ficha física.</small>}
     {medium === 'optical' && !models.length && <p className="rack-wire-note">O catálogo ainda não tem cordões ópticos. Verifique se a migração 034 está aplicada.</p>}
-    {configured && <p className="rack-wire-note" role="status">{!from ? '1. Clique em uma porta livre destacada.' :
-      !to ? '2. Clique na porta compatível da outra ponta.' : '3. Revise as pontas e confirme o registro.'}</p>}
+    {<p className="rack-wire-note" role="status">{!from ? '1. Clique em uma porta livre destacada.' :
+      !to ? '2. Clique na porta compatível da outra ponta.' : configured?'3. Revise as pontas e confirme o registro.':'3. Selecione um cabo compatível para confirmar.'}</p>}
     {devices.length ? <div className="rack-wire-board" ref={board}>
       <ul className="rack-wire-chassis" aria-label={front ? 'Equipamentos na frente' : 'Equipamentos na traseira'}>
         {devices.map(({ asset, unit, height }) => <li className="rack-wire-device" key={asset.id}>
@@ -180,7 +188,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
                 return <button type="button" className="rack-wire-port" key={port.id} disabled={pending}
                   aria-label={`${label(port)} · ${used ? 'vinculada' : 'sem vínculo'}`}
                   aria-pressed={port.id === fromId || port.id === toId || port.id === inspectedId}
-                  data-ready={configured && ready} data-used={used} onClick={() => selectPort(port)}>
+                  data-ready={ready} data-used={used} onClick={() => selectPort(port)}>
                   <span aria-hidden="true" className="rack-wire-jack" data-rack-jack={port.id} />{port.label}{led && <PortLed state={led} label={port.label} portId={port.id} />}
                   <small>{port.module_profile_label ?? (port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet')}</small>
                 </button>;
@@ -210,7 +218,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
         return <li key={link.id}>{label(peer)} · {link.cord_model_name ?? (link.kind === 'fiber' ? 'Fibra cadastrada' : inspected.kind === 'ethernet' ? 'Cabo Ethernet' : 'Jumper registrado')}</li>;
       })}</ul> : <p>Sem ligação registrada.</p>}
     </div>}
-    {configured && from && <div className="rack-wire-confirm">
+    {from && <div className="rack-wire-confirm">
       <strong>{label(from)} → {label(to)}</strong>
       <p>{medium === 'optical' ? 'Confira conectores, polimento e polaridade.' : 'Confira os conectores e o meio das duas portas.'} O traçado no rack é esquemático.</p>
       <label>Documentação opcional<input value={notes} disabled={pending} maxLength={8000}

@@ -1,3 +1,4 @@
+import { cordCompatible, isCableModel } from './cabling';
 import { OltCatalogPicker } from './OltCatalogPicker';
 import { NetworkPanelPicker } from './NetworkPanelPicker';
 import { EquipmentIdentityEditor } from './EquipmentIdentityEditor';
@@ -254,8 +255,9 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
   const cordTo = popAssets.filter(a => a.kind === 'dio' || a.kind === 'odf').flatMap(a => portsOf(a.id))
     .filter(port => port.kind === 'optical' && port.direction === 'in'
       && port.editor_fiber_id == null && !linkedPortIds.has(port.id));
-  const cordModels = data.equipment_templates.filter(t => t.kind === 'patch_cord'
-    && (t.ports?.length ?? 0) >= 2 && t.ports.every(p => p.kind === 'optical'));
+  const cordStart = data.ports.find(p=>String(p.id)===linkForm.upstream_port_id);
+  const cordEnd = data.ports.find(p=>String(p.id)===linkForm.downstream_port_id);
+  const cordModels = data.equipment_templates.filter(t=>isCableModel(t,'optical')&&(!cordStart||cordCompatible(cordStart,cordEnd,t)));
   const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
   const opticalSheet = useMemo(() => tab === 'esquema' ? popSchematic(data, siteId) : null, [tab, data, siteId]);
   const netboxLayout = data.rack_layouts?.find(layout => layout.rack_id === activeRack?.id);
@@ -457,7 +459,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
         notes: linkForm.notes,
       };
       if (!linkForm.upstream_port_id || !linkForm.downstream_port_id) throw new Error('Selecione as portas upstream e downstream.');
-      if (kind === 'cord' && !linkForm.cord_template_id) throw new Error('Selecione o modelo de cordão óptico.');
+      if (kind === 'cord' && !cordModels.some(model => String(model.id) === linkForm.cord_template_id)) throw new Error('Selecione o modelo de cordão óptico.');
       if (kind === 'fiber' && !linkForm.fiber_id) throw new Error('Escolha uma fibra livre para a conexão por cabo.');
       await requestInventory('/links', { method: 'POST', body: JSON.stringify(payload) });
       await reload();
@@ -674,7 +676,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
               <div className="pop-field"><span>Tipo de ligação</span><select value={linkForm.kind} onChange={(event) => setLinkForm({ ...linkForm, kind: event.target.value as LinkForm['kind'], upstream_port_id: '', downstream_port_id: '', fiber_id: '', cord_template_id: '' })}>
                 <option value="cord">Cordão óptico OLT → DIO/ODF</option><option value="fiber">Fibra / cabo</option><option value="patch">Emenda / jumper</option><option value="split">Divisão interna</option>
               </select></div>
-              <div className="pop-field"><span>Porta upstream<small>Saída / PON</small></span><select name="upstream_port_id" value={linkForm.upstream_port_id} onChange={(event) => setLinkForm({ ...linkForm, upstream_port_id: event.target.value, downstream_port_id: '' })}>
+              <div className="pop-field"><span>Porta upstream<small>Saída / PON</small></span><select name="upstream_port_id" value={linkForm.upstream_port_id} onChange={(event) => setLinkForm({ ...linkForm, upstream_port_id: event.target.value, downstream_port_id: '', cord_template_id: '' })}>
                 <option value="">Selecione</option>{linkForm.kind === 'cord'
                   ? cordFrom.map(port => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)
                   : linkForm.kind === 'split'
@@ -683,7 +685,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
                     ? patchUpstream.map((port) => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)
                     : fiberUpstream.map(({ port, asset }) => <option key={port.id} value={port.id}>{portLabel(port, data)} · {asset?.code}</option>)}
               </select></div>
-              <div className="pop-field"><span>Porta downstream<small>Entrada / PON</small></span><select name="downstream_port_id" value={linkForm.downstream_port_id} onChange={(event) => setLinkForm({ ...linkForm, downstream_port_id: event.target.value })}>
+              <div className="pop-field"><span>Porta downstream<small>Entrada / PON</small></span><select name="downstream_port_id" value={linkForm.downstream_port_id} onChange={(event) => setLinkForm({ ...linkForm, downstream_port_id: event.target.value, cord_template_id: '' })}>
                 <option value="">Selecione</option>{linkForm.kind === 'cord'
                   ? cordTo.map(port => <option key={port.id} value={port.id}>{portLabel(port, data)}</option>)
                   : linkForm.kind === 'split'
@@ -701,7 +703,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
             </div>
             {linkForm.kind === 'cord' && <p className="pop-muted">{!cordTo.length
               ? 'Cadastre uma entrada óptica livre em um DIO ou ODF deste POP.'
-              : !cordModels.length ? 'Nenhum cordão óptico no catálogo. Aplique a migração 034 ou cadastre um modelo óptico.'
+              : !cordModels.length ? 'Nenhum cordão compatível. Confira módulos, conectores e os modelos padronizados do catálogo.'
               : 'Confira conectores, polimento, comprimento e polaridade nas duas pontas. O cadastro não verifica o equipamento físico.'}</p>}
             <label>Documentação<textarea name="notes" rows={2} value={linkForm.notes} onChange={(event) => setLinkForm({ ...linkForm, notes: event.target.value })} /></label>
             {failure && <p className="pop-error" role="alert">{failure}</p>}

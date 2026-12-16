@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 
 from .port_compatibility import rack_media
+from .cabling import endpoint, model_profile, compatible
 
 
 def lock_topology(db):
@@ -11,7 +12,7 @@ def lock_topology(db):
 def read_port(db, port_id: int):
     port = db.execute(
         """SELECT p.id, p.asset_id, p.kind, p.direction, p.editor_fiber_id, a.mount_id,
-                  a.kind AS asset_kind, a.cto_capacity, a.site_id
+                  a.kind AS asset_kind, a.cto_capacity, a.site_id, p.module_profile_code, p.connector, p.media, p.technology
            FROM noc.port p JOIN noc.asset a ON a.id = p.asset_id WHERE p.id = %s AND a.deleted_at IS NULL""",
         (port_id,),
     ).fetchone()
@@ -53,7 +54,7 @@ def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
     if rack_patch:
         medium = rack_patch_media(up, down)
         valid = data.kind == "patch" and medium is not None
-        if not valid or (medium == "optical") != (data.cord_template_id is not None):
+        if not valid or (medium == "optical" and data.cord_template_id is None):
             raise HTTPException(422, "Escolha portas compatíveis no mesmo POP e um modelo para o cordão óptico.")
         if db.execute(
             """SELECT 1 FROM noc.optical_edge e
@@ -71,19 +72,31 @@ def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
     if not valid:
         raise HTTPException(422, "As direções e os tipos das portas são incompatíveis com essa ligação.")
 
+    a, b = endpoint(up), endpoint(down)
+    cord_profile = None
     if data.cord_template_id is not None:
         if not rack_patch and not (up["asset_kind"] == "olt" and rack_patch_media(up, down) == "optical"
                                    and down["asset_kind"] in ("dio", "odf")):
             raise HTTPException(422, "Use uma saída PON/óptica da OLT e uma entrada óptica do DIO/ODF no mesmo POP.")
         cord = db.execute(
-            """SELECT id FROM noc.equipment_template
+            """SELECT id, code FROM noc.equipment_template
                WHERE id = %s AND kind = 'patch_cord' AND deleted_at IS NULL
                  AND jsonb_array_length(ports) >= 2
-                 AND NOT EXISTS (SELECT FROM jsonb_array_elements(ports) p WHERE p->>'kind' IS DISTINCT FROM 'optical')
-               FOR SHARE""", (data.cord_template_id,),
+                 AND NOT EXISTS (SELECT FROM jsonb_array_elements(ports) p WHERE p->>'kind' IS DISTINCT FROM %s)
+               FOR SHARE""", (data.cord_template_id, "ethernet" if rack_patch and medium == "ethernet" else "optical"),
         ).fetchone()
         if not cord:
-            raise HTTPException(422, "Selecione um modelo ativo de cordão óptico no catálogo.")
+            raise HTTPException(422, "Selecione um modelo ativo de cabo do meio correto no catálogo.")
+        cord_profile = model_profile(cord)
+        if rack_patch and medium == "ethernet" and cord_profile is None:
+            raise HTTPException(422, "Selecione uma categoria Ethernet reconhecida no catálogo.")
+    # Recheck server-side under the topology lock, including the legacy OLT→DIO
+    # cord endpoint. Do not apply cord rules to internal splices or fibers.
+    if (rack_patch or data.cord_template_id is not None or
+            (enclosure_id is None and data.kind == "patch" and rack_patch_media(up,down) == "optical"
+             and (a["module"] or b["module"]))):
+        if (data.cord_template_id is None and a["medium"] == "optical" and (a["module"] or b["module"])) or not compatible(a,b,cord_profile):
+            raise HTTPException(422, "Cabeamento incompatível ou não comprovado. Confira módulo, conectores, mídia e modelo de cabo nas duas pontas.")
 
     cycle = db.execute(
         """WITH RECURSIVE descendants(port_id) AS (

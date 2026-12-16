@@ -19,7 +19,7 @@ def post(path, data):
 
 def test_olt_cord_catalog_and_links_are_documented_without_fibers():
     inventory = client.get(base).json()
-    models = [m for m in inventory["equipment_templates"] if m["code"].startswith("COR-")]
+    models = [m for m in inventory["equipment_templates"] if m["code"].startswith("COR-") and not m["code"].startswith("COR-ETH-")]
     assert len(models) == 105
     assert all(m["kind"] == "patch_cord" and all(p["kind"] == "optical" for p in m["ports"]) for m in models)
     model = next(m for m in models if m["code"] == "COR-OS2-SIMPLEX-SC-APC-SC-APC")

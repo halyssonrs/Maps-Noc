@@ -944,3 +944,7 @@ Agregação somente leitura do cache Zabbix pela correlação revisada ONU–CTO
 ### Camadas de utilização e identificação de ramais PON
 
 Os modelos de apresentação partem do inventário autorizado completo e aplicam os recortes ao resultado para não classificar uma ligação parcial como livre ou atribuir um cabo misto a uma PON única. As duas camadas MapLibre são alternativas à cartografia por capacidade e aos destaques de telemetria; são reinstaladas na troca de base, suspensas em edição/rastreio e não persistem mudanças no inventário. Não exibem pontos de assinantes ou ONUs; não interpolam caminhos. [Uso das fibras](mapa-utilizacao-fibras.md) · [Identificação por PON](mapa-cores-pon.md).
+
+### Compatibilidade física de cordões
+
+A API deriva descritores de compatibilidade no inventário a partir do perfil óptico da porta e dos códigos padronizados de cordão. A interface filtra as opções pela seleção de portas; a validação do backend em /rack-links e /links reconsulta as extremidades e o modelo sob o bloqueio de topologia. A migração 054 acrescenta referências RJ45 e reaproveita a referência de modelo da ligação; sem alteração retroativa de vínculos. Não confundir compatibilidade física com negociação, orçamento ou homologação. [Critérios](compatibilidade-cabeamento.md).

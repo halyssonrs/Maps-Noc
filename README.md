@@ -1205,3 +1205,7 @@ amostras válidas; dados desconhecidos não são considerados zero.
 ### Utilização das fibras e cores por PON
 
 No mapa, **Visualizações operacionais → Mapa de utilização das fibras** exibe a ocupação documentada e permite destacar fibras livres, ocupadas, reservadas, em manutenção ou sem informação. **Cores por PON** usa os caminhos ópticos registrados entre portas e CTOs, com cor por PON e categoria neutra para cabos compartilhados ou sem associação confirmada. São vistas de engenharia somente leitura, não alteram a cor cadastrada nem dependem do Zabbix. [Utilização](docs/mapa-utilizacao-fibras.md) · [Cores por PON](docs/mapa-cores-pon.md).
+
+### Cabeamento guiado pelo módulo
+
+O editor de cabeamento do rack e o formulário OLT → DIO/ODF filtram os cordões pelas duas pontas: tipo de fibra, número de vias, conector, polimento e velocidade cadastrada. Modelos incompatíveis não podem ser registrados pela API. A migração 054 acrescenta categorias RJ45 Cat5e, Cat6 e Cat6A sem modificar ligações existentes. [Regras e limites](docs/compatibilidade-cabeamento.md).

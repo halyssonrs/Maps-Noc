@@ -1,3 +1,4 @@
+import type { CablingEndpoint, CablingModel } from './cabling';
 import { hardwareSprite, isHardwareKind, type MarkerStyle } from './hardwareMapSymbols';
 import { isOpticalMarkerKind, markerSprite, type MarkerColor } from './assetMapSymbols';
 import { cableMapColor } from './cableMapColors';
@@ -54,6 +55,7 @@ export interface Asset extends LocationRecord {
 export interface SplitterProfile { mode: 'balanced' | 'unbalanced' | 'custom'; outputs: number; shares: number[]; excess_db: number | null; insertion_db?: (number | null)[] | null }
 
 export interface Port {
+  cabling?: CablingEndpoint;
   catalog_code?: string | null;
   id: number;
   asset_id: number;
@@ -216,6 +218,7 @@ export function matchesModel(item: CatalogMetadata & { name: string; model: stri
 }
 
 export interface EquipmentTemplate extends CatalogMetadata {
+  cabling?: CablingModel | null;
   rack_height_u?: number | null;
   id: number;
   name: string;

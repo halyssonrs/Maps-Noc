@@ -35,7 +35,7 @@ def test_dio_preserves_front_links_pairs_and_terminates_real_route_to_ceo():
         return post("/ports",asset_id=asset,label=label,kind=kind,direction=direction)["id"]
     pons = [port(olt,f"PON {n}","pon","out") for n in (1,2)]
     ins = [port(dio,str(n),"optical","in") for n in (1,2)]
-    model = next(t for t in client.get(base).json()["equipment_templates"] if t["kind"] == "patch_cord" and t["code"].startswith("COR-"))
+    model = next(t for t in client.get(base).json()["equipment_templates"] if t["kind"] == "patch_cord" and t["code"].startswith("COR-") and not t["code"].startswith("COR-ETH-"))
     def jumper(index):
         return post("/rack-links",kind="patch",upstream_port_id=pons[index],downstream_port_id=ins[index],cord_template_id=model["id"])["id"]
     existing = jumper(0)

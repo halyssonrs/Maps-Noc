@@ -1,3 +1,4 @@
+from .cabling import endpoint as cabling_endpoint, model_profile as cabling_model_profile
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
@@ -190,9 +191,13 @@ def health(db: Database):
 @inventory.get("")
 def snapshot(db: Database):
     db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-    return {
-        key: db.execute(query).fetchall() for key, query in SNAPSHOT_QUERIES.items()
-    }
+    data = {key: db.execute(query).fetchall() for key, query in SNAPSHOT_QUERIES.items()}
+    for port in data["ports"]:
+        port["cabling"] = cabling_endpoint(port)
+    for model in data["equipment_templates"]:
+        if model["kind"] == "patch_cord":
+            model["cabling"] = cabling_model_profile(model)
+    return data
 
 
 @inventory.put("/catalog/type-codes/{kind}")

@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from .db import database
+from .topology import lock_topology
 from .monitoring import BINDINGS
 from .onu_rx import read_onu_rx
 from .zabbix_metrics import quality
@@ -162,6 +163,7 @@ def get_port_detail(port_id: int, db: Annotated[Connection, Depends(database, sc
 
 @router.patch("/{port_id}/optical")
 def update_port_optical(port_id: int, data: PortOpticalUpdate, db: Annotated[Connection, Depends(database, scope="function")]):
+    lock_topology(db)
     old = db.execute("SELECT * FROM noc.port WHERE id = %s", (port_id,)).fetchone()
     if not old:
         raise HTTPException(404, "Porta não encontrada.")

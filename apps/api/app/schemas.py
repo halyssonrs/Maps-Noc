@@ -391,7 +391,7 @@ class LinkCreate(InventoryModel):
     @model_validator(mode="after")
     def check_fiber(self):
         if self.cord_template_id is not None and self.kind != "patch":
-            raise ValueError("O modelo de cordão só pode ser usado em um jumper óptico.")
+            raise ValueError("O modelo de cabo só pode ser usado em uma ligação física.")
         if (self.kind == "fiber") != (self.fiber_id is not None):
             raise ValueError("Escolha uma fibra para a conexão por cabo.")
         if self.upstream_port_id == self.downstream_port_id:
