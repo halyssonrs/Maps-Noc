@@ -20,6 +20,10 @@ def test_preventive_is_read_only_and_operators_only():
     assert can_access("operator", "GET", URL)
     assert not can_access("operator", "POST", URL)
     assert not can_access("viewer", "GET", URL)
+    path = URL + "/optical-quality"
+    assert can_access("operator", "GET", path)
+    assert not can_access("viewer", "GET", path)
+    assert not can_access("operator", "POST", path)
 
 
 @requires_db
@@ -96,14 +100,39 @@ def test_preventive_history_and_map_from_verified_optical_observations(monkeypat
             point = next(row for row in points if row["id"]==cto)
             assert point["geometry"]["coordinates"] == [-46,-23]
             assert point["properties"] == dict(mode="live",cto_id=cto,code=tag+"-CTO",affected_onus=1)
+            # Current RX, independent of the historical trend, without subscriber identity.
+            quality_url = URL + "/optical-quality"
+            with connect_database() as db:
+                db.execute("UPDATE noc.port SET min_rx_dbm=-25 WHERE id=%s",(port,))
+            quality=client.get(quality_url)
+            assert quality.status_code == 200, quality.text
+            row=next(r for r in quality.json()["ctos"] if r["cto_id"]==cto)
+            assert row["registered"]==row["measured"]==row["assessed"]==1
+            assert row["worst_rx"]==-23 and row["worst_margin"]==2
+            assert row["critical"]==0 and row["warning"]==1
+            assert row["expires_at"]==now-20+180
+            assert tag+"-PPPOE-SECRET" not in quality.text and tag+"-SN" not in quality.text
+            with connect_database() as db:
+                db.execute("UPDATE noc.zabbix_item SET value='-26' WHERE id=%s",(samples[0],))
+            assert next(r for r in client.get(quality_url).json()["ctos"] if r["cto_id"]==cto)["critical"]==1
+            with connect_database() as db:
+                db.execute("UPDATE noc.zabbix_item SET value='-23', units='dB' WHERE id=%s",(samples[0],))
+            assert next(r for r in client.get(quality_url).json()["ctos"] if r["cto_id"]==cto)["measured"]==0
+            with connect_database() as db:
+                db.execute("UPDATE noc.zabbix_item SET units='dBm',sample_at=%s WHERE id=%s",(now-181,samples[0]))
+            assert next(r for r in client.get(quality_url).json()["ctos"] if r["cto_id"]==cto)["measured"]==0
+            with connect_database() as db:
+                db.execute("UPDATE noc.zabbix_item SET sample_at=%s WHERE id=%s",(now-20,samples[0]))
             assert client.get(URL, params={"port":-1}).status_code == 422
             assert client.get(URL, params={"port":port, "pon":pon}).status_code == 422
             with connect_database() as db:
                 db.execute("UPDATE noc.zabbix_sync SET failure='Fictício'")
+            assert not client.get(quality_url).json()["fresh"]
             assert not client.get(URL, params={"map_only":"true"}).json()["geojson"]["features"]
             assert not client.get(URL, params={"pon":pon}).json()["onus"][0]["recurrent"]
             with connect_database() as db:
                 db.execute("UPDATE noc.zabbix_sync SET mode='demo',failure=NULL")
+            assert not client.get(quality_url).json()["ctos"]
             assert not client.get(URL, params={"port":port}).json()["series"]
             with connect_database() as db:
                 db.execute("UPDATE noc.zabbix_sync SET mode='live',failure=NULL")
@@ -142,6 +171,8 @@ def test_preventive_history_and_map_from_verified_optical_observations(monkeypat
                 db.execute("SET LOCAL ROLE soul_api")
                 preventive_optics.capture_preventive(db,"live",later)
                 db.execute("UPDATE noc.zabbix_sync SET last_success=%s",(later,))
+            row=next(r for r in client.get(quality_url).json()["ctos"] if r["cto_id"]==cto)
+            assert row["worst_rx"]==-25 and row["measured"]==1
             via = client.get(URL, params={"port":port}).json()
             assert [row["value"] for row in via["series"] if row["metric"]=="rx"] == [-25]
             assert via["states"][0]["latest_state"] == 0

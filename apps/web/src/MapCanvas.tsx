@@ -10,6 +10,7 @@ import './backboneTraffic.css';
 import { playRupturePulse } from './ruptureLayers';
 import { installHeatmap, syncHeatmap } from './heatmapLayer';
 import { installMaintenance, syncMaintenance } from './maintenanceLayer';
+import { installOpticalQuality, syncOpticalQuality } from './opticalQualityLayer';
 import { installPreventive, syncPreventive } from './preventiveLayer';
 import { assets, center, type Coordinate, type NetworkInfo } from './data';
 import { geographicBounds } from './geography';
@@ -50,6 +51,7 @@ interface MapCanvasProps extends MapLayers {
 
   heatmap?: FeatureCollection | null;
   preventive?: FeatureCollection | null;
+  opticalQuality?: FeatureCollection | null;
   maintenance?: FeatureCollection | null;
   base: BaseId;
   onBaseChange: (base: BaseId) => void;
@@ -230,6 +232,8 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       syncZoomAlarmLayer(map, summaryRef.current);
       installHeatmap(map);
       syncHeatmap(map, state.heatmap);
+      installOpticalQuality(map);
+      syncOpticalQuality(map,state.opticalQuality);
       installPreventive(map);
       syncPreventive(map, state.preventive);
       installMaintenance(map);
@@ -557,6 +561,9 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   useEffect(() => {
     if (instance.current) syncHeatmap(instance.current, props.heatmap);
   }, [props.heatmap]);
+  useEffect(() => {
+    if (instance.current) syncOpticalQuality(instance.current,props.opticalQuality);
+  },[props.opticalQuality]);
   useEffect(() => {
     if (instance.current) syncPreventive(instance.current, props.preventive);
   }, [props.preventive]);

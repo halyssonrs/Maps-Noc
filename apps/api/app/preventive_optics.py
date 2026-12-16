@@ -54,14 +54,14 @@ WITH RECURSIVE host_bindings AS MATERIALIZED (
       AND m.offline_value ~ '^[+-]?[0-9]{1,9}(\.[0-9]{1,9})?$'
     GROUP BY t.asset_id HAVING count(*)=1
 ), via_candidates AS MATERIALIZED (
-    SELECT sc.*, h.id AS host_id, p.min_rx_dbm, cfg.max_age, cfg.metric, cfg.online, cfg.offline,
+    SELECT sc.*, h.id AS host_id, COALESCE(p.min_rx_dbm,cfg.minimum_dbm) AS min_rx_dbm, cfg.max_age, cfg.metric, cfg.online, cfg.offline,
            replace(replace(cfg.key,'{pon}',sc.pon_label),'{onu_id}',sc.onu_id::text) AS key
     FROM consented_scope sc JOIN noc.asset a ON a.id=sc.onu_asset_id AND a.kind='ont' AND a.deleted_at IS NULL
     JOIN noc.port p ON p.id=sc.port_id
     JOIN host_bindings b ON b.asset_id=sc.olt_id AND b.host_id=sc.reviewed_host
     JOIN noc.zabbix_host h ON h.id=b.host_id AND h.monitored
     JOIN jsonb_to_recordset(%(via)s) AS cfg(
-      onu text,key text,max_age integer,metric text,online text,offline text) ON cfg.onu=a.code
+      onu text,key text,max_age integer,metric text,online text,offline text,minimum_dbm numeric) ON cfg.onu=a.code
     WHERE (h.id LIKE 'demo:%%') = (%(mode)s='demo')
       AND ((cfg.metric='rx' AND (p.zabbix_metric_role IS DISTINCT FROM 'rx_power' OR p.zabbix_item_key IS NULL))
            OR (cfg.metric='state' AND NOT EXISTS (SELECT FROM exact_state d WHERE d.asset_id=a.id)))
@@ -157,7 +157,7 @@ def via_rules(mode):
     for rule in rules.optical:
         counts[rule.onu] = counts.get(rule.onu, 0) + 1
     return Jsonb(
-        [dict(onu=rule.onu,key=rule.key,max_age=rule.max_age,metric="rx") for rule in rules.optical
+        [dict(onu=rule.onu,key=rule.key,max_age=rule.max_age,metric="rx",minimum_dbm=rule.minimum_dbm) for rule in rules.optical
          if counts[rule.onu]==1 and rule.via_olt and rule.key.count("{pon}")==1
          and rule.key.count("{onu_id}")==1] +
         [dict(onu=rule.onu,key=rule.key,max_age=rule.max_age,metric="state",
@@ -303,3 +303,52 @@ def preventive(
           FROM daily_power GROUP BY day ORDER BY day
         """, params).fetchall()
     return response
+
+
+# Current cache only, not the hourly history or the engineering estimate.
+# Require an unambiguous reviewed CTO and physical ONU input; never expose the
+# subscriber or ONU identities. Reject shared items rather than double count.
+QUALITY_SQL = BINDING_SQL + """
+, unique_items AS (
+    SELECT item_id FROM resolved WHERE metric='rx'
+    GROUP BY item_id HAVING count(*)=1
+), rx AS (
+    SELECT v.asset_id,v.port_id,min(v.measurement) AS rx,
+           min(v.min_rx_dbm)::double precision AS minimum,
+           min(v.sample_at) AS sample_at,
+           min(v.sample_at + least(v.max_age,180)) AS expires_at
+    FROM valid v JOIN unique_items USING(item_id)
+    WHERE v.metric='rx' AND v.measurement IS NOT NULL AND v.cto_id IS NOT NULL
+      AND v.sample_at > %(now)s - least(v.max_age,180)
+    GROUP BY v.asset_id,v.port_id HAVING count(*)=1
+)
+SELECT sc.cto_id, count(DISTINCT sc.onu_asset_id)::integer AS registered,
+       count(rx.rx)::integer AS measured,
+       count(rx.minimum)::integer AS assessed,
+       count(*) FILTER (WHERE rx.rx < rx.minimum)::integer AS critical,
+       count(*) FILTER (WHERE rx.rx >= rx.minimum AND rx.rx < rx.minimum+3)::integer AS warning,
+       min(rx.rx) AS worst_rx, min(rx.rx-rx.minimum) AS worst_margin,
+       min(rx.sample_at) AS oldest_at, min(rx.expires_at) AS expires_at
+FROM consented_scope sc JOIN noc.asset a ON a.id=sc.onu_asset_id AND a.kind='ont' AND a.deleted_at IS NULL
+LEFT JOIN rx ON rx.asset_id=sc.onu_asset_id AND rx.port_id=sc.port_id
+GROUP BY sc.cto_id ORDER BY sc.cto_id LIMIT 10001
+"""
+
+
+@router.get("/optical-quality")
+def optical_quality(db: Database):
+    """An aggregate of current, explicitly bound ONU RX by documented CTO."""
+    consistent_read(db)
+    db.execute("SET LOCAL statement_timeout='8s'")
+    sync = checkpoint(db)
+    now = int(time())
+    fresh = sync["mode"] == "live" and not sync["failure"] and bool(
+        sync["last_success"] and now - 180 < sync["last_success"] <= now)
+    result = {"fresh": fresh, "expires_at": min(now+30, sync["last_success"]+180) if fresh else now,
+              "ctos": [], "truncated": False}
+    if not fresh:
+        return result
+    rows = db.execute(QUALITY_SQL, dict(mode="live", now=now, via=via_rules("live"))).fetchall()
+    result["truncated"] = len(rows) > 10000
+    result["ctos"] = rows[:10000]
+    return result

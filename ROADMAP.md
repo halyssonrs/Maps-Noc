@@ -805,3 +805,7 @@ diagrama/fusão foram repetidos com sucesso (um condicional ignorado).
 Build TypeScript/Vite e Compose base, produção e HTTPS Windows
 verificados. Capturas das sete funcionalidades com dados sintéticos
 inspecionadas; nenhuma alteração à VM ou às integrações reais.
+
+## Mapa de calor óptico das CTOs
+
+Camada opcional de qualidade atual por CTO, com agregados de RX das ONUs correlacionadas, margem configurada, cobertura e expiração; separada do cálculo óptico e do mapa de incidentes. [Guia](docs/mapa-calor-optico.md). A homologação com Zabbix real permanece pendente.

@@ -936,3 +936,7 @@ tempo lê marcos persistidos e eventos de atendimento sob demanda, não
 usa textos privados nem interpola falhas ou recuperação. O encerramento
 de ordem não equivale à restauração da rede. Não há novas tabelas,
 permissões no provedor nem escrita em integrações externas.
+
+### Qualidade óptica no mapa
+
+Agregação somente leitura do cache Zabbix pela correlação revisada ONU–CTO, via endpoint preventivo, sem consultas ao provedor pelo navegador. O limite individual e a validade governam a classificação; amostras e coleta expiradas viram cinza. Anéis MapLibre independentes da seleção e da base cartográfica; sem novos dados persistidos nem coordenadas de clientes. [Contrato e critérios](mapa-calor-optico.md).

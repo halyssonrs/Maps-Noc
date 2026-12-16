@@ -36,6 +36,8 @@ import { netboxRequest, type NetBoxPeriodicStatus } from './netbox';
 import { NocPanel } from './NocPanel';
 import { VideoWall, useVideoWallClock, wallSource } from './VideoWall';
 import { backboneTrafficFrame } from './backboneTraffic';
+import { OpticalQualityPanel, useOpticalQuality } from './OpticalQualityPanel';
+import { qualityColors, qualityLabels, qualityFeatures, type Quality } from './opticalQuality';
 import { PreventiveMapPanel } from './PreventiveOptics';
 import { IncidentHeatmapPanel } from './IncidentHeatmapPanel';
 import { OpticalSandbox } from './OpticalSandbox';
@@ -134,6 +136,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const [importing, setImporting] = useState(false);
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
+  const [opticalQualityOpen, setOpticalQualityOpen] = useState(false);
   const [preventiveOpen, setPreventiveOpen] = useState(false);
   const [preventivePreview, setPreventivePreview] = useState<FeatureCollection | null>(null);
   const [heatmapOpen, setHeatmapOpen] = useState(false);
@@ -463,8 +466,8 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const maintenanceMap = useMemo(() => inventoryForMap && nocData && nocView
     ? maintenanceFeatures(inventoryForMap, nocData, nocView, activeMaintenance, visible)
     : null, [inventoryForMap, nocData, nocView, activeMaintenance, visible]);
-  const hideOperationalOnuLocations = splitOpen || wallActive || ruptureActive || mapProfile === 'noc' || mapProfile === 'backbone';
-  const protectedView = mapProfile !== 'manual' || nocOpen || wallActive || ruptureActive || splitOpen;
+  const hideOperationalOnuLocations = opticalQualityOpen || splitOpen || wallActive || ruptureActive || mapProfile === 'noc' || mapProfile === 'backbone';
+  const protectedView = opticalQualityOpen || mapProfile !== 'manual' || nocOpen || wallActive || ruptureActive || splitOpen;
   const mapShowCustomers = visible.customer && !protectedView;
   const operationalSuspects = mapProfile === 'manual' || mapProfile === 'noc' || mapProfile === 'engineering' || incidentFocus !== null || faultPon !== null;
 
@@ -599,6 +602,12 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     return { type: 'FeatureCollection', features: preventivePreview.features.filter(feature =>
       scope.has(Number(feature.properties?.cto_id))) };
   }, [preventiveOpen, preventivePreview, visible.cto, inventoryForMap, nocView, role]);
+  const qualityEnabled = opticalQualityOpen && role !== 'viewer' && !wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && visible.cto;
+  const quality = useOpticalQuality(qualityEnabled);
+  const qualityAssetScope = useMemo(() => inventoryForMap?.assets.filter(asset => asset.kind === 'cto' &&
+    (!mapScope || mapScope.assets.has(asset.id))) ?? [], [inventoryForMap,mapScope]);
+  const qualityMap = useMemo(() => qualityEnabled ? qualityFeatures(qualityAssetScope,quality.report,quality.now) : null,
+    [qualityEnabled,qualityAssetScope,quality.report,quality.now]);
   const inventoryResults = useMemo(() => inventoryForMap ? searchNetworkInventory(inventoryForMap, gisScope.pon)
     : demoEnabled && !role ? undefined : [], [inventoryForMap, gisScope.pon, role]);
   const inventoryIndex = useMemo(() => inspectorOpen && inventory ? createNetworkIndex(inventory) : null, [inventory, inspectorOpen]);
@@ -1237,16 +1246,21 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             </label>
             {trafficEnabled && <p className="inv-muted">Pulsos sem direção física; apenas leituras RX/TX recentes. Dados vencidos e preferência de movimento reduzido não animam.</p>}
             <button type="button" className="inv-secondary" aria-expanded={heatmapOpen} onClick={() => {
+              if (!heatmapOpen) setOpticalQualityOpen(false);
               if (heatmapOpen) setHeatmapPreview(null);
               setHeatmapOpen(!heatmapOpen);
             }}>Visualização de falhas</button>
             {heatmapOpen && <IncidentHeatmapPanel onPreview={setHeatmapPreview} />}
             <button type="button" className="inv-secondary" aria-expanded={preventiveOpen}
-              onClick={() => setPreventiveOpen(value => !value)}>Prevenção óptica</button>
+              onClick={() => { if (!preventiveOpen) setOpticalQualityOpen(false); setPreventiveOpen(value => !value); }}>Prevenção óptica</button>
             {preventiveOpen && <PreventiveMapPanel onPreview={setPreventivePreview} />}
             {Boolean(preventiveLayer?.features.length) && <p className="preventive-map-key">
               ◉ {preventiveLayer!.features.length} CTO(s) com degradação no recorte atual
             </p>}
+            <button type="button" className="inv-secondary" aria-expanded={opticalQualityOpen}
+              onClick={() => { if (!opticalQualityOpen) { setPreventiveOpen(false); setHeatmapOpen(false); setHeatmapPreview(null); } setOpticalQualityOpen(value=>!value); }}>Mapa de calor óptico</button>
+            {opticalQualityOpen && <OpticalQualityPanel data={qualityMap} status={quality.state} report={quality.report} now={quality.now}
+              onLocate={point=>map.current?.locate(point)} />}
             {heatmapPreview?.features.length && !heatmap?.features.length ? <p className="inv-muted">Nenhuma CTO com incidentes no recorte atual do mapa.</p> : null}
           </section>}
           {(monitoring || nocData) && <section className="noc-map-states" aria-label="Estados do monitoramento">
@@ -1371,7 +1385,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               zoomAlarms={{snapshot: nocData, stream: noc.state, alarms: zoomScopedAlarms, demoMap: showingDemo}}
               smartZoomControls={!wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && !tracedFeatures}
               suspects={wallActive ? null : ruptureActive ? ruptureView?.collection ?? null : operationalSuspects ? mapSuspects : null} backboneTraffic={wallActive || ruptureActive ? null : traffic}
-              heatmap={wallActive || ruptureActive ? null : heatmap} preventive={wallActive || ruptureActive ? null : preventiveLayer}
+              opticalQuality={qualityMap} heatmap={wallActive || ruptureActive ? null : heatmap} preventive={wallActive || ruptureActive ? null : preventiveLayer}
               maintenance={wallActive || ruptureActive ? null : maintenanceMap} terminalPick={!wallActive && picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={!wallActive && picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={wallActive ? undefined : (index, point) => setPicker(current => {
@@ -1406,6 +1420,10 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             </div>}
             {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
+            {qualityMap && qualityMap.features.length > 0 && <div className="optical-quality-key" role="region" aria-label="Legenda de qualidade óptica">
+              <strong>Qualidade RX · CTOs</strong><div className="optical-quality-legend">{(Object.keys(qualityLabels) as Quality[]).map(q=>
+                <span key={q}><i style={{background:qualityColors[q]}}/>{qualityLabels[q]}</span>)}</div>
+            </div>}
             {!ruptureActive && heatmap && heatmap.features.length > 0 && <div className="failure-heatmap-key" role="region" aria-label="Legenda do mapa de calor">
               <strong>{heatmap.features.some(feature => feature.properties?.mode === "demo") ? "DEMONSTRAÇÃO · " : ""}Incidentes com CTOs afetadas · {heatmap.features.length} CTO(s) no recorte</strong>
               <div className="failure-heatmap-gradient" aria-hidden="true" /><small>Menor → maior concentração · localização atual das CTOs</small>

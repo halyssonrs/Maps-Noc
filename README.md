@@ -1197,3 +1197,7 @@ Sem alteração na API nem nova migração: schema 053.
 
 Não há migração nova (schema 053). A telemetria exige fonte live e
 amostras válidas; dados desconhecidos não são considerados zero.
+
+### Mapa de calor óptico
+
+[Qualidade RX nas CTOs](docs/mapa-calor-optico.md): anéis com margem medida, cobertura e validade explícitas. Requer atualizar API e interface; não exige migração nova.
