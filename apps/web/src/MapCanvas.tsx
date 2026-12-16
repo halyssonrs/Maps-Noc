@@ -10,6 +10,9 @@ import './backboneTraffic.css';
 import { playRupturePulse } from './ruptureLayers';
 import { installHeatmap, syncHeatmap } from './heatmapLayer';
 import { installMaintenance, syncMaintenance } from './maintenanceLayer';
+import { installFiberUsage, syncFiberUsage } from './fiberUsageLayer';
+import { installPonColors, syncPonColors } from './ponColorLayer';
+import type { PonColorCollection } from './ponColors';
 import { installOpticalQuality, syncOpticalQuality } from './opticalQualityLayer';
 import { installPreventive, syncPreventive } from './preventiveLayer';
 import { assets, center, type Coordinate, type NetworkInfo } from './data';
@@ -23,6 +26,13 @@ import { installZoomAlarmLayer, syncZoomAlarmLayer } from './smartMapAlarmLayer'
 import { zoomAlarmCount, zoomBand, type ZoomAlarmCount, type ZoomAlarmInput, type ZoomBand } from './smartMapZoom';
 import './smartMapZoom.css';
 
+// Only dim base cable styling while an explicit inventory overlay is active.
+function dimBaseCables(map: LibreMap, active: boolean) {
+  if (map.getLayer('noc-connection')) map.setPaintProperty('noc-connection','line-opacity',
+    active ? ['match',['get','kind'],'fiber',.22,1] : 1);
+  if (map.getLayer('noc-link-aura')) map.setPaintProperty('noc-link-aura','line-opacity',
+    active ? ['match',['get','kind'],'fiber',.025,.14] : .14);
+}
 const zoomPreference = 'soul.maps.smartZoom.v1';
 const zoomLabels = { overview: 'Panorama', network: 'Rede externa', detail: 'Detalhe' };
 const alarmLabels = { demo: 'Demonstração · alarmes simulados não contabilizados', stale: 'Alarmes · leituras vencidas',
@@ -52,6 +62,8 @@ interface MapCanvasProps extends MapLayers {
   heatmap?: FeatureCollection | null;
   preventive?: FeatureCollection | null;
   opticalQuality?: FeatureCollection | null;
+  fiberUsage?: FeatureCollection | null;
+  ponColors?: PonColorCollection | null;
   maintenance?: FeatureCollection | null;
   base: BaseId;
   onBaseChange: (base: BaseId) => void;
@@ -232,6 +244,11 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
       syncZoomAlarmLayer(map, summaryRef.current);
       installHeatmap(map);
       syncHeatmap(map, state.heatmap);
+      installFiberUsage(map);
+      syncFiberUsage(map,state.fiberUsage);
+      installPonColors(map);
+      syncPonColors(map,state.ponColors);
+      dimBaseCables(map,Boolean(state.fiberUsage || state.ponColors));
       installOpticalQuality(map);
       syncOpticalQuality(map,state.opticalQuality);
       installPreventive(map);
@@ -561,6 +578,15 @@ export function MapCanvas({ ref, base, ...props }: MapCanvasProps) {
   useEffect(() => {
     if (instance.current) syncHeatmap(instance.current, props.heatmap);
   }, [props.heatmap]);
+  useEffect(() => {
+    if (instance.current) syncFiberUsage(instance.current,props.fiberUsage);
+  },[props.fiberUsage]);
+  useEffect(() => {
+    if (instance.current) syncPonColors(instance.current,props.ponColors);
+  },[props.ponColors]);
+  useEffect(() => {
+    if (instance.current) dimBaseCables(instance.current,Boolean(props.fiberUsage || props.ponColors));
+  },[props.fiberUsage,props.ponColors]);
   useEffect(() => {
     if (instance.current) syncOpticalQuality(instance.current,props.opticalQuality);
   },[props.opticalQuality]);

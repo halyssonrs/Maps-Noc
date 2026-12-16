@@ -1,3 +1,7 @@
+import { FiberUsagePanel, FiberUsageLegend } from './FiberUsagePanel';
+import { fiberUsageRows, fiberUsageFeatures, type FiberUsageFilter } from './fiberUsage';
+import { PonColorPanel } from './PonColorPanel';
+import { indexPonColors, ponColorView, ponMixedColor, ponUnknownColor } from './ponColors';
 import { MapProfilePicker } from './MapProfilePicker';
 import { defaultProfile, profileSnapshot, type MapProfile, type ProfileState } from './mapProfiles';
 import { readStartDashboardPreference, writeStartDashboardPreference } from './startDashboardModel';
@@ -136,6 +140,11 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const [importing, setImporting] = useState(false);
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
+  const [fiberUsageOpen, setFiberUsageOpen] = useState(false);
+  const [fiberUsageFilter, setFiberUsageFilter] = useState<FiberUsageFilter>('all');
+  const [ponColorsOpen, setPonColorsOpen] = useState(false);
+  const [selectedColorPon, setSelectedColorPon] = useState<number | null>(null);
+  const inventoryColorOpen = fiberUsageOpen || ponColorsOpen;
   const [opticalQualityOpen, setOpticalQualityOpen] = useState(false);
   const [preventiveOpen, setPreventiveOpen] = useState(false);
   const [preventivePreview, setPreventivePreview] = useState<FeatureCollection | null>(null);
@@ -466,8 +475,8 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const maintenanceMap = useMemo(() => inventoryForMap && nocData && nocView
     ? maintenanceFeatures(inventoryForMap, nocData, nocView, activeMaintenance, visible)
     : null, [inventoryForMap, nocData, nocView, activeMaintenance, visible]);
-  const hideOperationalOnuLocations = opticalQualityOpen || splitOpen || wallActive || ruptureActive || mapProfile === 'noc' || mapProfile === 'backbone';
-  const protectedView = opticalQualityOpen || mapProfile !== 'manual' || nocOpen || wallActive || ruptureActive || splitOpen;
+  const hideOperationalOnuLocations = inventoryColorOpen || opticalQualityOpen || splitOpen || wallActive || ruptureActive || mapProfile === 'noc' || mapProfile === 'backbone';
+  const protectedView = inventoryColorOpen || opticalQualityOpen || mapProfile !== 'manual' || nocOpen || wallActive || ruptureActive || splitOpen;
   const mapShowCustomers = visible.customer && !protectedView;
   const operationalSuspects = mapProfile === 'manual' || mapProfile === 'noc' || mapProfile === 'engineering' || incidentFocus !== null || faultPon !== null;
 
@@ -602,6 +611,24 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     return { type: 'FeatureCollection', features: preventivePreview.features.filter(feature =>
       scope.has(Number(feature.properties?.cto_id))) };
   }, [preventiveOpen, preventivePreview, visible.cto, inventoryForMap, nocView, role]);
+  // Both engineering overlays are derived from the complete authorized inventory,
+  // then projected into the current GIS/NOC/project scope. No inferred segments.
+  const inventoryColorsAllowed = inventoryColorOpen && role !== 'viewer' && Boolean(inventory)
+    && !wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && !trace && !spliceTrace;
+  const engineeringCableIds = useMemo(() => new Set((inventoryForMap?.cables ?? [])
+    .filter(row=>!mapScope || mapScope.cables.has(row.id)).map(row=>row.id)), [inventoryForMap,mapScope]);
+  const engineeringCtoIds = useMemo(() => new Set((inventoryForMap?.assets ?? [])
+    .filter(row=>row.kind==='cto' && (!mapScope || mapScope.assets.has(row.id))).map(row=>row.id)), [inventoryForMap,mapScope]);
+  const usageRows = useMemo(() => fiberUsageOpen && inventory ? fiberUsageRows(inventory, engineeringCableIds) : [],
+    [fiberUsageOpen, inventory, engineeringCableIds]);
+  const usageMap = useMemo(() => inventoryColorsAllowed && fiberUsageOpen && visible.fiber
+    ? fiberUsageFeatures(usageRows,fiberUsageFilter) : null,
+    [inventoryColorsAllowed,fiberUsageOpen,visible.fiber,usageRows,fiberUsageFilter]);
+  const ponColorIndex = useMemo(() => ponColorsOpen && inventory ? indexPonColors(inventory) : null,[ponColorsOpen,inventory]);
+  const ponColorData = useMemo(() => ponColorIndex ? ponColorView(ponColorIndex,{
+    cableIds:engineeringCableIds,ctoIds:engineeringCtoIds,showCables:visible.fiber,showCtos:visible.cto,selectedPonId:selectedColorPon
+  }) : null,[ponColorIndex,engineeringCableIds,engineeringCtoIds,visible.fiber,visible.cto,selectedColorPon]);
+  const ponColorMap = inventoryColorsAllowed && ponColorsOpen ? ponColorData?.data ?? null : null;
   const qualityEnabled = opticalQualityOpen && role !== 'viewer' && !wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && visible.cto;
   const quality = useOpticalQuality(qualityEnabled);
   const qualityAssetScope = useMemo(() => inventoryForMap?.assets.filter(asset => asset.kind === 'cto' &&
@@ -1246,21 +1273,36 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             </label>
             {trafficEnabled && <p className="inv-muted">Pulsos sem direção física; apenas leituras RX/TX recentes. Dados vencidos e preferência de movimento reduzido não animam.</p>}
             <button type="button" className="inv-secondary" aria-expanded={heatmapOpen} onClick={() => {
-              if (!heatmapOpen) setOpticalQualityOpen(false);
+              if (!heatmapOpen) { setOpticalQualityOpen(false); setFiberUsageOpen(false); setPonColorsOpen(false); }
               if (heatmapOpen) setHeatmapPreview(null);
               setHeatmapOpen(!heatmapOpen);
             }}>Visualização de falhas</button>
             {heatmapOpen && <IncidentHeatmapPanel onPreview={setHeatmapPreview} />}
             <button type="button" className="inv-secondary" aria-expanded={preventiveOpen}
-              onClick={() => { if (!preventiveOpen) setOpticalQualityOpen(false); setPreventiveOpen(value => !value); }}>Prevenção óptica</button>
+              onClick={() => { if (!preventiveOpen) { setOpticalQualityOpen(false); setFiberUsageOpen(false); setPonColorsOpen(false); } setPreventiveOpen(value => !value); }}>Prevenção óptica</button>
             {preventiveOpen && <PreventiveMapPanel onPreview={setPreventivePreview} />}
             {Boolean(preventiveLayer?.features.length) && <p className="preventive-map-key">
               ◉ {preventiveLayer!.features.length} CTO(s) com degradação no recorte atual
             </p>}
             <button type="button" className="inv-secondary" aria-expanded={opticalQualityOpen}
-              onClick={() => { if (!opticalQualityOpen) { setPreventiveOpen(false); setHeatmapOpen(false); setHeatmapPreview(null); } setOpticalQualityOpen(value=>!value); }}>Mapa de calor óptico</button>
+              onClick={() => { if (!opticalQualityOpen) { setPreventiveOpen(false); setHeatmapOpen(false); setHeatmapPreview(null); setFiberUsageOpen(false); setPonColorsOpen(false); } setOpticalQualityOpen(value=>!value); }}>Mapa de calor óptico</button>
             {opticalQualityOpen && <OpticalQualityPanel data={qualityMap} status={quality.state} report={quality.report} now={quality.now}
               onLocate={point=>map.current?.locate(point)} />}
+            <button type="button" className="inv-secondary" aria-expanded={fiberUsageOpen}
+              disabled={!inventory} onClick={() => {
+                if (!fiberUsageOpen) { setPonColorsOpen(false); setOpticalQualityOpen(false); setPreventiveOpen(false); setHeatmapOpen(false); setHeatmapPreview(null); }
+                setFiberUsageOpen(value=>!value);
+              }}>Mapa de utilização das fibras</button>
+            {fiberUsageOpen && inventory && <><FiberUsagePanel rows={visible.fiber?usageRows:[]} filter={fiberUsageFilter} onFilter={setFiberUsageFilter}
+              onLocate={geometry=>map.current?.fit({type:'FeatureCollection',features:[{type:'Feature',geometry,properties:{}}]})} />
+              {!inventoryColorsAllowed && <small>Visualização suspensa durante edição, rastreio ou modo operacional.</small>}</>}
+            <button type="button" className="inv-secondary" aria-expanded={ponColorsOpen}
+              disabled={!inventory} onClick={() => {
+                if (!ponColorsOpen) { setFiberUsageOpen(false); setOpticalQualityOpen(false); setPreventiveOpen(false); setHeatmapOpen(false); setHeatmapPreview(null); }
+                setPonColorsOpen(value=>!value);
+              }}>Cores por PON</button>
+            {ponColorsOpen && ponColorData && <><PonColorPanel view={ponColorData} selectedPonId={selectedColorPon} onSelectPon={setSelectedColorPon} />
+              {!inventoryColorsAllowed && <small>Visualização suspensa durante edição, rastreio ou modo operacional.</small>}</>}
             {heatmapPreview?.features.length && !heatmap?.features.length ? <p className="inv-muted">Nenhuma CTO com incidentes no recorte atual do mapa.</p> : null}
           </section>}
           {(monitoring || nocData) && <section className="noc-map-states" aria-label="Estados do monitoramento">
@@ -1383,9 +1425,9 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               draft={wallActive ? null : picker?.kind === 'line' ? { id: 'cable-draft', kind: 'route', points: picker.points, cableEdit: picker.editing, selected: picker.selected } : draft}
               network={network} networkStatus={wallActive ? wallStates : networkStatus} trace={wallActive || ruptureActive || splitOpen ? null : tracedFeatures}
               zoomAlarms={{snapshot: nocData, stream: noc.state, alarms: zoomScopedAlarms, demoMap: showingDemo}}
-              smartZoomControls={!wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && !tracedFeatures}
+              smartZoomControls={!inventoryColorOpen && !wallActive && !ruptureActive && !picker && !draft && !editLocation && !geogridPreview && !tracedFeatures}
               suspects={wallActive ? null : ruptureActive ? ruptureView?.collection ?? null : operationalSuspects ? mapSuspects : null} backboneTraffic={wallActive || ruptureActive ? null : traffic}
-              opticalQuality={qualityMap} heatmap={wallActive || ruptureActive ? null : heatmap} preventive={wallActive || ruptureActive ? null : preventiveLayer}
+              fiberUsage={usageMap} ponColors={ponColorMap} opticalQuality={qualityMap} heatmap={wallActive || ruptureActive ? null : heatmap} preventive={wallActive || ruptureActive ? null : preventiveLayer}
               maintenance={wallActive || ruptureActive ? null : maintenanceMap} terminalPick={!wallActive && picker?.kind === 'terminal' ? cableTerminals : undefined}
               cableAction={!wallActive && picker?.kind === 'line' && picker.editing ? picker.action ?? 'select' : undefined}
               onCableVertex={wallActive ? undefined : (index, point) => setPicker(current => {
@@ -1420,6 +1462,14 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             </div>}
             {picker?.kind === 'line' && <CableRouteTools picker={picker} onChange={setPicker} onCancel={() => setPicker(null)}
               onApply={() => { picker.receive(picker.points); setPicker(null); }} />}
+            {usageMap && <FiberUsageLegend filter={fiberUsageFilter} />}
+            {ponColorMap && ponColorData && <div className="optical-quality-key" role="region" aria-label="Legenda de cores por PON">
+              <strong>Ramais ópticos por PON</strong>
+              <div className="optical-quality-legend">{ponColorData.branches.filter(branch=>selectedColorPon===null || branch.id===selectedColorPon).slice(0,4).map(branch=>
+                <span key={branch.id}><i style={{background:branch.color}}/>{branch.olt} · {branch.label}</span>)}
+                <span><i style={{background:ponMixedColor}}/>Compartilhado</span><span><i style={{background:ponUnknownColor}}/>Não comprovado</span>
+              </div>{selectedColorPon===null && ponColorData.branches.length>4 && <small>Mais PONs na legenda lateral.</small>}
+            </div>}
             {qualityMap && qualityMap.features.length > 0 && <div className="optical-quality-key" role="region" aria-label="Legenda de qualidade óptica">
               <strong>Qualidade RX · CTOs</strong><div className="optical-quality-legend">{(Object.keys(qualityLabels) as Quality[]).map(q=>
                 <span key={q}><i style={{background:qualityColors[q]}}/>{qualityLabels[q]}</span>)}</div>
@@ -1553,7 +1603,9 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             <span className="zoom-level" aria-label="Nível de zoom">Zoom {zoom.toFixed(1)}</span>
             <div className="map-key" aria-label="Legenda de enlaces">
               {Boolean(maintenanceMap?.features.length) && <span><i className="key-maintenance" />Janela ativa · estados preservados</span>}
-              {visible.fiber && <>
+              {usageMap && <span>Utilização documentada · cores temporárias</span>}
+              {ponColorMap && <span>Ramais por PON · cores temporárias</span>}
+              {visible.fiber && !usageMap && !ponColorMap && <>
                 {cableMapPalette.map(({ fibers, name, color }) => <span key={fibers} aria-label={`${fibers} fibras: ${name.toLowerCase()}`}>
                   <i style={{ borderColor: color }} />{fibers} FO
                 </span>)}

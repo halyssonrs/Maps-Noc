@@ -1201,3 +1201,7 @@ amostras válidas; dados desconhecidos não são considerados zero.
 ### Mapa de calor óptico
 
 [Qualidade RX nas CTOs](docs/mapa-calor-optico.md): anéis com margem medida, cobertura e validade explícitas. Requer atualizar API e interface; não exige migração nova.
+
+### Utilização das fibras e cores por PON
+
+No mapa, **Visualizações operacionais → Mapa de utilização das fibras** exibe a ocupação documentada e permite destacar fibras livres, ocupadas, reservadas, em manutenção ou sem informação. **Cores por PON** usa os caminhos ópticos registrados entre portas e CTOs, com cor por PON e categoria neutra para cabos compartilhados ou sem associação confirmada. São vistas de engenharia somente leitura, não alteram a cor cadastrada nem dependem do Zabbix. [Utilização](docs/mapa-utilizacao-fibras.md) · [Cores por PON](docs/mapa-cores-pon.md).

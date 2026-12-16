@@ -1,0 +1,22 @@
+.fiber-usage-panel { font-size: 12px; }
+.fiber-usage-panel label { display: grid; gap: 4px; }
+.fiber-usage-panel select, .fiber-usage-panel input {
+  color: inherit; background: var(--surface, light-dark(#fff, #182435)); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px; min-width: 0; width: 100%;
+}
+.fiber-usage-panel details > label { margin-top: 7px; }
+.fiber-usage-panel ul {
+  list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 8px; max-height: 230px; overflow: auto;
+}
+.fiber-usage-panel li { display: grid; gap: 3px; }
+.fiber-usage-panel li button { text-align: left; }
+.fiber-usage-key {
+  position: absolute; z-index: 2; left: 12px; bottom: 64px; max-width: min(245px, 64%);
+  background: light-dark(#f5f8fcf2, #182435f2); color: light-dark(#132438, #edf4fb);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 11px; pointer-events: none;
+}
+.fiber-usage-legend { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 4px; }
+.fiber-usage-legend span { display: flex; gap: 4px; align-items: center; }
+.fiber-usage-key i, .fiber-usage-panel i {
+  display: inline-block; flex: 0 0 auto; width: 12px; height: 5px; border-radius: 4px; border: 1px solid #506177;
+}

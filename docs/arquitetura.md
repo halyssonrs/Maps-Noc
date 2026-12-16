@@ -940,3 +940,7 @@ permissões no provedor nem escrita em integrações externas.
 ### Qualidade óptica no mapa
 
 Agregação somente leitura do cache Zabbix pela correlação revisada ONU–CTO, via endpoint preventivo, sem consultas ao provedor pelo navegador. O limite individual e a validade governam a classificação; amostras e coleta expiradas viram cinza. Anéis MapLibre independentes da seleção e da base cartográfica; sem novos dados persistidos nem coordenadas de clientes. [Contrato e critérios](mapa-calor-optico.md).
+
+### Camadas de utilização e identificação de ramais PON
+
+Os modelos de apresentação partem do inventário autorizado completo e aplicam os recortes ao resultado para não classificar uma ligação parcial como livre ou atribuir um cabo misto a uma PON única. As duas camadas MapLibre são alternativas à cartografia por capacidade e aos destaques de telemetria; são reinstaladas na troca de base, suspensas em edição/rastreio e não persistem mudanças no inventário. Não exibem pontos de assinantes ou ONUs; não interpolam caminhos. [Uso das fibras](mapa-utilizacao-fibras.md) · [Identificação por PON](mapa-cores-pon.md).

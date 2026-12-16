@@ -809,3 +809,7 @@ inspecionadas; nenhuma alteração à VM ou às integrações reais.
 ## Mapa de calor óptico das CTOs
 
 Camada opcional de qualidade atual por CTO, com agregados de RX das ONUs correlacionadas, margem configurada, cobertura e expiração; separada do cálculo óptico e do mapa de incidentes. [Guia](docs/mapa-calor-optico.md). A homologação com Zabbix real permanece pendente.
+
+## Visualizações de utilização das fibras e ramais PON
+
+Camadas opcionais e mutuamente exclusivas com os demais destaques operacionais: ocupação documentada por cabo e classificação cromática por PON com caminhos registrados. Respeitam recortes de inventário, projeto e NOC; não modificam a topologia, não exibem assinantes e não exigem migração. [Utilização](docs/mapa-utilizacao-fibras.md) · [Cores por PON](docs/mapa-cores-pon.md). Validação com rede real permanece pendente.

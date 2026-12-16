@@ -1,0 +1,9 @@
+.pon-color-panel{font-size:12px}
+.pon-color-panel label{display:grid;gap:4px}
+.pon-color-panel select{width:100%;min-width:0}
+.pon-color-panel .pon-color-states{display:grid;gap:5px}
+.pon-color-panel .pon-color-states span,.pon-color-panel li{display:flex;align-items:center;gap:6px}
+.pon-color-panel .pon-color-states b{margin-left:auto}
+.pon-color-panel i{display:inline-block;flex:0 0 auto;width:10px;height:10px;border:1px solid #6c7789;border-radius:50%}
+.pon-color-panel ul{list-style:none;display:grid;gap:7px;max-height:210px;overflow:auto;padding:0;margin:6px 0}
+.pon-color-panel li small{display:block}
