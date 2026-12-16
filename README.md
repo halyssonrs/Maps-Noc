@@ -1213,3 +1213,13 @@ O editor de cabeamento do rack e o formulário OLT → DIO/ODF filtram os cordõ
 ### Fluxo de tráfego nos cordões
 
 [Tráfego real no rack](docs/trafego-cordoes-rack.md): estados e pulsos direcionais a partir do cache Zabbix, taxas RX/TX explícitas, expiração e movimento reduzido. Migração 055, update VM antes do Windows.
+
+### Compatibilidade dos módulos no Windows
+
+Os componentes React e seus módulos de lógica têm nomes distintos também
+em sistemas de arquivos que não diferenciam maiúsculas de minúsculas.
+`npm run build` verifica essa regra antes da compilação (também disponível
+como `npm run check:modules`). Para recuperar uma instalação Windows com
+erros TS1149/TS1261 por nomes de módulos, atualize o Git e execute o build
+na pasta `apps/web`. Não é necessário alterar o banco ou reiniciar a API
+para esta correção de frontend.

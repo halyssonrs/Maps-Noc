@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Activity, CheckCircle2, ClipboardList, Flag } from 'lucide-react';
 import type { RecordedIncident } from './noc';
 import { sampleTime } from './monitoring';
-import { projectOrderEvents, timelineEntries, type TimelineEntry, type TimelineOrder } from './incidentTimeline';
+import { projectOrderEvents, timelineEntries, type TimelineEntry, type TimelineOrder } from './incidentTimelineModel';
 import './incidentTimeline.css';
 
 const endpoint = '/api/v1/noc/work-orders';

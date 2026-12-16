@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { HostDetails, Status } from '../src/monitoring';
 import type { Inventory, Port } from '../src/inventory';
 import type { Snapshot } from '../src/noc';
-import { indexPonMatrix, mappedPonPower, monitoredHost, onuCounters, ponCard, ponMatrixSnapshot } from '../src/ponMatrix';
+import { indexPonMatrix, mappedPonPower, monitoredHost, onuCounters, ponCard, ponMatrixSnapshot } from '../src/ponMatrixModel';
 
 const geometry = (lon: number) => ({ type: 'Point', coordinates: [lon, -4] });
 const site = { id: 3, code: 'POP-FICTÍCIO', name: 'POP de teste', city: 'Cidade de teste', geometry: geometry(-38) };

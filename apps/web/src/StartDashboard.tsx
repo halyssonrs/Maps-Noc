@@ -1,7 +1,7 @@
 import { Activity, ArrowDown, ArrowUp, Bell, Cable, Gauge, House, LayoutDashboard, RadioTower, Settings2, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Inventory } from './inventory';
-import type { NetworkTarget } from './networkInspector';
+import type { NetworkTarget } from './networkInspectorModel';
 import type { Snapshot } from './noc';
 import { useVideoWallClock, wallSource } from './VideoWall';
 import {

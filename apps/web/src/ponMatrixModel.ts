@@ -1,5 +1,5 @@
 import { indexCapacity } from './capacityPlanning';
-import { freshTopologySnapshot } from './logicalTopology';
+import { freshTopologySnapshot } from './logicalTopologyModel';
 import type { Inventory, Port } from './inventory';
 import type { HostDetails, Metric, Sample, Status } from './monitoring';
 import type { MapState, Snapshot } from './noc';

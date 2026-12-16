@@ -3,7 +3,7 @@ import { Activity, Crosshair, RadioTower, X } from 'lucide-react';
 import type { Inventory, Port } from './inventory';
 import { sampleTime, zabbixRequest, type HostDetails, type Status } from './monitoring';
 import type { MapState, Snapshot } from './noc';
-import { indexPonMatrix, mappedPonPower, monitoredHost, onuCounters, ponCard, ponMatrixSnapshot, type PonScope } from './ponMatrix';
+import { indexPonMatrix, mappedPonPower, monitoredHost, onuCounters, ponCard, ponMatrixSnapshot, type PonScope } from './ponMatrixModel';
 import './ponMatrix.css';
 
 const portState: Record<MapState, string> = {

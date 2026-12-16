@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {cableFlows,flowDuration} from '../src/rackFlow';
+import {cableFlows,flowDuration} from '../src/rackFlowModel';
 import type {Inventory} from '../src/inventory';
 import type {PortLeds} from '../src/PortLed';
 const coord=[-46.64,-23.55],rec={site_id:1,name:'',notes:'',geometry:{type:'Point',coordinates:coord},mount_id:2,slot_count:null,capacity:null,template_id:null};

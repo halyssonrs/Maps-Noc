@@ -1,5 +1,5 @@
 import {FlowPulses} from './RackFlow';
-import type {Flow} from './rackFlow';
+import type {Flow} from './rackFlowModel';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';

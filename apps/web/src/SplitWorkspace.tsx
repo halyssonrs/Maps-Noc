@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Cable, ExternalLink, GitBranch, MapPin, PanelsTopLeft, Server, X } from 'lucide-react';
 import type { FeatureCollection } from 'geojson';
-import { createNetworkIndex, targetKey, type NetworkTarget } from './networkInspector';
+import { createNetworkIndex, targetKey, type NetworkTarget } from './networkInspectorModel';
 import { type Asset, type CableRecord, type Inventory } from './inventory';
 import { RackCabinet } from './RackCabinet';
 import { createEquipmentPhotoLookup } from './EquipmentPhoto';
@@ -9,7 +9,7 @@ import type { PortLeds } from './PortLed';
 import { OpticalSchematic } from './CtoSchematic';
 import { spliceDiagram } from './spliceDiagram';
 import { cableFiberLayout, fiberLabel, fiberStatus, fiberStatuses } from './cableLayout';
-import { safeSplitTarget, splitAsset, splitGeometry, splitRackLayout, splitViewFor, type SplitView } from './splitWorkspace';
+import { safeSplitTarget, splitAsset, splitGeometry, splitRackLayout, splitViewFor, type SplitView } from './splitWorkspaceModel';
 import './splitWorkspace.css';
 
 const limit = (value: number) => Math.round(Math.max(25, Math.min(46, value)));

@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Cable, ChevronRight, MapPin, Network, Search, X } from 'lucide-react';
 import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { targetKey, type NetworkHistory, type NetworkIndex, type NetworkTarget } from './networkInspector';
+import { targetKey, type NetworkHistory, type NetworkIndex, type NetworkTarget } from './networkInspectorModel';
 import './networkInspector.css';
 
 const minWidth = 280;

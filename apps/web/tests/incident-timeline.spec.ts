@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { projectOrderEvents, timelineEntries, type TimelineOrder } from '../src/incidentTimeline';
+import { projectOrderEvents, timelineEntries, type TimelineOrder } from '../src/incidentTimelineModel';
 import type { RecordedIncident } from '../src/noc';
 
 const base = 1_800_000_000;

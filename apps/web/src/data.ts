@@ -1,4 +1,4 @@
-import type { NetworkTarget } from './networkInspector';
+import type { NetworkTarget } from './networkInspectorModel';
 import { hardwareSprite } from './hardwareMapSymbols';
 import { markerHousingColor } from './assetMapSymbols';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';

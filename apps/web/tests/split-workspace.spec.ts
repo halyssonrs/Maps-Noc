@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Asset, Inventory, Port } from '../src/inventory';
 import { center } from '../src/data';
-import { createNetworkIndex } from '../src/networkInspector';
-import { safeSplitTarget, splitGeometry, splitRackLayout, splitTargetForSelection, splitViewFor } from '../src/splitWorkspace';
+import { createNetworkIndex } from '../src/networkInspectorModel';
+import { safeSplitTarget, splitGeometry, splitRackLayout, splitTargetForSelection, splitViewFor } from '../src/splitWorkspaceModel';
 
 const pop = [-46.612, -23.55] as [number, number];
 const cto = [-46.609, -23.55] as [number, number];

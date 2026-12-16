@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "check:modules": "node scripts/check-module-names.mjs",
+    "build": "npm run check:modules && tsc --noEmit && vite build",
     "test": "playwright test"
   },
   "dependencies": {

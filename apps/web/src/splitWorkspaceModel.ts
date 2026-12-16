@@ -2,7 +2,7 @@ import type { FeatureCollection } from 'geojson';
 import type { Inventory, Asset, RackPlacement } from './inventory';
 import { validPosition } from './geography';
 import type { Selection } from './MapCanvas';
-import { createNetworkIndex, type NetworkTarget } from './networkInspector';
+import { createNetworkIndex, type NetworkTarget } from './networkInspectorModel';
 
 export type SplitView = 'rack' | 'topology' | 'optical';
 type NetworkIndex = ReturnType<typeof createNetworkIndex>;

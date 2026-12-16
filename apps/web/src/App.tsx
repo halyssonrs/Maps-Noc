@@ -6,7 +6,7 @@ import { MapProfilePicker } from './MapProfilePicker';
 import { defaultProfile, profileSnapshot, type MapProfile, type ProfileState } from './mapProfiles';
 import { readStartDashboardPreference, writeStartDashboardPreference } from './startDashboardModel';
 import { SplitWorkspace } from './SplitWorkspace';
-import { safeSplitTarget, splitGeometry, splitTargetForSelection } from './splitWorkspace';
+import { safeSplitTarget, splitGeometry, splitTargetForSelection } from './splitWorkspaceModel';
 import { stableNetworkScope, type NetworkScope } from './mapPerformance';
 import { maintenanceFeatures } from './maintenanceLayer';
 import { incidentCtoFeatures } from './incidentGeography';
@@ -23,7 +23,7 @@ import { assets, categories, connections, type Coordinate, type NetworkKind, typ
 import { formatDistance, maxImportFeatures, readGeodata, routeLength } from './geography';
 import { CableRouteTools } from './CableRouteTools';
 import { NetworkInspector } from './NetworkInspector';
-import { createNetworkIndex, emptyNetworkHistory, searchNetworkInventory, visitTarget, type NetworkTarget } from './networkInspector';
+import { createNetworkIndex, emptyNetworkHistory, searchNetworkInventory, visitTarget, type NetworkTarget } from './networkInspectorModel';
 import { MapCanvas, type BaseStatus, type MapActions, type Selection } from './MapCanvas';
 import { ArchiveDialog, TrashPanel, type DeletionTarget, type DeletableEntity } from './deletionUi';
 import { BaseSwitcher } from './BaseSwitcher';

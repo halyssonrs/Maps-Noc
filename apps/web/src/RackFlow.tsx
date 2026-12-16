@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { flowDuration,prettyRate,type Flow } from './rackFlow';
+import { flowDuration,prettyRate,type Flow } from './rackFlowModel';
 import './rackFlow.css';
 
 export function FlowPulses({flow,d,enabled}:{flow?:Flow;d:string;enabled:boolean}){

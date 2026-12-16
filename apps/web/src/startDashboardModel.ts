@@ -1,5 +1,5 @@
 import type { Inventory } from './inventory';
-import { topologyTraffic } from './logicalTopology';
+import { topologyTraffic } from './logicalTopologyModel';
 import type { Snapshot } from './noc';
 
 export const startCards = ['pops', 'pons', 'backbone', 'incidents', 'capacity'] as const;

@@ -3,7 +3,7 @@ import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, type Asset, type Inventory, type Port, type RackPlacement } from './inventory';
 import './rackCabinet.css';
 import {FlowPulses} from './RackFlow';
-import type {Flow} from './rackFlow';
+import type {Flow} from './rackFlowModel';
 import { PortLed, portLedState, type PortLeds } from './PortLed';
 
 type CabinetPlacement = RackPlacement & { asset: Asset; local?: boolean };

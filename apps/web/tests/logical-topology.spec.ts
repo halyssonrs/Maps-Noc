@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Asset, CableRecord, Inventory, Port } from '../src/inventory';
 import type { Backbone, Snapshot } from '../src/noc';
-import { freshTopologySnapshot, topologyData, topologyLayout, topologyTraffic } from '../src/logicalTopology';
+import { freshTopologySnapshot, topologyData, topologyLayout, topologyTraffic } from '../src/logicalTopologyModel';
 
 const asset = (id: number, kind: Asset['kind'], site_id: number | null) => ({
   id, kind, site_id, code: `${kind}-${id}`, name: kind,

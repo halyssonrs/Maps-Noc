@@ -1,6 +1,6 @@
 import type { Inventory, AssetKind } from './inventory';
 import type { Backbone, Snapshot } from './noc';
-import type { NetworkTarget } from './networkInspector';
+import type { NetworkTarget } from './networkInspectorModel';
 
 export const topologyPageSize = 48;
 export const topologyEdgeLimit = 144;

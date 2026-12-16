@@ -2,11 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Cable, GitBranch, House, Network, RadioTower, Router, Search, Server, X } from 'lucide-react';
 import type { Inventory } from './inventory';
 import type { Snapshot } from './noc';
-import { networkKindLabel, type NetworkTarget } from './networkInspector';
+import { networkKindLabel, type NetworkTarget } from './networkInspectorModel';
 import {
   freshTopologySnapshot, topologyData, topologyEdgeLimit, topologyLayout, topologyNodeHeight, topologyNodeWidth,
   topologyPageSize, topologyState, topologyTraffic, type TopologyBackbone, type TopologyEdge, type TopologyNode, type TopologyState,
-} from './logicalTopology';
+} from './logicalTopologyModel';
 import './logicalTopology.css';
 
 type Props = {

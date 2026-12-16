@@ -821,3 +821,9 @@ Filtro físico por perfil óptico, conector, mídia, velocidade e código padron
 ## Tráfego animado no rack
 
 Camada de fluxo de dados baseada em taxa RX/TX real mapeada e estado operacional fresco; detalhes por sentido, sem simular tráfego ou falhas. Migração 055 aditiva. [Guia](docs/trafego-cordoes-rack.md). Homologação com Zabbix real pendente.
+
+## Compatibilidade Windows da interface
+
+Removidas seis ambiguidades de resolução entre componentes React e
+modelos TypeScript. A verificação automática de nomes de módulos é
+executada antes de cada build; não modifica a API nem exige migração.

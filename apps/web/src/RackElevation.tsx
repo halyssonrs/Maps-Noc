@@ -1,4 +1,4 @@
-import {cableFlows} from './rackFlow';
+import {cableFlows} from './rackFlowModel';
 import {FlowLegend,FlowDetail} from './RackFlow';
 import { useMemo, useRef, useState } from 'react';
 import { DoorClosed, DoorOpen, RotateCcw, Server } from 'lucide-react';

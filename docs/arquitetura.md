@@ -952,3 +952,13 @@ A API deriva descritores de compatibilidade no inventário a partir do perfil ó
 ### Fluxo de dados nos cordões do rack
 
 A migração 055 adiciona chaves RX e TX por porta. /monitoring/port-states consulta o cache em uma leitura consistente; taxas unitárias e não ambíguas com estado fresco expiram junto da observação. O frontend desenha pulsos pelo sentido RX/TX documentado, trata ponta passiva como não monitorada e respeita preferências de movimento. Nenhuma inferência de ruptura ou tráfego a partir de ocupação, disponibilidade do host ou potência. [Contrato](trafego-cordoes-rack.md).
+
+### Resolução de módulos em Windows e Linux
+
+Arquivos de componente (.tsx) e lógica (.ts) não podem compartilhar o
+mesmo nome-base ignorando caixa. Imports sem extensão podem resolver o
+arquivo de lógica em vez do componente em sistemas case-insensitive.
+Os modelos de timeline, topologia, inspetor, matriz PON, fluxo e tela
+dividida usam o sufixo `Model`. O verificador de nomes roda antes do
+TypeScript no build, inclusive em Linux, e o TypeScript exige grafia
+consistente. Os contratos de API e banco permanecem inalterados.
