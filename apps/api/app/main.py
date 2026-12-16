@@ -117,7 +117,7 @@ SNAPSHOT_QUERIES = {
                  WHERE a.deleted_at IS NULL ORDER BY a.code""",
     "ports": """SELECT p.id, p.asset_id, p.label, p.kind, p.direction, p.notes, p.technology, p.media, p.connector,
                        p.tx_class, p.editor_fiber_id, p.tx_power_dbm, p.rx_power_dbm, p.min_rx_dbm, p.max_loss_db,
-                       p.zabbix_item_key, p.zabbix_metric_role, p.zabbix_max_age_seconds, p.revision, p.updated_at,
+                       p.zabbix_item_key, p.zabbix_metric_role, p.zabbix_rx_key, p.zabbix_tx_key, p.zabbix_max_age_seconds, p.revision, p.updated_at,
                        p.module_profile_code, p.module_form_factor, p.module_part_number,
                        m.label AS module_profile_label, t.code AS catalog_code
                 FROM noc.port p LEFT JOIN noc.catalog_type_code t ON t.kind = p.kind

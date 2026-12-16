@@ -5,11 +5,12 @@ import { zabbixRequest } from './monitoring';
 
 export type LedState = 'online' | 'offline' | 'unknown';
 type Reading = { port_id: number; state: 'online' | 'offline'; sample_at: number; valid_for_seconds: number };
-type PortStates = { mode: 'live' | 'demo' | null; generated_at: number; ports: Reading[] };
-export type PortLeds = { states: Map<number, LedState>; connected: Set<number>; mode: PortStates['mode'] };
+export type TrafficReading = {port_id:number;direction:'rx'|'tx';bps:number;sample_at:number;valid_for_seconds:number};
+type PortStates = { mode: 'live' | 'demo' | null; generated_at: number; ports: Reading[]; traffic?: TrafficReading[] };
+export type PortLeds = { states: Map<number, LedState>; connected: Set<number>; mode: PortStates['mode']; traffic?: Map<string,TrafficReading> };
 
 export const ledLabels: Record<LedState, string> = { online: 'Online', offline: 'Offline', unknown: 'Sem leitura válida' };
-const activeKinds = new Set(['olt','switch','router','ont']);
+const activeKinds = new Set(['olt','switch','router','ont','server','equipment']);
 
 export function usePortLeds(data: Inventory, siteId: number): PortLeds {
   const connected = useMemo(() => {
@@ -18,7 +19,7 @@ export function usePortLeds(data: Inventory, siteId: number): PortLeds {
     return new Set(externalLinks(data).filter(link => link.kind !== 'split')
       .flatMap(link => [link.upstream_port_id, link.downstream_port_id]).filter(id => eligible.has(id)));
   }, [data, siteId]);
-  const [status, setStatus] = useState<{ siteId: number; mode: PortStates['mode']; states: Map<number, LedState> }>({
+  const [status, setStatus] = useState<{ siteId: number; mode: PortStates['mode']; states: Map<number, LedState>; traffic?: Map<string,TrafficReading> }>({
     siteId, mode: null, states: new Map(),
   });
   useEffect(() => {
@@ -39,13 +40,22 @@ export function usePortLeds(data: Inventory, siteId: number): PortLeds {
         const accepted = response.mode === 'live' || response.mode === 'demo' ? response.ports.filter(row =>
           (row.state === 'online' || row.state === 'offline') && Number.isFinite(row.valid_for_seconds) &&
           row.valid_for_seconds > 0 && row.valid_for_seconds <= 180) : [];
+        const rawRates=response.mode==='live' ? (response.traffic??[]).filter(row=>
+          (row.direction==='rx'||row.direction==='tx') && Number.isFinite(row.bps)&&row.bps>=0&&row.bps<=Number.MAX_SAFE_INTEGER
+          && Number.isFinite(row.sample_at)&&Number.isFinite(row.valid_for_seconds)&&row.valid_for_seconds>0&&row.valid_for_seconds<=180) : [];
+        const rateCounts=new Map<string,number>();
+        for(const row of rawRates){const key=`${row.port_id}:${row.direction}`;rateCounts.set(key,(rateCounts.get(key)??0)+1);}
+        const rates=rawRates.filter(row=>rateCounts.get(`${row.port_id}:${row.direction}`)===1);
         function expire() {
           if (stopped) return;
           // Use monotonic elapsed duration; subtract request transit time conservatively.
           const elapsed = (performance.now() - begun) / 1000;
           const fresh = accepted.filter(row => row.valid_for_seconds > elapsed);
-          setStatus({ siteId, mode: response.mode, states: new Map(fresh.map(row => [row.port_id, row.state])) });
-          if (fresh.length) expiry = window.setTimeout(expire, Math.max(1, (Math.min(...fresh.map(row => row.valid_for_seconds)) - elapsed) * 1000));
+          const states=new Map(fresh.map(row=>[row.port_id,row.state]));
+          const freshRates=rates.filter(row=>row.valid_for_seconds>elapsed&&states.get(row.port_id)==='online');
+          setStatus({siteId,mode:response.mode,states,traffic:new Map(freshRates.map(row=>[`${row.port_id}:${row.direction}`,row]))});
+          const deadlines=[...fresh,...freshRates].map(row=>row.valid_for_seconds);
+          if(deadlines.length) expiry=window.setTimeout(expire,Math.max(1,(Math.min(...deadlines)-elapsed)*1000));
         }
         expire();
       } catch {
@@ -57,7 +67,7 @@ export function usePortLeds(data: Inventory, siteId: number): PortLeds {
     if (connected.size) void refresh();
     return () => { stopped = true; controller?.abort(); window.clearTimeout(poll); window.clearTimeout(expiry); };
   }, [siteId, connected]);
-  return { connected, states: status.siteId === siteId ? status.states : new Map(), mode: status.siteId === siteId ? status.mode : null };
+  return { connected, states: status.siteId === siteId ? status.states : new Map(), mode: status.siteId === siteId ? status.mode : null, traffic:status.siteId===siteId?status.traffic:undefined };
 }
 
 export function portLedState(leds: PortLeds, port: Port): LedState | undefined {

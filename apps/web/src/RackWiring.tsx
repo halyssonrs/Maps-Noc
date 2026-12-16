@@ -1,3 +1,5 @@
+import {FlowPulses} from './RackFlow';
+import type {Flow} from './rackFlow';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
@@ -10,8 +12,8 @@ type Device = { asset: Asset; unit: number | null; height: number };
 type Anchor = { x: number; y: number };
 type Medium = RackMedium;
 
-export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule }: {
-  data: Inventory; devices: Device[]; leds: PortLeds; onConfigureModule?: (id: number) => void; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
+export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule, flows, animate, onFlow }: {
+  data: Inventory; devices: Device[]; leds: PortLeds; flows?:Map<number,Flow>; animate?:boolean; onFlow?:(id:number)=>void; onConfigureModule?: (id: number) => void; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
   const board = useRef<HTMLDivElement>(null);
   const [anchors, setAnchors] = useState<{ width: number; points: Map<number, Anchor> }>({ width: 0, points: new Map() });
@@ -198,9 +200,16 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
           </div>
         </li>)}
       </ul>
-      <svg className="rack-wire-paths" aria-hidden="true">
-        {palette.filter(entry => entry.path).map(({ link, path }) => <path key={link.id} d={path}
-          data-wire-link={link.id} data-active={link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId} />)}
+      <svg className="rack-wire-paths" aria-hidden={onFlow?undefined:true}>
+        {palette.filter(entry => entry.path).map(({ link, path }) => {
+          const flow=flows?.get(link.id);
+          return <g key={link.id}><path d={path} data-wire-link={link.id} data-flow-state={flow?.state}
+            data-active={link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId}/>
+            <FlowPulses flow={flow} d={path} enabled={Boolean(animate)}/>
+            {flow&&onFlow&&<path d={path} data-flow-hit={link.id} role="button" tabIndex={0}
+              aria-label={`Tráfego: ${flow.a} ↔ ${flow.b}`} onClick={()=>onFlow(link.id)}
+              onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFlow(link.id);}}}/>}</g>;
+          })}
         {preview && <path data-wire-draft="true" d={preview} />}
       </svg>
     </div> : <p className="rack-wire-note">Nenhum equipamento com posição nesta face do rack.</p>}

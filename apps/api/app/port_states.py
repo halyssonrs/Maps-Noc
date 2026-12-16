@@ -6,18 +6,20 @@ import json
 
 from .zabbix_metrics import matching_templates, quality, scaled_value, target_for, vendor_name
 
-ACTIVE_KINDS = ("olt", "switch", "router", "ont")
+ACTIVE_KINDS = ("olt", "switch", "router", "ont", "server", "equipment")
 SYNC_MAX_AGE = 180
 
 
-def cache_keys(ports, rules):
+def cache_keys(ports, rules, *, traffic=False):
     """Restrict the batch to exact interface items or PON state patterns."""
     exact = {p["zabbix_item_key"] for p in ports
              if p["zabbix_metric_role"] == "interface_state" and p["zabbix_item_key"]}
+    if traffic:
+        exact.update(p.get(key) for p in ports for key in ("zabbix_rx_key","zabbix_tx_key") if p.get(key))
     def escape(value):
         return value.replace(chr(92), chr(92) * 2).replace("%", chr(92) + "%").replace("_", chr(92) + "_")
     patterns = {escape(rule["item_key"]).replace("{target}", "%") for rule in rules
-                if rule["metric"] == "pon_state" and rule["item_key"].count("{target}") == 1}
+                if rule["metric"] in (("pon_state","traffic_in","traffic_out") if traffic else ("pon_state",)) and rule["item_key"].count("{target}") == 1}
     return sorted(exact), sorted(patterns)
 
 

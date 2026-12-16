@@ -2,6 +2,8 @@ import { useLayoutEffect, useMemo, useState, type CSSProperties } from 'react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, type Asset, type Inventory, type Port, type RackPlacement } from './inventory';
 import './rackCabinet.css';
+import {FlowPulses} from './RackFlow';
+import type {Flow} from './rackFlow';
 import { PortLed, portLedState, type PortLeds } from './PortLed';
 
 type CabinetPlacement = RackPlacement & { asset: Asset; local?: boolean };
@@ -40,8 +42,8 @@ function panelOffset(element: HTMLElement, panel: HTMLElement): Point | undefine
   return { x, y };
 }
 
-function CabinetCords({ panel, cords, height, selectedLinkId }: {
-  panel: HTMLDivElement; cords: PanelCord[]; height: number; selectedLinkId?: number;
+function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, onFlow }: {
+  panel: HTMLDivElement; cords: PanelCord[]; height: number; selectedLinkId?: number; flows?: Map<number,Flow>; animate?: boolean; onFlow?: (id:number)=>void;
 }) {
   const [geometry, setGeometry] = useState({ width: 0, sockets: new Map<number, Point>() });
   useLayoutEffect(() => {
@@ -75,16 +77,20 @@ function CabinetCords({ panel, cords, height, selectedLinkId }: {
   if (!width) return null;
   const fallbackX = Math.min(22, width * .13);
   const hasSelection = cords.some(cord => cord.id === selectedLinkId);
-  return <svg className="rack-cabinet-cords" data-highlight-active={hasSelection} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+  return <svg className="rack-cabinet-cords" data-highlight-active={hasSelection} viewBox={`0 0 ${width} ${height}`} aria-hidden={onFlow?undefined:true}>
     {cords.map(({ id, a, b, y, z }, index) => {
       const start = sockets.get(a) ?? { x: fallbackX, y };
       const end = sockets.get(b) ?? { x: fallbackX, y: z };
       const lane = Math.min(width - 4, Math.max(start.x, end.x) + Math.min(width * .24, 25 + (index % 7) * 7));
       const middle = (start.y + end.y) / 2;
       const route = `M ${start.x} ${start.y} C ${lane} ${start.y}, ${lane} ${start.y}, ${lane} ${middle} C ${lane} ${end.y}, ${lane} ${end.y}, ${end.x} ${end.y}`;
+      const flow=flows?.get(id);
       return <g key={id} data-cord-selected={id === selectedLinkId}>
         <path className="rack-cabinet-cord-outline" d={route} vectorEffect="non-scaling-stroke" />
-        <path data-cabinet-cord={id} data-active={id === selectedLinkId} d={route} vectorEffect="non-scaling-stroke" />
+        <path data-cabinet-cord={id} data-active={id === selectedLinkId} data-flow-state={flow?.state} d={route} vectorEffect="non-scaling-stroke" />
+        <FlowPulses flow={flow} d={route} enabled={Boolean(animate)} />
+        {flow&&onFlow&&<path d={route} data-flow-hit={id} role="button" tabIndex={0} aria-label={`Tráfego: ${flow.a} ↔ ${flow.b}`}
+          onClick={()=>onFlow(id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFlow(id);}}}/>}
         {sockets.has(a) && <circle cx={start.x} cy={start.y} r="2.4" />}
         {sockets.has(b) && <circle cx={end.x} cy={end.y} r="2.4" />}
       </g>;
@@ -92,11 +98,12 @@ function CabinetCords({ panel, cords, height, selectedLinkId }: {
   </svg>;
 }
 
-export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect, leds, selectedAssetId, selectedPortId, selectedLinkId, peerAssetId }: {
+export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect, leds, selectedAssetId, selectedPortId, selectedLinkId, peerAssetId, flows, animate, onFlow }: {
   data: Inventory; rack: Asset; leds: PortLeds; placements: CabinetPlacement[]; units: number[]; start: number; descending: boolean;
   face: Face; angled: boolean; turn: number; closed: boolean; showCords: boolean;
   photoFor: EquipmentPhotoLookup; onSelect: (id: number) => void;
   selectedAssetId?: number | null; selectedPortId?: number; selectedLinkId?: number; peerAssetId?: number;
+  flows?: Map<number,Flow>; animate?: boolean; onFlow?: (id:number)=>void;
 }) {
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const [interior, setInterior] = useState<HTMLDivElement | null>(null);
@@ -193,7 +200,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                 </span>
               </button>;
             })}
-            {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} selectedLinkId={selectedLinkId} />}
+            {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} selectedLinkId={selectedLinkId} flows={flows} animate={animate} onFlow={onFlow} />}
           </div>
           <div className="rack-cabinet-organizer rack-cabinet-rail rack-cabinet-rail-right" aria-hidden="true">
             {units.map(unit => <span key={unit}>U{u(unit)}</span>)}

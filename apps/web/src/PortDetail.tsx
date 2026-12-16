@@ -53,6 +53,7 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
         min_rx_dbm: data.port.min_rx_dbm,
         max_loss_db: data.port.max_loss_db,
         zabbix_item_key: data.port.zabbix_item_key,
+        ...(data.port.zabbix_rx_key !== undefined ? {zabbix_rx_key:data.port.zabbix_rx_key,zabbix_tx_key:data.port.zabbix_tx_key??null} : {}),
         zabbix_metric_role: data.port.zabbix_metric_role,
         zabbix_max_age_seconds: data.port.zabbix_max_age_seconds,
         revision: data.port.revision,
@@ -226,10 +227,14 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
               <option value="availability">Disponibilidade</option>
               <option value="interface_state">Estado da interface (1 online / 2 offline)</option>
             </select></label>
+            {['olt','switch','router','ont','server','equipment'].includes(detail.asset?.kind??'') && <>
+              <label>Chave de tráfego RX<input maxLength={512} value={form.zabbix_rx_key??''} onChange={e=>update('zabbix_rx_key',e.target.value||null)} placeholder="Chave exata do item em bps" /></label>
+              <label>Chave de tráfego TX<input maxLength={512} value={form.zabbix_tx_key??''} onChange={e=>update('zabbix_tx_key',e.target.value||null)} placeholder="Chave exata do item em bps" /></label>
+            </>}
             <label>Validade (s)<input type="number" min={30} max={86400} value={form.zabbix_max_age_seconds ?? 300}
               onChange={e => update('zabbix_max_age_seconds', Number(e.target.value))} /></label>
           </div>
-          <p className="inv-muted">Para LEDs, use a chave exata do item de estado operacional da interface (convenção IF-MIB: 1 up, 2 down). Não use ping, potência ou tráfego. As PONs também usam os mapeamentos por template do Zabbix.</p>
+          <p className="inv-muted">Para LEDs, use a chave exata do item de estado operacional da interface (convenção IF-MIB: 1 up, 2 down). Não use ping, potência ou tráfego. As PONs também usam os mapeamentos por template do Zabbix. RX/TX devem ser taxas por segundo (bps ou Bps), não contadores acumulados; a chave exata prevalece sobre mapeamento por template.</p>
         </div>
 
         <div className="inv-form">

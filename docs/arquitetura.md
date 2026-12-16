@@ -948,3 +948,7 @@ Os modelos de apresentação partem do inventário autorizado completo e aplicam
 ### Compatibilidade física de cordões
 
 A API deriva descritores de compatibilidade no inventário a partir do perfil óptico da porta e dos códigos padronizados de cordão. A interface filtra as opções pela seleção de portas; a validação do backend em /rack-links e /links reconsulta as extremidades e o modelo sob o bloqueio de topologia. A migração 054 acrescenta referências RJ45 e reaproveita a referência de modelo da ligação; sem alteração retroativa de vínculos. Não confundir compatibilidade física com negociação, orçamento ou homologação. [Critérios](compatibilidade-cabeamento.md).
+
+### Fluxo de dados nos cordões do rack
+
+A migração 055 adiciona chaves RX e TX por porta. /monitoring/port-states consulta o cache em uma leitura consistente; taxas unitárias e não ambíguas com estado fresco expiram junto da observação. O frontend desenha pulsos pelo sentido RX/TX documentado, trata ponta passiva como não monitorada e respeita preferências de movimento. Nenhuma inferência de ruptura ou tráfego a partir de ocupação, disponibilidade do host ou potência. [Contrato](trafego-cordoes-rack.md).

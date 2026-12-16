@@ -1,3 +1,5 @@
+import {cableFlows} from './rackFlow';
+import {FlowLegend,FlowDetail} from './RackFlow';
 import { useMemo, useRef, useState } from 'react';
 import { DoorClosed, DoorOpen, RotateCcw, Server } from 'lucide-react';
 import type { EquipmentPhotoLookup } from './EquipmentPhoto';
@@ -21,6 +23,10 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
   const [turn, setTurn] = useState(-16);
   const [closed, setClosed] = useState(false);
   const [showCords, setShowCords] = useState(true);
+  const [animate,setAnimate]=useState(true);
+  const [flowLinkId,setFlowLinkId]=useState<number|null>(null);
+  const flows=useMemo(()=>cableFlows(data,leds),[data,leds]);
+  const selectedFlow=flowLinkId!==null?flows.get(flowLinkId):undefined;
   const [lensId, setLensId] = useState<number | null>(null);
   const [portId, setPortId] = useState<number | null>(null);
   const [linkId, setLinkId] = useState<number | null>(null);
@@ -100,7 +106,9 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
       </button>
     </div>}
     <PortLedLegend mode={leds.mode} />
-    {mode === 'wiring' ? <RackWiring leds={leds} onConfigureModule={onConfigureModule} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
+    <FlowLegend enabled={animate} onChange={setAnimate}/>
+    {selectedFlow&&<FlowDetail flow={selectedFlow} onClose={()=>setFlowLinkId(null)}/>}
+    {mode === 'wiring' ? <RackWiring flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} onConfigureModule={onConfigureModule} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
       devices={active.filter(p => p.face === face).sort((a, b) => descending ? a.unit! - b.unit! : b.unit! - a.unit!)} /> :
       <>
         <div className="rack-cabinet-controls">
@@ -117,7 +125,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
           {inspected.asset.code} ocupa U nesta face por profundidade total. Portas na face de montagem.
           <button type="button" className="inv-secondary" onClick={() => setFace(inspected.face!)}>Abrir {rackFaceLabel(inspected.face).toLocaleLowerCase('pt-BR')} para inspecionar</button>
         </p>}
-        <RackCabinet leds={leds} data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
+        <RackCabinet flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
           face={face} angled={mode === '3d'} turn={turn} closed={closed} showCords={showCords} photoFor={photoFor} onSelect={openLens} selectedAssetId={lensId}
           selectedPortId={port?.id} selectedLinkId={activeLink?.id} peerAssetId={peerId} />
         <p className="inv-muted rack-schematic-note">Clique em um equipamento da face de montagem para inspecionar portas e cordões. Elevação proporcional ao padrão 19″ (1U = 44,45 mm). Profundidade e trajeto são ilustrativos; os painéis de referência não representam os módulos instalados. A faixa de LEDs indica as portas cadastradas; não presume posições físicas na fotografia.</p>

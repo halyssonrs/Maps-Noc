@@ -1209,3 +1209,7 @@ No mapa, **Visualizações operacionais → Mapa de utilização das fibras** ex
 ### Cabeamento guiado pelo módulo
 
 O editor de cabeamento do rack e o formulário OLT → DIO/ODF filtram os cordões pelas duas pontas: tipo de fibra, número de vias, conector, polimento e velocidade cadastrada. Modelos incompatíveis não podem ser registrados pela API. A migração 054 acrescenta categorias RJ45 Cat5e, Cat6 e Cat6A sem modificar ligações existentes. [Regras e limites](docs/compatibilidade-cabeamento.md).
+
+### Fluxo de tráfego nos cordões
+
+[Tráfego real no rack](docs/trafego-cordoes-rack.md): estados e pulsos direcionais a partir do cache Zabbix, taxas RX/TX explícitas, expiração e movimento reduzido. Migração 055, update VM antes do Windows.

@@ -47,6 +47,8 @@ class PortOpticalUpdate(BaseModel):
     min_rx_dbm: Power | None = None
     max_loss_db: Annotated[float, Field(ge=0, le=300)] | None = None
     zabbix_item_key: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)] | None = None
+    zabbix_rx_key: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)] | None = None
+    zabbix_tx_key: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)] | None = None
     zabbix_metric_role: Literal["tx_power", "rx_power", "pon_state", "availability", "interface_state"] | None = None
     zabbix_max_age_seconds: Annotated[int, Field(ge=30, le=86400)] = 300
     revision: int = Field(gt=0)
@@ -191,6 +193,15 @@ def update_port_optical(port_id: int, data: PortOpticalUpdate, db: Annotated[Con
                 raise HTTPException(422, "Módulo incompatível com o tipo de porta ou formato selecionado.")
         elif form_factor and old["kind"] == "pon" and form_factor not in ("SFP", "SFP+"):
             raise HTTPException(422, "Formato incompatível com porta PON.")
+    if {"zabbix_rx_key", "zabbix_tx_key", "zabbix_item_key"} & changes.keys():
+        desired = {**old, **changes}
+        keys = [desired.get(k) for k in ("zabbix_rx_key", "zabbix_tx_key", "zabbix_item_key") if desired.get(k)]
+        if len(keys) != len(set(keys)):
+            raise HTTPException(422, "Use chaves distintas para estado, RX e TX do Zabbix.")
+        if desired.get("zabbix_rx_key") or desired.get("zabbix_tx_key"):
+            asset = db.execute("SELECT kind FROM noc.asset WHERE id=%s AND deleted_at IS NULL",(old["asset_id"],)).fetchone()
+            if not asset or asset["kind"] not in ("olt","switch","router","ont","server","equipment") or old["editor_fiber_id"] is not None:
+                raise HTTPException(422, "Mapeie tráfego somente nas interfaces ativas cadastradas.")
     set_sql = sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(column)) for column in changes)
     params = [changes[column] for column in changes]
     updated = db.execute(

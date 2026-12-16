@@ -817,3 +817,7 @@ Camadas opcionais e mutuamente exclusivas com os demais destaques operacionais: 
 ## Cabeamento guiado por módulos
 
 Filtro físico por perfil óptico, conector, mídia, velocidade e código padronizado do catálogo; validação de registro na API. Migração 054 adiciona modelos Ethernet e preserva registros anteriores. [Compatibilidade](docs/compatibilidade-cabeamento.md). Validação com módulos físicos permanece pendente.
+
+## Tráfego animado no rack
+
+Camada de fluxo de dados baseada em taxa RX/TX real mapeada e estado operacional fresco; detalhes por sentido, sem simular tráfego ou falhas. Migração 055 aditiva. [Guia](docs/trafego-cordoes-rack.md). Homologação com Zabbix real pendente.

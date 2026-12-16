@@ -341,6 +341,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 54) AS cabling_c
     \ir /opt/soul/migrations/054_cabling_catalog.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 55) AS port_traffic_upgraded \gset
+\if :port_traffic_upgraded
+\else
+    \ir /opt/soul/migrations/055_port_traffic.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

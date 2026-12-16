@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from .db import database
 from .port_states import ACTIVE_KINDS, cache_keys, compute_port_states
+from .port_traffic import compute_port_traffic
 from .zabbix_metrics import equipment_state, matching_templates, series, valid_state_values, vendor_name
 
 
@@ -110,11 +111,11 @@ def port_states(db: Database, site_id: Annotated[int, Query(gt=0)]):
     sync = checkpoint(db)
     ports = db.execute(
         """SELECT p.id, p.asset_id, p.kind, p.label, p.editor_fiber_id, p.zabbix_item_key,
-                  p.zabbix_metric_role, p.zabbix_max_age_seconds, a.kind AS asset_kind, a.vendor
+                  p.zabbix_metric_role, p.zabbix_max_age_seconds, p.zabbix_rx_key, p.zabbix_tx_key, a.kind AS asset_kind, a.vendor
            FROM noc.port p JOIN noc.asset a ON a.id = p.asset_id
            WHERE a.site_id = %s AND a.deleted_at IS NULL AND a.kind = ANY(%s)
            AND p.editor_fiber_id IS NULL
-           AND (p.zabbix_metric_role = 'interface_state' OR (a.kind = 'olt' AND p.kind = 'pon'))
+           AND (p.zabbix_metric_role = 'interface_state' OR (a.kind = 'olt' AND p.kind = 'pon') OR p.zabbix_rx_key IS NOT NULL OR p.zabbix_tx_key IS NOT NULL)
            ORDER BY p.id""", (site_id, list(ACTIVE_KINDS)),
     ).fetchall()
     asset_ids = sorted({p["asset_id"] for p in ports})
@@ -124,14 +125,16 @@ def port_states(db: Database, site_id: Annotated[int, Query(gt=0)]):
         (asset_ids,),
     ).fetchall() if asset_ids else []
     host_ids = sorted({h["id"] for h in hosts})
-    rules = [rule for rule in all_rules(db) if rule["metric"] == "pon_state"]
-    keys, patterns = cache_keys(ports, rules)
+    rules = [rule for rule in all_rules(db) if rule["metric"] in ("pon_state","traffic_in","traffic_out")]
+    keys, patterns = cache_keys(ports, rules, traffic=True)
     items = db.execute(
-        """SELECT host_id, key, active, supported, sample_at, value FROM noc.zabbix_item
+        """SELECT host_id, key, active, supported, sample_at, value, units FROM noc.zabbix_item
            WHERE host_id = ANY(%s) AND (key = ANY(%s) OR key LIKE ANY(%s))""",
         (host_ids, keys, patterns),
     ).fetchall() if host_ids and (keys or patterns) else []
-    return compute_port_states(ports, hosts, items, rules, sync, now)
+    result=compute_port_states(ports, hosts, items, rules, sync, now)
+    result["traffic"]=compute_port_traffic(ports, hosts, items, rules, sync, now, result["ports"])
+    return result
 
 
 @router.get("/config")

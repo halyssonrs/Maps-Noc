@@ -1,0 +1,66 @@
+import {expect,test} from '@playwright/test';
+import {cableFlows,flowDuration} from '../src/rackFlow';
+import type {Inventory} from '../src/inventory';
+import type {PortLeds} from '../src/PortLed';
+const coord=[-46.64,-23.55],rec={site_id:1,name:'',notes:'',geometry:{type:'Point',coordinates:coord},mount_id:2,slot_count:null,capacity:null,template_id:null};
+const p=(id:number,asset_id:number,label:string)=>({id,asset_id,label,kind:'optical',direction:'out',cabling:{speed:10}});
+const inv={
+  sites:[{...rec,id:1,code:'POP-FLUXO',name:'POP teste'}],
+  assets:[{...rec,id:2,kind:'rack',code:'RK-FLUXO',mount_id:null,capacity:8,slot_count:8},
+    {...rec,id:3,kind:'switch',code:'SW-A',slot:7},{...rec,id:4,kind:'switch',code:'SW-B',slot:4},{...rec,id:5,kind:'dio',code:'DIO',slot:1}],
+  ports:[p(31,3,'SFP 1'),p(32,3,'SFP 2'),p(33,3,'SFP 3'),p(41,4,'SFP 1'),p(42,4,'SFP 2'),p(51,5,'Frente 1')],
+  links:[{id:91,upstream_port_id:31,downstream_port_id:41,kind:'patch',fiber_id:null},
+    {id:92,upstream_port_id:32,downstream_port_id:42,kind:'patch',fiber_id:null},
+    {id:93,upstream_port_id:33,downstream_port_id:51,kind:'patch',fiber_id:null}],
+  cables:[],fibers:[],customers:[],services:[],ctos:[],backbone:[],cable_templates:[],equipment_templates:[]
+};
+const rate=(port_id:number,direction:'rx'|'tx',bps:number,valid_for_seconds=60)=>({port_id,direction,bps,valid_for_seconds,sample_at:1000});
+const rates=[rate(31,'tx',2.5e9),rate(41,'rx',2.5e9),rate(41,'tx',0),rate(31,'rx',0),rate(33,'tx',1e9)];
+const state=(port_id:number,state:'online'|'offline',valid_for_seconds=60)=>({port_id,state,sample_at:1000,valid_for_seconds});
+const states=[state(31,'online'),state(41,'online'),state(32,'online'),state(42,'offline'),state(33,'online')];
+
+test('fluxo usa TX/RX, conserva incerteza e never infere tráfego pelo estado',()=>{
+  const leds:PortLeds={mode:'live',connected:new Set([31,32,33,41,42]),states:new Map(states.map(s=>[s.port_id,s.state])),
+    traffic:new Map(rates.map(r=>[`${r.port_id}:${r.direction}`,r]))};
+  const flows=cableFlows(inv as unknown as Inventory,leds);
+  expect(flows.get(91)).toMatchObject({state:'up',forward:{bps:2.5e9},reverse:{bps:0},capacity:10e9});
+  expect(flows.get(92)).toMatchObject({state:'down',forward:null});
+  expect(flows.get(93)).toMatchObject({state:'up',partial:true,forward:{bps:1e9}});
+  expect(cableFlows(inv as unknown as Inventory,{...leds,traffic:new Map()}).get(91)).toMatchObject({state:'up',forward:null,reverse:null});
+  expect(cableFlows(inv as unknown as Inventory,{...leds,mode:'demo'}).get(91)).toMatchObject({state:'unknown',forward:null});
+  expect(cableFlows(inv as unknown as Inventory,{...leds,traffic:new Map([['31:tx',rate(31,'tx',2e9)],['41:rx',rate(41,'rx',0)]])}).get(91)).toMatchObject({state:'up',forward:null,conflicting:true});
+  expect(flowDuration(8e9,1e10)).toBeLessThan(flowDuration(1e9,1e10));
+});
+test('rack e editor exibem pulsos reais, detalhes, expiração e preferência de movimento',async({page})=>{
+  await page.setViewportSize({width:1440,height:1000});
+  await page.route('**/api/v1/inventory',r=>r.fulfill({json:inv}));
+  await page.route('**/api/v1/monitoring/port-states?site_id=1',r=>r.fulfill({json:{mode:'live',generated_at:1000,ports:states,traffic:rates.map(r=>({...r,valid_for_seconds:10}))}}));
+  await page.routeWebSocket('**/api/v1/noc/stream',s=>s.close());
+  await page.goto('/');
+  await page.getByRole('textbox',{name:'Buscar endereço ou ativo'}).fill('POP-FLUXO');
+  await page.getByRole('button',{name:/^POP-FLUXO/}).click();
+  await page.getByRole('button',{name:'Abrir ambiente do POP'}).click();
+  const rack=page.getByRole('region',{name:'Elevação do rack local'});
+  await rack.getByRole('button',{name:'Elevação 2D'}).click();
+  const path=rack.locator('[data-cabinet-cord="91"]');
+  await expect(path).toHaveAttribute('data-flow-state','up');
+  await expect(rack.locator('[data-cabinet-cord="92"]')).toHaveAttribute('data-flow-state','down');
+  await expect(path.locator('..').locator('[data-flow-direction="forward"]')).toHaveCount(1);
+  await expect(path.locator('..').locator('[data-flow-direction="reverse"]')).toHaveCount(0);
+  await rack.getByRole('button',{name:'Tráfego: SW-A · SFP 1 ↔ SW-B · SFP 1'}).focus();
+  await page.keyboard.press('Enter');
+  await expect(rack.getByRole('region',{name:'Tráfego do cordão'})).toContainText('2,5 Gbps');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(path.locator('..').locator('[data-flow-direction="forward"]')).toHaveCSS('display','none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await rack.getByRole('button',{name:'Cabeamento',exact:true}).click();
+  const editor=rack.getByRole('region',{name:'Editor de cabeamento do rack'});
+  await expect(editor.locator('[data-wire-link="91"]').locator('..').locator('[data-flow-direction="forward"]')).toHaveCount(1);
+  await rack.getByLabel('Animar tráfego real').uncheck();
+  await expect(editor.locator('[data-flow-direction]')).toHaveCount(0);
+  await rack.getByLabel('Animar tráfego real').check();
+  await expect(editor.locator('[data-flow-direction]')).not.toHaveCount(0);
+  if(process.env.SOUL_VISUAL_SCREENSHOTS)await page.screenshot({path:process.env.SOUL_VISUAL_SCREENSHOTS+'/rack-trafego.png'});
+  await expect(editor.locator('[data-flow-direction]')).toHaveCount(0,{timeout:13_000});
+  await expect(editor.locator('[data-wire-link="91"]')).toHaveAttribute('data-flow-state','up');
+});

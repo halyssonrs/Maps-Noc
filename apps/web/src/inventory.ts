@@ -76,6 +76,8 @@ export interface Port {
   min_rx_dbm: number | null;
   max_loss_db: number | null;
   zabbix_item_key: string | null;
+  zabbix_rx_key?: string | null;
+  zabbix_tx_key?: string | null;
   zabbix_metric_role: string | null;
   zabbix_max_age_seconds: number;
   revision: number;
@@ -181,6 +183,8 @@ export interface PortOpticalUpdate {
   min_rx_dbm?: number | null;
   max_loss_db?: number | null;
   zabbix_item_key?: string | null;
+  zabbix_rx_key?: string | null;
+  zabbix_tx_key?: string | null;
   zabbix_metric_role?: string | null;
   zabbix_max_age_seconds?: number;
   revision: number;
