@@ -827,3 +827,13 @@ Camada de fluxo de dados baseada em taxa RX/TX real mapeada e estado operacional
 Removidas seis ambiguidades de resolução entre componentes React e
 modelos TypeScript. A verificação automática de nomes de módulos é
 executada antes de cada build; não modifica a API nem exige migração.
+
+## Cordão duplex no DIO e alcance óptico nominal
+
+Correção do vínculo físico entre interface óptica ativa e DIO/ODF: duas
+posições identificadas para TX e RX pertencem ao mesmo cordão, sem
+duplicar a ligação de serviço. O catálogo de transceptores informa
+distâncias nominais de referência por tipo, não uma garantia de alcance.
+Migrações aditivas 056 e 057; preservar topologia e atribuições anteriores.
+
+[Duplex no DIO](docs/duplex-dio.md) · [Alcance dos módulos](docs/alcance-modulos-opticos.md).

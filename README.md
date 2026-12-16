@@ -1223,3 +1223,7 @@ como `npm run check:modules`). Para recuperar uma instalação Windows com
 erros TS1149/TS1261 por nomes de módulos, atualize o Git e execute o build
 na pasta `apps/web`. Não é necessário alterar o banco ou reiniciar a API
 para esta correção de frontend.
+
+### Cordão duplex e alcance óptico
+
+[Duplex DIO](docs/duplex-dio.md): duas fibras TX/RX. [Alcance nominal](docs/alcance-modulos-opticos.md) por módulo. Migrações 056–057; atualize VM e Windows.

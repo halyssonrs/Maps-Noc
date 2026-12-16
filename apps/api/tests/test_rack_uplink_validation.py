@@ -50,7 +50,7 @@ def test_switch_patch_registers_only_compatible_endpoint_types(peer, medium):
     assert rack_patch_media(*ports) == medium
     assert create_rack_link(LinkCreate(kind="patch", upstream_port_id=1, downstream_port_id=2,
                                      cord_template_id=model), db) == {"id": 80}
-    assert db.writes == [(1, 2, "patch", None, "", model)]
+    assert db.writes == [(1, 2, "patch", None, "", model, None)]
 
 
 @pytest.mark.parametrize(("end", "model", "expected", "flags"), [
@@ -212,6 +212,7 @@ def test_extended_catalog_ports_and_splitter_continuity_in_real_database():
         validate_port_type(role,SimpleNamespace(kind=kind,direction="out"))
     catalog=client.get(base).json()["equipment_templates"]
     cord=next(t["id"] for t in catalog if t["kind"]=="patch_cord" and len(t["ports"])>=2 and all(x["kind"]=="optical" for x in t["ports"]))
+    simplex=next(t["id"] for t in catalog if t["code"]=="COR-OS2-SIMPLEX-SC-UPC-SC-UPC")
     srv_sfp=p(server,"SFP","optical")
     r_sfp=p(router,"SFP","optical")
     assert wire(srv_sfp,r_sfp,cord)
@@ -224,8 +225,8 @@ def test_extended_catalog_ports_and_splitter_continuity_in_real_database():
     post("/links",kind="split",upstream_port_id=splitter_in,downstream_port_id=splitter_out)
     onu_pon=p(onu,"PON","optical","in")
     # Internal split does not block either external jack.
-    assert wire(pon,splitter_in,cord)
-    assert wire(splitter_out,onu_pon,cord)
+    assert wire(pon,splitter_in,simplex)
+    assert wire(splitter_out,onu_pon,simplex)
     wire(p(router,"SFP2","optical"),onu_pon,cord,expected=422)
     wire(p(olt,"PON2","pon"),p(server,"SFP2","optical"),cord,expected=422)
     wire(p(equipment,"LAN2","ethernet"),p(onu,"LAN2","ethernet"),cord,expected=422)

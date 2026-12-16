@@ -71,3 +71,73 @@ def test_api_filters_and_rejects_incompatible_cords():
     wire(*copper,'COR-ETH-CAT5E',422)
     wire(*copper,None,422)
     wire(*copper,'COR-ETH-CAT6A',201)
+
+@pytest.mark.skipif(os.getenv('SOUL_INVENTORY_TEST_DB')!='1',reason='Banco descartável')
+def test_duplex_switch_dio_reserves_two_positions_in_one_link():
+    client = TestClient(app)
+    base = '/api/v1/inventory'
+    tag = uuid4().hex[:8]
+
+    def post(path, body, expected=201):
+        r = client.post(base + path, json=body)
+        assert r.status_code == expected, r.text
+        return r.json()
+
+    site = post('/sites', dict(code='POP-' + tag, name='POP teste', point=[-46,-23]))['id']
+    def asset(kind, name):
+        return post('/assets', dict(kind=kind, site_id=site, code=f'{name}-{tag}', name=name, point=[-46,-23], capacity=24 if kind in ('dio','olt') else None))['id']
+
+    sw = asset('switch', 'SW')
+    dio = asset('dio', 'DIO')
+    dio2 = asset('dio', 'DIO2')
+    olt = asset('olt', 'OLT')
+
+    def port(device, label, direction='in', kind='optical', connector=None, profile=None, cage=None):
+        p = post('/ports', dict(asset_id=device,label=label,kind=kind,direction=direction))['id']
+        if connector or profile:
+            detail = dict(revision=1, connector=connector)
+            if profile:
+                detail.update(module_profile_code=profile,module_form_factor=cage)
+            r = client.patch(f'/api/v1/ports/{p}/optical', json=detail)
+            assert r.status_code == 200, r.text
+        return p
+
+    sw_a = port(sw, 'SFP1', 'out', profile='ETH-SFPPLUS-LR', cage='SFP+')
+    sw_b = port(sw, 'SFP2', 'out', profile='ETH-SFPPLUS-LR', cage='SFP+')
+    pon = port(olt, 'PON1', 'out', 'pon', 'SC/APC')
+    tx = port(dio, 'IN-01', connector='SC/UPC')
+    rx = port(dio, 'IN-02', connector='SC/UPC')
+    alias = port(dio, 'FRONT-01', connector='SC/UPC')
+    rear = port(dio, 'OUT-02', 'out', connector='SC/UPC')
+    spare = port(dio, 'IN-03', connector='SC/UPC')
+    other = port(dio2, 'IN-02', connector='SC/UPC')
+    off = port(dio, 'IN-04', connector='SC/APC')
+    # Rear termination is physically separate from the front jack.
+    post('/links', dict(kind='patch',upstream_port_id=rx,downstream_port_id=rear))
+    models = {m['code']:m['id'] for m in client.get(base).json()['equipment_templates']}
+    duplex = models['COR-OS2-DUPLEX-LC-UPC-SC-UPC']
+    simplex = models['COR-OS2-SIMPLEX-SC-APC-SC-UPC']
+
+    def wire(a, z, model, second, result=201, path='/rack-links'):
+        return post(path, dict(kind='patch', upstream_port_id=a, downstream_port_id=z,
+                               cord_template_id=model, secondary_dio_port_id=second), result)
+
+    for invalid in (None, tx, alias, rear, other, off):
+        wire(sw_a, tx, duplex, invalid, 422)
+    link = wire(sw_a, tx, duplex, rx)['id']
+    assert next(e for e in client.get(base).json()['links'] if e['id'] == link)['secondary_dio_port_id'] == rx
+    wire(sw_b, spare, duplex, rx, 409)
+    wire(sw_b, rx, duplex, spare, 409)
+    wire(pon, spare, simplex, rx, 422)
+    wire(pon, rx, simplex, None, 409, '/links')
+    wire(pon, spare, simplex, None, 201, '/links')
+    assert client.delete(f'{base}/links/{link}').status_code == 204
+    wire(sw_a, tx, duplex, rx)
+
+
+def test_legacy_pon_without_module_is_not_duplex_or_multimode():
+    pon = endpoint({"kind": "pon"})
+    panel = endpoint({"kind": "optical"})
+    assert compatible(pon, panel, model_profile({"code": "COR-OS2-SIMPLEX-SC-UPC-SC-UPC"}))
+    assert not compatible(pon, panel, model_profile({"code": "COR-OS2-DUPLEX-SC-UPC-SC-UPC"}))
+    assert not compatible(pon, panel, model_profile({"code": "COR-OM3-SIMPLEX-SC-UPC-SC-UPC"}))

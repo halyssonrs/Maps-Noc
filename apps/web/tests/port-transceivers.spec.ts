@@ -21,8 +21,10 @@ test('seleciona módulo GPON e Ethernet por porta e mantém o vínculo independe
   const catalogue = [
     {code:'GPON-CP',label:'GPON SFP C+',family:'GPON',form_factor:'SFP',variant:'C+',commercial:false},
     {code:'GPON-CPPP',label:'GPON SFP C+++ (comercial)',family:'GPON',form_factor:'SFP',variant:'C+++',commercial:true},
-    {code:'ETH-SFPPLUS-LR',label:'SFP+ 10G LR',family:'ETHERNET',form_factor:'SFP+',variant:'LR',commercial:false},
-    {code:'ETH-QSFP28-ZR4',label:'QSFP28 100G ZR4 (comercial)',family:'ETHERNET',form_factor:'QSFP28',variant:'ZR4',commercial:true}
+    {code:'ETH-SFPPLUS-LR',label:'SFP+ 10G LR',family:'ETHERNET',form_factor:'SFP+',variant:'LR',commercial:false,nominal_reach_m:10000},
+    {code:'ETH-SFPPLUS-DUPLEX100',label:'SFP+ 10G duplex SMF 100 km (comercial)',family:'ETHERNET',form_factor:'SFP+',variant:'Duplex SMF',commercial:true,nominal_reach_m:100000},
+    {code:'ETH-SFPPLUS-BIDI60',label:'SFP+ 10G BiDi BX60',family:'ETHERNET',form_factor:'SFP+',variant:'BiDi',commercial:true,nominal_reach_m:60000},
+    {code:'ETH-QSFP28-ZR4',label:'QSFP28 100G ZR4 (comercial)',family:'ETHERNET',form_factor:'QSFP28',variant:'ZR4',commercial:true,nominal_reach_m:80000}
   ];
   const inventory={sites:[{...record,id:1,name:'POP laboratório',code:'POP-MOD-LAB'}],assets,ports,
     links:[{id:1,upstream_port_id:10,downstream_port_id:40,kind:'patch'}],cables:[],cable_templates:[],fibers:[],
@@ -62,15 +64,20 @@ test('seleciona módulo GPON e Ethernet por porta e mantém o vínculo independe
   const board=page.getByRole('region',{name:'Editor de cabeamento do rack'});
   for (const [label,factor,profile] of [
     ['OLT-LAB · PON 1','SFP','GPON-CPPP'],
-    ['SW-LAB · XGE 1','SFP+','ETH-SFPPLUS-LR'],
+    ['SW-LAB · XGE 1','SFP+','ETH-SFPPLUS-DUPLEX100'],
     ['CCR-LAB · QSFP28 1','QSFP28','ETH-QSFP28-ZR4']
   ]) {
-    await board.getByRole('button',{name:new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))}).click();
+    await board.locator('button').and(board.getByRole('button',{name:new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))})).click();
     await board.getByRole('button',{name:'Selecionar módulo óptico'}).click();
     const modal=page.getByRole('complementary',{name:'Informações da porta'});
     await modal.getByLabel('Formato aprovado para a porta').selectOption(factor);
     const picker=modal.getByLabel('Perfil do módulo óptico');
     if (factor==='SFP+') await expect(picker.locator('option[value="ETH-QSFP28-ZR4"]')).toHaveCount(0);
+    if (profile==='ETH-SFPPLUS-DUPLEX100') {
+      await expect(picker.locator('option[value="ETH-SFPPLUS-LR"]')).toHaveText(/até 10 km nominal/);
+      await expect(picker.locator('option[value="ETH-SFPPLUS-DUPLEX100"]')).toHaveText(/até 100 km nominal/);
+      await expect(picker.locator('option[value="ETH-SFPPLUS-BIDI60"]')).toHaveText(/até 60 km nominal/);
+    }
     await picker.selectOption(profile);
     if (profile==='GPON-CPPP') {
       await expect(modal.getByText(/Designação comercial/)).toBeVisible();
@@ -83,7 +90,7 @@ test('seleciona módulo GPON e Ethernet por porta e mantém o vínculo independe
     await expect(board.getByText(catalogue.find(m=>m.code===profile)!.label,{exact:true})).toBeVisible();
   }
   await expect(board.locator('path[data-wire-link="1"]')).toBeVisible();
-  await board.getByRole('button',{name:/DIO-LAB · IN 1/}).click();
+  await board.locator('button').and(board.getByRole('button',{name:/DIO-LAB · IN 1/})).click();
   await expect(board.getByRole('button',{name:'Selecionar módulo óptico'})).toHaveCount(0);
   expect(writes).toEqual([10,20,30]);
   await board.screenshot({path:testInfo.outputPath('rack-modulos-opticos.png')});

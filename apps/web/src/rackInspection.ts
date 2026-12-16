@@ -21,7 +21,7 @@ export function rackInspection(data: Inventory, placements: RackPlacement[]) {
   const byPort = new Map<number, ReturnType<typeof externalLinks>>();
   for (const link of externalLinks(data)) {
     if (link.kind === 'split' || link.upstream_port_id === link.downstream_port_id) continue;
-    for (const id of [link.upstream_port_id, link.downstream_port_id]) {
+    for (const id of [link.upstream_port_id, link.downstream_port_id, link.secondary_dio_port_id ?? -1]) {
       const port = ports.get(id);
       if (!port || port.editor_fiber_id != null || !faces.has(port.asset_id)) continue;
       const rows = byPort.get(id) ?? [];
@@ -31,7 +31,10 @@ export function rackInspection(data: Inventory, placements: RackPlacement[]) {
   }
   function linksFor(portId: number) {
     return (byPort.get(portId) ?? []).map(link => {
-      const otherId = link.upstream_port_id === portId ? link.downstream_port_id : link.upstream_port_id;
+      const rx = link.secondary_dio_port_id == null ? undefined : ports.get(link.secondary_dio_port_id);
+      const upstreamIsPanel = rx?.asset_id === ports.get(link.upstream_port_id)?.asset_id;
+      const otherId = rx?.id === portId ? (upstreamIsPanel ? link.downstream_port_id : link.upstream_port_id)
+        : link.upstream_port_id === portId ? link.downstream_port_id : link.upstream_port_id;
       const peer = ports.get(otherId);
       const device = peer && assets.get(peer.asset_id);
       const face = peer && peer.editor_fiber_id == null && device ? faces.get(device.id) ?? null : null;
@@ -40,7 +43,7 @@ export function rackInspection(data: Inventory, placements: RackPlacement[]) {
       const medium = link.cord_model_name || (link.kind === 'fiber'
         ? cable && fiber ? `${cable.code} · fibra ${fiber.strand}` : 'Fibra cadastrada'
         : ports.get(portId)?.kind === 'ethernet' ? 'Cabo Ethernet cadastrado' : 'Jumper cadastrado');
-      return { id: link.id, peer, device, face, medium };
+      return { id: link.id, peer, device, face, medium: rx ? `${medium} · RX ${rx.label}` : medium };
     });
   }
   return { byAsset, linksFor };

@@ -53,3 +53,48 @@ test('seleciona portas antes do cordão e filtra por módulo e duas pontas',asyn
   await board.getByRole('button',{name:'Confirmar ligação'}).click();
   await expect.poll(()=>writes).toBe(2);
 });
+
+test('liga switch a duas posições do DIO e reserva as duas no mesmo cordão',async({page})=>{
+  const panelPort = (id:number,label:string,direction='in')=>({
+    id,asset_id:4,label,kind:'optical',direction,
+    cabling:{...portSpec('OS2','DUPLEX','SC-UPC',0),form:null,module:false,speed:null},
+  });
+  const inventory={
+    sites:[{...rec,id:1,code:'POP-DUPLEX',name:'POP sintético'}],
+    assets:[{...rec,id:2,kind:'rack',code:'RK-DUPLEX',mount_id:null,capacity:6,slot_count:6},
+      {...rec,id:3,kind:'switch',code:'SW-X',slot:5},{...rec,id:4,kind:'dio',code:'DIO-X',slot:3}],
+    ports:[port(31,3,'SFP LR',portSpec('OS2','DUPLEX','LC-UPC',10),'ETH-SFPPLUS-LR'),
+      panelPort(41,'IN-01'),panelPort(42,'IN-02'),panelPort(43,'OUT-02','out')],
+    links:[] as any[],cables:[],fibers:[],customers:[],services:[],ctos:[],backbone:[],cable_templates:[],
+    equipment_templates:[model(101,'OS2 Duplex LC-UPC a SC-UPC',cableSpec('OS2','DUPLEX','LC-UPC','SC-UPC'))],
+  };
+  await page.route('**/api/v1/inventory',r=>r.fulfill({json:inventory}));
+  await page.route('**/api/v1/inventory/rack-links',r=>{
+    const body=r.request().postDataJSON();
+    expect(body).toMatchObject({upstream_port_id:31,downstream_port_id:41,secondary_dio_port_id:42,cord_template_id:101});
+    inventory.links.push({...body,id:901,cord_model_name:'OS2 Duplex LC-UPC a SC-UPC'});
+    return r.fulfill({status:201,json:{id:901}});
+  });
+  await page.routeWebSocket('**/api/v1/noc/stream',s=>s.close());
+  await page.goto('/');
+  await page.getByRole('textbox',{name:'Buscar endereço ou ativo'}).fill('POP-DUPLEX');
+  await page.getByRole('button',{name:/^POP-DUPLEX/}).click();
+  await page.getByRole('button',{name:'Abrir ambiente do POP'}).click();
+  await page.getByRole('button',{name:'Cabeamento',exact:true}).click();
+  const board=page.getByRole('region',{name:'Editor de cabeamento do rack'});
+  await board.getByRole('button',{name:'SW-X · SFP LR · sem vínculo'}).click();
+  await board.getByRole('button',{name:'DIO-X · IN-01 · sem vínculo'}).click();
+  await board.getByLabel('Modelo do cordão').selectOption('101');
+  await expect(board.getByRole('button',{name:'Confirmar ligação'})).toBeDisabled();
+  await expect(board.getByLabel('Posição RX no DIO/ODF').locator('option')).toHaveText(['Selecione a segunda posição','IN-02']);
+  await board.getByLabel('Posição RX no DIO/ODF').selectOption('42');
+  await expect(board.locator('path[data-wire-draft]')).toHaveCount(2);
+  await expect(board.locator('path[data-duplex-rx-draft]')).toBeVisible();
+  if(process.env.SOUL_VISUAL_SCREENSHOTS)await board.screenshot({path:process.env.SOUL_VISUAL_SCREENSHOTS+'/duplex-dio-previa.png'});
+  await board.getByRole('button',{name:'Confirmar ligação'}).click();
+  await expect(board.getByRole('button',{name:'DIO-X · IN-01 · vinculada'})).toBeVisible();
+  await expect(board.getByRole('button',{name:'DIO-X · IN-02 · vinculada'})).toBeVisible();
+  await expect(board.getByRole('button',{name:'DIO-X · OUT-02 · sem vínculo'})).toBeVisible();
+  await expect(board.locator('[data-duplex-rx="901"]')).toBeVisible();
+  if(process.env.SOUL_VISUAL_SCREENSHOTS)await board.screenshot({path:process.env.SOUL_VISUAL_SCREENSHOTS+'/duplex-dio-confirmado.png'});
+});

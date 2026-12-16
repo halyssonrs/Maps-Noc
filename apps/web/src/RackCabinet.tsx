@@ -26,7 +26,7 @@ function SchematicChassis({ kind, ports, selectedPortId }: { kind: Asset['kind']
 }
 
 type Point = { x: number; y: number };
-type PanelCord = { id: number; a: number; b: number; y: number; z: number };
+type PanelCord = { id: number; a: number; b: number; duplex?: boolean; y: number; z: number };
 
 // Layout offsets are measured before the cabinet's 3D transform.
 function panelOffset(element: HTMLElement, panel: HTMLElement): Point | undefined {
@@ -78,7 +78,7 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
   const fallbackX = Math.min(22, width * .13);
   const hasSelection = cords.some(cord => cord.id === selectedLinkId);
   return <svg className="rack-cabinet-cords" data-highlight-active={hasSelection} viewBox={`0 0 ${width} ${height}`} aria-hidden={onFlow?undefined:true}>
-    {cords.map(({ id, a, b, y, z }, index) => {
+    {cords.map(({ id, a, b, duplex, y, z }, index) => {
       const start = sockets.get(a) ?? { x: fallbackX, y };
       const end = sockets.get(b) ?? { x: fallbackX, y: z };
       const lane = Math.min(width - 4, Math.max(start.x, end.x) + Math.min(width * .24, 25 + (index % 7) * 7));
@@ -88,7 +88,7 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
       return <g key={id} data-cord-selected={id === selectedLinkId}>
         <path className="rack-cabinet-cord-outline" d={route} vectorEffect="non-scaling-stroke" />
         <path data-cabinet-cord={id} data-active={id === selectedLinkId} data-flow-state={flow?.state} d={route} vectorEffect="non-scaling-stroke" />
-        <FlowPulses flow={flow} d={route} enabled={Boolean(animate)} />
+        <FlowPulses flow={flow} d={route} enabled={Boolean(animate) && !duplex} />
         {flow&&onFlow&&<path d={route} data-flow-hit={id} role="button" tabIndex={0} aria-label={`Tráfego: ${flow.a} ↔ ${flow.b}`}
           onClick={()=>onFlow(id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFlow(id);}}}/>}
         {sockets.has(a) && <circle cx={start.x} cy={start.y} r="2.4" />}
@@ -143,7 +143,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
     if (link.kind === 'split') return [];
     const from = portAssets.get(link.upstream_port_id), to = portAssets.get(link.downstream_port_id);
     const y = from == null ? undefined : centers.get(from), z = to == null ? undefined : centers.get(to);
-    return from !== to && y !== undefined && z !== undefined ? [{ id: link.id, a: link.upstream_port_id, b: link.downstream_port_id, y, z }] : [];
+    return from !== to && y !== undefined && z !== undefined ? [{ id: link.id, a: link.upstream_port_id, b: link.downstream_port_id, duplex: link.secondary_dio_port_id != null, y, z }] : [];
   });
   const front = face === 'front';
   const fullCount = placements.reduce((total, placement) => total + placement.height, 0);

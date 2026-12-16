@@ -143,7 +143,7 @@ def port_detail(db: Connection, port_id: int):
         ).fetchone()
     families = module_families(port, asset)
     profiles = db.execute(
-        """SELECT code, label, family, form_factor, variant, commercial FROM noc.transceiver_profile
+        """SELECT code, label, family, form_factor, variant, commercial, nominal_reach_m FROM noc.transceiver_profile
            WHERE family = ANY(%s) ORDER BY family, form_factor, label""", (families,),
     ).fetchall() if families else []
     return {

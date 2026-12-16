@@ -347,6 +347,18 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 55) AS port_traf
     \ir /opt/soul/migrations/055_port_traffic.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 56) AS duplex_dio_upgraded \gset
+\if :duplex_dio_upgraded
+\else
+    \ir /opt/soul/migrations/056_duplex_dio.sql
+\endif
+
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 57) AS transceiver_reach_upgraded \gset
+\if :transceiver_reach_upgraded
+\else
+    \ir /opt/soul/migrations/057_transceiver_reach.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

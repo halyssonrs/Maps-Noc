@@ -145,6 +145,7 @@ export interface TransceiverProfile {
   form_factor: string;
   variant: string | null;
   commercial: boolean;
+  nominal_reach_m?: number | null;
 }
 
 export interface OnuRxSample {
@@ -274,6 +275,7 @@ export interface InventoryLink {
   kind: LinkKind;
   fiber_id: number | null;
   cord_template_id?: number | null;
+  secondary_dio_port_id?: number | null;
   cord_model_name?: string | null;
   continuous?: boolean;
   splice_in_edge_id?: number | null;

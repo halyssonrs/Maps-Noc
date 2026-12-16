@@ -159,7 +159,7 @@ SNAPSHOT_QUERIES = {
                     FROM noc.access_service s LEFT JOIN noc.catalog_type_code t ON t.kind = 'service'
                     WHERE s.customer_id IS NOT NULL ORDER BY s.code""",
     "links": """SELECT e.id, e.upstream_port_id, e.downstream_port_id, e.kind, e.fiber_id, e.notes,
-                        e.splice_in_edge_id, e.splice_out_edge_id, e.continuous, e.cord_template_id, cord.name AS cord_model_name
+                        e.splice_in_edge_id, e.splice_out_edge_id, e.continuous, e.cord_template_id, e.secondary_dio_port_id, cord.name AS cord_model_name
                  FROM noc.optical_edge e
                  LEFT JOIN noc.equipment_template cord ON cord.id = e.cord_template_id
                  JOIN noc.port up ON up.id = e.upstream_port_id
@@ -776,8 +776,8 @@ def register_link(data: LinkCreate, db: Database, *, rack_patch=False):
     if data.fiber_id is not None:
         validate_fiber_endpoints(db, data.fiber_id, data.upstream_port_id, data.downstream_port_id)
     return db.execute(
-        """INSERT INTO noc.optical_edge (upstream_port_id, downstream_port_id, kind, fiber_id, notes, cord_template_id)
-           VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
+        """INSERT INTO noc.optical_edge (upstream_port_id, downstream_port_id, kind, fiber_id, notes, cord_template_id, secondary_dio_port_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (
             data.upstream_port_id,
             data.downstream_port_id,
@@ -785,6 +785,7 @@ def register_link(data: LinkCreate, db: Database, *, rack_patch=False):
             data.fiber_id,
             data.notes,
             data.cord_template_id,
+            data.secondary_dio_port_id,
         ),
     ).fetchone()
 

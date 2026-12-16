@@ -962,3 +962,16 @@ Os modelos de timeline, topologia, inspetor, matriz PON, fluxo e tela
 dividida usam o sufixo `Model`. O verificador de nomes roda antes do
 TypeScript no build, inclusive em Linux, e o TypeScript exige grafia
 consistente. Os contratos de API e banco permanecem inalterados.
+
+### Duas posições no DIO e alcance dos módulos
+
+O cordão duplex de uma interface ativa termina em duas posições ópticas
+distintas da mesma face do DIO/ODF, identificadas como TX e RX. A segunda
+posição é uma reserva física da mesma ligação; não representa uma
+segunda interface ativa nem cria evidência de serviço ou potência.
+A face traseira mantém continuidade independente para cada fibra.
+O catálogo distingue alcance nominal documentado de orçamento óptico,
+compatibilidade, FEC e potência medida. Os perfis existentes são
+preservados; nenhuma medição ou conexão existente é inventada.
+
+[Contrato duplex](duplex-dio.md) · [Alcance nominal](alcance-modulos-opticos.md).

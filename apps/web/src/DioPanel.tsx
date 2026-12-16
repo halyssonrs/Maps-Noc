@@ -55,6 +55,13 @@ function DioDevice({ data, dio, devices, onDevice, onReload }: { data: Inventory
   function describe(port: Port | undefined, side: 'in'|'out') {
     if (!port) return 'Não cadastrada';
     const link = (side === 'in' ? front : rear).get(port.id);
+    const rx = outside.find(edge => edge.secondary_dio_port_id === port.id);
+    if (rx) {
+      const a = data.ports.find(p => p.id === rx.upstream_port_id);
+      const z = data.ports.find(p => p.id === rx.downstream_port_id);
+      const peer = a?.asset_id === dio.id ? z : a;
+      return peer ? `RX · ${portLabel(peer,data)}` : 'RX reservado';
+    }
     if (!link) return 'Livre';
     const fiber = link.fiber_id == null ? undefined : fiberById.get(link.fiber_id);
     const cable = fiber && data.cables.find(c => c.id === fiber.cable_id);

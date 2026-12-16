@@ -11,7 +11,7 @@ def lock_topology(db):
 
 def read_port(db, port_id: int):
     port = db.execute(
-        """SELECT p.id, p.asset_id, p.kind, p.direction, p.editor_fiber_id, a.mount_id,
+        """SELECT p.id, p.label, p.asset_id, p.kind, p.direction, p.editor_fiber_id, a.mount_id,
                   a.kind AS asset_kind, a.cto_capacity, a.site_id, p.module_profile_code, p.connector, p.media, p.technology
            FROM noc.port p JOIN noc.asset a ON a.id = p.asset_id WHERE p.id = %s AND a.deleted_at IS NULL""",
         (port_id,),
@@ -61,12 +61,12 @@ def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
                JOIN noc.port u ON u.id=e.upstream_port_id
                JOIN noc.port d ON d.id=e.downstream_port_id
                JOIN noc.asset a ON a.id=u.asset_id
-               WHERE (e.upstream_port_id = ANY(%s) OR e.downstream_port_id = ANY(%s))
+               WHERE (e.upstream_port_id = ANY(%s) OR e.downstream_port_id = ANY(%s) OR e.secondary_dio_port_id = ANY(%s))
                AND NOT (u.asset_id=d.asset_id AND u.direction='in' AND d.direction='out'
                         AND ((e.kind='patch' AND a.kind IN ('dio','odf','cto','splice')
                               AND u.kind='optical' AND d.kind='optical')
                              OR (e.kind='split' AND a.kind IN ('splitter','dio')))) LIMIT 1""",
-            ([up["id"], down["id"]], [up["id"], down["id"]]),
+            ([up["id"], down["id"]], [up["id"], down["id"]], [up["id"], down["id"]]),
         ).fetchone():
             raise HTTPException(409, "Uma das portas já tem uma ligação registrada.")
     if not valid:
@@ -97,6 +97,31 @@ def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
              and (a["module"] or b["module"]))):
         if (data.cord_template_id is None and a["medium"] == "optical" and (a["module"] or b["module"])) or not compatible(a,b,cord_profile):
             raise HTTPException(422, "Cabeamento incompatível ou não comprovado. Confira módulo, conectores, mídia e modelo de cabo nas duas pontas.")
+
+    panels = ("dio", "odf")
+    panel = up if up["asset_kind"] in panels else down if down["asset_kind"] in panels else None
+    active = down if panel is up else up
+    panel_duplex = panel is not None and cord_profile and cord_profile["form"] == "DUPLEX"
+    rx_id = data.secondary_dio_port_id
+    if panel_duplex:
+        from .dio_panel import position_number
+        if panel["direction"] not in ("in", "out"):
+            raise HTTPException(422, "Identifique a face e a posição numerada do DIO/ODF antes de ligar o duplex.")
+        if active["asset_kind"] not in ("switch", "router", "olt", "server", "equipment") or active["kind"] != "optical":
+            raise HTTPException(422, "O cordão duplex no DIO/ODF exige uma interface óptica ativa na outra ponta.")
+        if not rx_id:
+            raise HTTPException(422, "Selecione duas posições distintas no DIO/ODF: uma para TX e outra para RX.")
+        rx = read_port(db, rx_id)
+        tx_position = position_number(panel["label"], panel["direction"])
+        rx_position = position_number(rx["label"], rx["direction"])
+        if (not tx_position or not rx_position or tx_position == rx_position
+                or rx["asset_id"] != panel["asset_id"] or rx["kind"] != "optical"
+                or rx["direction"] != panel["direction"] or rx["editor_fiber_id"] is not None
+                or endpoint(rx)["connector"] != endpoint(panel)["connector"]
+                or not compatible(endpoint(active), endpoint(rx), cord_profile)):
+            raise HTTPException(422, "Escolha uma posição RX óptica compatível no mesmo DIO/ODF e na mesma face.")
+    elif rx_id is not None:
+        raise HTTPException(422, "A segunda posição é exclusiva de um cordão duplex entre equipamento ativo e DIO/ODF.")
 
     cycle = db.execute(
         """WITH RECURSIVE descendants(port_id) AS (

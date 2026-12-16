@@ -8,7 +8,7 @@ export interface CablingModel {
   medium:'optical'|'ethernet'; mode:string|null; form:string|null; a:string|null; z:string|null; speed:number|null;
 }
 const legacy = (port:Port):CablingEndpoint => ({
-  medium:port.kind==='ethernet'?'ethernet':'optical',mode:null,form:null,connector:null,speed:null,module:false,
+  medium:port.kind==='ethernet'?'ethernet':'optical',mode:port.kind==='pon'?'OS2':null,form:port.kind==='pon'?'SIMPLEX':null,connector:null,speed:null,module:false,
   issue:port.module_profile_code?'Atualize a API para validar o módulo selecionado.':null,
 });
 export function cableEndpoint(port:Port):CablingEndpoint {return port.cabling??legacy(port);}

@@ -5,6 +5,7 @@ import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
 import { PortLed, portLedState, ledLabels, type PortLeds } from './PortLed';
+import { dioPosition } from './dioTopology';
 import { cableEndpoint, cordCompatible, isCableModel } from './cabling';
 import { rackPortPair, isRackInternalPassThrough, type RackMedium } from './rackPortCompatibility';
 
@@ -21,6 +22,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   const [modelId, setModelId] = useState('');
   const [modelQuery, setModelQuery] = useState('');
   const [fromId, setFromId] = useState<number | null>(null);
+  const [rxId, setRxId] = useState('');
   const [toId, setToId] = useState<number | null>(null);
   const [inspectedId, setInspectedId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
@@ -50,12 +52,12 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   const rackLinks = physicalLinks.filter(link => link.kind !== 'split' &&
     (shownPorts.has(link.upstream_port_id) || shownPorts.has(link.downstream_port_id)));
   const drawable = rackLinks.filter(link => shownPorts.has(link.upstream_port_id) && shownPorts.has(link.downstream_port_id));
-  const occupied = useMemo(() => new Set(physicalLinks.flatMap(link => [link.upstream_port_id, link.downstream_port_id])), [physicalLinks]);
+  const occupied = useMemo(() => new Set(physicalLinks.flatMap(link => [link.upstream_port_id, link.downstream_port_id, link.secondary_dio_port_id ?? -1])), [physicalLinks]);
   const models = data.equipment_templates.filter(t => isCableModel(t,medium));
   const from = fromId == null ? undefined : portById.get(fromId);
   const to = toId == null ? undefined : portById.get(toId);
   const inspected = inspectedId == null ? undefined : portById.get(inspectedId);
-  const inspectedLinks = rackLinks.filter(link => link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId);
+  const inspectedLinks = rackLinks.filter(link => link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId || link.secondary_dio_port_id === inspectedId);
   const label = (port?: Port) => port ? `${assetById.get(port.asset_id)?.code ?? 'Equipamento'} · ${port.label}` : '—';
   const candidates = models.filter(item=>!from||cordCompatible(from,to,item));
   const model = candidates.find(t => String(t.id) === modelId);
@@ -67,11 +69,21 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     return (legacyCopper?cordCompatible(a,b,undefined):models.some(m=>cordCompatible(a,b,m))) ? physical : undefined;
   }
   const selected = from && to && pair(from, to);
+  const isPanel = (port: Port) => ['dio','odf'].includes(assetById.get(port.asset_id)?.kind ?? '');
+  const panel = from && to ? isPanel(from) ? from : isPanel(to) ? to : undefined : undefined;
+  const active = panel?.id === from?.id ? to : from;
+  const duplex = model?.cabling?.form === 'DUPLEX' && Boolean(panel);
   const configured = legacyCopper || Boolean(model);
   const freePorts = [...portsByDevice.values()].flat().filter(port => !occupied.has(port.id));
+  const rxOptions = duplex && panel && active && !isPanel(active) && dioPosition(panel) ? freePorts.filter(port =>
+    port.asset_id === panel.asset_id && port.direction === panel.direction
+    && Boolean(dioPosition(port)) && dioPosition(port) !== dioPosition(panel)
+    && cableEndpoint(port).connector === cableEndpoint(panel).connector
+    && cordCompatible(active, port, model)) : [];
+  const rx = rxOptions.find(port => String(port.id) === rxId);
   const canStart = (port: Port) => !cableEndpoint(port).issue && freePorts.some(other => rackPortPair(port,other,assetById.get(port.asset_id),assetById.get(other.asset_id),medium));
   const canSave = Boolean(configured && from && to && selected && cordCompatible(from,to,model) && shownPorts.has(from.id) && shownPorts.has(to.id)
-    && !occupied.has(from.id) && !occupied.has(to.id));
+    && !occupied.has(from.id) && !occupied.has(to.id) && (!duplex || Boolean(rx)));
 
   useLayoutEffect(() => {
     const el = board.current;
@@ -102,10 +114,11 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
             C ${rail} ${last.y}, ${rail} ${last.y}, ${last.x} ${last.y}`;
   }
 
-  function reset() { setFromId(null); setToId(null); setNotes(''); }
+  function reset() { setFromId(null); setToId(null); setRxId(''); setNotes(''); }
 
   function selectPort(port: Port) {
     setInspectedId(port.id);
+    setRxId('');
     setFailure('');
     setMessage('');
     if (occupied.has(port.id)) return;
@@ -128,7 +141,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     try {
       await requestInventory('/rack-links', { method: 'POST', body: JSON.stringify({
         kind: 'patch', upstream_port_id: selected[0].id, downstream_port_id: selected[1].id,
-        cord_template_id: model?.id ?? null, fiber_id: null, notes: notes.trim(),
+        cord_template_id: model?.id ?? null, secondary_dio_port_id: rx?.id ?? null, fiber_id: null, notes: notes.trim(),
       }) });
       reset();
       setModelId('');
@@ -145,7 +158,13 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   }
 
   const preview = from && to && canSave ? cablePath(from.id, to.id, drawable.length) : '';
-  const palette = drawable.map((link, i) => ({ link, path: cablePath(link.upstream_port_id, link.downstream_port_id, i) }));
+  const rxPreview = preview && duplex && active && rx ? cablePath(active.id, rx.id, drawable.length + 1) : '';
+  const palette = drawable.map((link, i) => {
+    const rx = link.secondary_dio_port_id == null ? undefined : portById.get(link.secondary_dio_port_id);
+    const activeId = rx?.asset_id === portById.get(link.upstream_port_id)?.asset_id ? link.downstream_port_id : link.upstream_port_id;
+    return { link, path: cablePath(link.upstream_port_id, link.downstream_port_id, i),
+      activeId, rxPath: rx ? cablePath(activeId, rx.id, i + 1) : '' };
+  });
   return <section className="rack-wiring" aria-label="Editor de cabeamento do rack">
     <header className="rack-wire-title">
       <div><h3><Cable size={18} /> Cabeamento do rack</h3>
@@ -161,7 +180,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
       {!legacyCopper && <><label>Buscar modelo<input value={modelQuery} onChange={e => setModelQuery(e.target.value)}
         placeholder="Ex.: SC-APC ou LC-UPC" /></label>
       <label>Modelo do cordão<select value={model?modelId:''} disabled={pending} onChange={e => {
-        setModelId(e.target.value); setFailure(''); setMessage('');
+        setModelId(e.target.value); setRxId(''); setFailure(''); setMessage('');
       }}>
         <option value="">Selecione no catálogo</option>
         {filteredModels.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -201,16 +220,24 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
         </li>)}
       </ul>
       <svg className="rack-wire-paths" aria-hidden={onFlow?undefined:true}>
-        {palette.filter(entry => entry.path).map(({ link, path }) => {
+        {palette.filter(entry => entry.path).map(({ link, path, rxPath, activeId }) => {
           const flow=flows?.get(link.id);
+          const txForward = activeId === link.upstream_port_id;
+          const duplex = link.secondary_dio_port_id != null;
+          const txFlow = flow && duplex ? {...flow, forward: txForward ? flow.forward : null,
+            reverse: txForward ? null : flow.reverse} : flow;
+          const rxFlow = flow && duplex ? {...flow, forward: null, reverse: txForward ? flow.reverse : flow.forward} : undefined;
           return <g key={link.id}><path d={path} data-wire-link={link.id} data-flow-state={flow?.state}
             data-active={link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId}/>
-            <FlowPulses flow={flow} d={path} enabled={Boolean(animate)}/>
+            {rxPath && <path d={rxPath} data-duplex-rx={link.id} data-flow-state={flow?.state} data-active={link.secondary_dio_port_id === inspectedId}/>}
+            <FlowPulses flow={txFlow} d={path} enabled={Boolean(animate)}/>
+            {rxPath && <FlowPulses flow={rxFlow} d={rxPath} enabled={Boolean(animate)}/>}
             {flow&&onFlow&&<path d={path} data-flow-hit={link.id} role="button" tabIndex={0}
               aria-label={`Tráfego: ${flow.a} ↔ ${flow.b}`} onClick={()=>onFlow(link.id)}
               onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFlow(link.id);}}}/>}</g>;
           })}
         {preview && <path data-wire-draft="true" d={preview} />}
+        {rxPreview && <path data-wire-draft="true" data-duplex-rx-draft="true" d={rxPreview} />}
       </svg>
     </div> : <p className="rack-wire-note">Nenhum equipamento com posição nesta face do rack.</p>}
     {rackLinks.length > drawable.length && <p className="rack-wire-note">Ligações para outra face ou outro equipamento aparecem nos detalhes da porta, sem desenhar um trajeto presumido.</p>}
@@ -221,15 +248,35 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
         <p>Módulo óptico: {inspected.module_profile_label ?? 'Não informado'}{inspected.module_part_number && ` · ${inspected.module_part_number}`}</p>
         {onConfigureModule && <button type="button" className="inv-secondary" onClick={() => onConfigureModule(inspected.id)}>Selecionar módulo óptico</button>}
       </>}
+      {isPanel(inspected) && inspected.kind === 'optical' && onConfigureModule &&
+        <button type="button" className="inv-secondary" onClick={() => onConfigureModule(inspected.id)}>Editar conector do DIO/ODF</button>}
+      {isPanel(inspected) && inspected.kind === 'optical' && !cableEndpoint(inspected).connector &&
+        <p>Informe o conector físico e o polimento para filtrar cordões de módulos configurados.</p>}
       {portLedState(leds, inspected) && <p>Estado Zabbix: {ledLabels[portLedState(leds, inspected)!]}{leds.mode === 'demo' ? ' (simulado)' : ''}</p>}
       {inspectedLinks.length ? <ul>{inspectedLinks.map(link => {
-        const peer = portById.get(link.upstream_port_id === inspected.id ? link.downstream_port_id : link.upstream_port_id);
-        return <li key={link.id}>{label(peer)} · {link.cord_model_name ?? (link.kind === 'fiber' ? 'Fibra cadastrada' : inspected.kind === 'ethernet' ? 'Cabo Ethernet' : 'Jumper registrado')}</li>;
+        const rx = link.secondary_dio_port_id == null ? undefined : portById.get(link.secondary_dio_port_id);
+        const first = portById.get(link.upstream_port_id), last = portById.get(link.downstream_port_id);
+        const peer = rx?.id === inspected.id ? (rx.asset_id === first?.asset_id ? last : first)
+          : first?.id === inspected.id ? last : first;
+        const incomplete = !rx && link.cord_template_id != null &&
+          models.some(m => m.id === link.cord_template_id && m.cabling?.form === 'DUPLEX') &&
+          Boolean(first && isPanel(first) || last && isPanel(last));
+        return <li key={link.id}>{label(peer)}{rx && ` · RX: ${label(rx)}`}{incomplete && ' · Duplex antigo: RX não documentado'} · {link.cord_model_name ?? (link.kind === 'fiber' ? 'Fibra cadastrada' : inspected.kind === 'ethernet' ? 'Cabo Ethernet' : 'Jumper registrado')}</li>;
       })}</ul> : <p>Sem ligação registrada.</p>}
     </div>}
     {from && <div className="rack-wire-confirm">
       <strong>{label(from)} → {label(to)}</strong>
       <p>{medium === 'optical' ? 'Confira conectores, polimento e polaridade.' : 'Confira os conectores e o meio das duas portas.'} O traçado no rack é esquemático.</p>
+      {duplex && <><p>TX: {label(panel)}. Selecione uma segunda posição livre na mesma face para RX.</p>
+        <label>Posição RX no DIO/ODF<select value={rx ? rxId : ''} disabled={pending || !rxOptions.length}
+          onChange={e => { setRxId(e.target.value); setFailure(''); }}>
+          <option value="">Selecione a segunda posição</option>
+          {rxOptions.map(port => <option key={port.id} value={port.id}>{port.label}</option>)}
+        </select></label>
+        {!rxOptions.length && <p role="status">Não há segunda posição numerada livre com conector compatível na mesma face.</p>}
+      </>}
+      {from && to && panel && !cableEndpoint(panel).connector &&
+        <p role="status">Selecione a porta do DIO/ODF e use Editar conector do DIO/ODF para registrar o conector real.</p>}
       <label>Documentação opcional<input value={notes} disabled={pending} maxLength={8000}
         onChange={e => setNotes(e.target.value)} placeholder="Ex.: comprimento ou identificação do cordão" /></label>
       <div><button type="button" className="inv-secondary" onClick={reset} disabled={pending}><X size={15} /> Limpar seleção</button>

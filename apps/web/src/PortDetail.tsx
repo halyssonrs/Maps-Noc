@@ -145,6 +145,7 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
       <section className="inv-record" aria-label="Resumo óptico">
         <div className="inv-record-title"><strong>{port.technology.toUpperCase()} · {port.media.toUpperCase()}</strong></div>
         {moduleProfiles.length > 0 && <p>Módulo óptico <strong>{installed?.label ?? 'Não informado'}</strong>
+          {installed?.nominal_reach_m && <> · até {installed.nominal_reach_m / 1000} km nominal</>}
           {port.module_part_number && <> · {port.module_part_number}</>}</p>}
         <p>Conector <strong>{port.connector ?? '—'}</strong> · classe <strong>{port.tx_class ?? '—'}</strong></p>
         <p>TX <strong>{fmt(port.tx_power_dbm)} dBm</strong> · RX configurado <strong>{fmt(port.rx_power_dbm)} dBm</strong></p>
@@ -191,14 +192,14 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
                 ...(current.module_profile_code !== code ? {module_part_number: null} : {})} : current);
             }}>
               <option value="">Não informado / sem módulo documentado</option>
-              {filteredProfiles.map(profile => <option key={profile.code} value={profile.code}>{profile.label}</option>)}
+              {filteredProfiles.map(profile => <option key={profile.code} value={profile.code}>{profile.label}{profile.nominal_reach_m ? ` · até ${profile.nominal_reach_m / 1000} km nominal` : ''}</option>)}
             </select></label>
             <label>Fabricante, modelo ou P/N<input disabled={!form.module_profile_code} maxLength={160}
               value={form.module_part_number ?? ''} onChange={e => update('module_part_number', e.target.value || null)}
               placeholder="Ex.: código da etiqueta do transceptor" /></label>
           </div>
           {selectedModule?.commercial && <p role="note" className="pop-warning">Designação comercial: confirme a ficha técnica do fabricante. Não é uma classe ou alcance garantido pelo Maps NOC.</p>}
-          <p className="inv-muted">Seleção documental, não configuração do equipamento. Confirme suporte da placa/porta, versão, polaridade, comprimento de onda, conector e limites ópticos. A escolha não preenche potência, alcance ou medições.</p>
+          <p className="inv-muted">Seleção documental, não configuração do equipamento. Confirme suporte da placa/porta, versão, polaridade, comprimento de onda, conector e limites ópticos. O alcance nominal é apenas referência de catálogo. A escolha não dimensiona o enlace nem preenche potência ou medições.</p>
         </div>}
         <div className="inv-form">
           <div className="inv-grid">

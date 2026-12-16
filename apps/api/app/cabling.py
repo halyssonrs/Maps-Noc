@@ -42,9 +42,9 @@ def endpoint(port):
         speed = SPEEDS.get(parts[1]) if len(parts) >= 2 else None
         variant = parts[2] if len(parts) == 3 else None
         result["speed"] = speed
-        if variant in LC_SM:
+        if variant in LC_SM or variant in ("DUPLEX20", "DUPLEX60", "DUPLEX100"):
             result.update(mode="OS2", form="DUPLEX", connector="LC-UPC")
-        elif variant == "BIDI":
+        elif variant in ("BIDI", "BIDI20", "BIDI60", "BIDI100"):
             result.update(mode="OS2", form="SIMPLEX", connector="LC-UPC")
         elif variant in ("SX","SR"):
             result.update(mode="MMF", form="DUPLEX", connector="LC-UPC")
@@ -56,6 +56,11 @@ def endpoint(port):
             result["issue"] = "Selecione uma variante de módulo com interface óptica conhecida."
         if actual_connector and actual_connector != result["connector"]:
             result["issue"] = "Conector cadastrado diverge da referência do módulo; revise a ficha."
+        return result
+    # A GPON/XGS-PON feeder uses one SMF strand even when the legacy
+    # inventory has not yet recorded its optical module or connector.
+    if port.get("kind") == "pon" and not profile:
+        result.update(mode="OS2", form="SIMPLEX")
         return result
     # Historical ports often have defaults, so don't infer a module or polishing
     # from media alone. Explicit connector constrains the corresponding end.

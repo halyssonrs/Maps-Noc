@@ -249,7 +249,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
   const patchDownstream = selectedUpstreamAsset && isPatchAsset(selectedUpstreamAsset)
     ? data.ports.filter((port) => port.asset_id === selectedUpstreamAsset.id && port.direction === 'out' && port.kind === 'optical')
     : [];
-  const linkedPortIds = new Set(externalLinks(data).flatMap(link => [link.upstream_port_id, link.downstream_port_id]));
+  const linkedPortIds = new Set(externalLinks(data).flatMap(link => [link.upstream_port_id, link.downstream_port_id, link.secondary_dio_port_id ?? -1]));
   const cordFrom = popAssets.filter(a => a.kind === 'olt').flatMap(a => portsOf(a.id))
     .filter(port => opticalOltOutput(port) && !linkedPortIds.has(port.id));
   const cordTo = popAssets.filter(a => a.kind === 'dio' || a.kind === 'odf').flatMap(a => portsOf(a.id))
@@ -257,7 +257,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
       && port.editor_fiber_id == null && !linkedPortIds.has(port.id));
   const cordStart = data.ports.find(p=>String(p.id)===linkForm.upstream_port_id);
   const cordEnd = data.ports.find(p=>String(p.id)===linkForm.downstream_port_id);
-  const cordModels = data.equipment_templates.filter(t=>isCableModel(t,'optical')&&(!cordStart||cordCompatible(cordStart,cordEnd,t)));
+  const cordModels = data.equipment_templates.filter(t=>isCableModel(t,'optical')&&t.cabling?.form!=='DUPLEX'&&(!cordStart||cordCompatible(cordStart,cordEnd,t)));
   const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
   const opticalSheet = useMemo(() => tab === 'esquema' ? popSchematic(data, siteId) : null, [tab, data, siteId]);
   const netboxLayout = data.rack_layouts?.find(layout => layout.rack_id === activeRack?.id);

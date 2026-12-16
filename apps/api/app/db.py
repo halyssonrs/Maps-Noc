@@ -25,6 +25,7 @@ def database(request: Request):
             yield connection
     except (psycopg.errors.UniqueViolation, psycopg.errors.ExclusionViolation) as error:
         conflicts = {
+            "connected_duplex_port": "Remova o vínculo duplex antes de editar os dados físicos da porta.",
             "asset_code_key": "Este código de equipamento já está em uso, inclusive na lixeira. Edite o cadastro existente, restaure-o ou informe outro código. Para OLTs, switches, CTOs, ONUs e postes, é possível deixar o código em branco.",
             "asset_mount_slot_idx": "A posição (U) escolhida já está ocupada neste rack. Escolha outra posição ou revise a montagem existente.",
         }

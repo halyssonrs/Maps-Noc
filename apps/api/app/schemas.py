@@ -386,10 +386,16 @@ class LinkCreate(InventoryModel):
     kind: Literal["fiber", "split", "patch"]
     fiber_id: Key | None = None
     cord_template_id: Key | None = None
+    secondary_dio_port_id: Key | None = None
     notes: Notes = ""
 
     @model_validator(mode="after")
     def check_fiber(self):
+        if self.secondary_dio_port_id is not None and (
+            self.kind != "patch" or self.cord_template_id is None
+            or self.secondary_dio_port_id in (self.upstream_port_id, self.downstream_port_id)
+        ):
+            raise ValueError("Selecione uma segunda posição distinta para o RX do cordão duplex.")
         if self.cord_template_id is not None and self.kind != "patch":
             raise ValueError("O modelo de cabo só pode ser usado em uma ligação física.")
         if (self.kind == "fiber") != (self.fiber_id is not None):
