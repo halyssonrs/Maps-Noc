@@ -859,3 +859,10 @@ O POP abre o editor por DIO/ODF, com cabos, tubos e fibras independentes
 da frente e dos pigtails. Registra fusão direta entre cabos distintos
 com pontas declaradas no painel, sem alterar cordões ou pares de adaptadores.
 Sem migração de banco.
+
+## Confirmação de fusões após salvar
+
+O editor confirma as fusões em uma leitura de inventário posterior ao
+salvamento. Se a tela ainda não puder confirmá-las, mantém o desenho e
+permite repetir só a consulta. O esquema do POP mostra fusões de bandeja
+sem transformá-las em portas físicas do DIO. Sem migração.

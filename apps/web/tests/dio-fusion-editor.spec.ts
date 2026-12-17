@@ -19,21 +19,38 @@ const cable = (id:number,code:string,origin_asset_id:number,destination_asset_id
 const cables = [cable(10,'CABO-A',21,20),cable(11,'CABO-B',20,22),cable(12,'PIGTAIL-TERMINADO',20,21)];
 const fibers = [{id:50,cable_id:10,strand:1,color:'#50b8ff'}, {id:51,cable_id:11,strand:2,color:'#ffa500'}, {id:52,cable_id:12,strand:1,color:'#59da9e'}];
 
-test('POP abre bandeja do DIO e salva FO 1 do cabo A com FO 2 do cabo B sem editar cordões', async ({page}) => {
+for (const scenario of ['normal', 'falha na leitura', 'resposta antiga', 'consulta anterior ao salvamento'] as const) {
+test(`Fusão do DIO fica visível após salvar e reabrir (${scenario})`, async ({page}) => {
   await page.setViewportSize({width:1440,height:960});
-  let saved = false;
-  await page.route('**/api/v1/inventory',route=>route.fulfill({json:{
-    sites:[{...base,id:1,code:'POP-DIO-TESTE',name:'POP laboratório'}], assets,cables,fibers,
-    ports:saved ? [...ports,port(70,20,'FO 1','in',50),port(71,20,'FO 2','out',51),port(72,21,'FO 1','out',50),port(73,22,'FO 2','in',51)] : ports,
-    links:saved ? [...links,edge(81,72,70,50),edge(82,71,73,51),{...edge(83,70,71),splice_in_edge_id:81,splice_out_edge_id:82}] : links,
-    ctos:[],customers:[],services:[],backbone:[],cable_templates:[],equipment_templates:[],
+  let saved = false, postCount = 0, readsAfterSave = 0, periodicUpdate = false;
+  let waitingOlderRead: (() => void) | undefined;
+  let olderReadStarted = false;
+  await page.route('**/api/v1/netbox/periodic',route=>route.fulfill({json:{
+    interval_seconds:300,pending:[],last_update:periodicUpdate ? '2026-12-17T20:00:00Z' : null,
   }}));
+  await page.route('**/api/v1/inventory',async route=>{
+    const afterWrite = saved;
+    if (scenario === 'consulta anterior ao salvamento' && periodicUpdate && !saved) {
+      olderReadStarted = true;
+      await new Promise<void>(release => { waitingOlderRead = release; });
+    }
+    if (afterWrite && ++readsAfterSave === 1 && scenario === 'falha na leitura')
+      return route.fulfill({status:503,json:{detail:'Inventário indisponível'}});
+    const includeFusion = afterWrite && !(readsAfterSave === 1 && scenario === 'resposta antiga');
+    return route.fulfill({json:{
+    sites:[{...base,id:1,code:'POP-DIO-TESTE',name:'POP laboratório'}], assets,cables,fibers,
+    ports:includeFusion ? [...ports,port(70,20,'FO 1','in',50),port(71,20,'FO 2','out',51),port(72,21,'FO 1','out',50),port(73,22,'FO 2','in',51)] : ports,
+    links:includeFusion ? [...links,edge(81,72,70,50),edge(82,71,73,51),{...edge(83,70,71),splice_in_edge_id:81,splice_out_edge_id:82}] : links,
+    ctos:[],customers:[],services:[],backbone:[],cable_templates:[],equipment_templates:[],
+  }});
+  });
   await page.route('**/api/v1/inventory/splice-editor/20',route=>{
     if (route.request().method()==='POST') {
       expect(route.request().postDataJSON()).toEqual({revision:'1:0',positions:{},actions:[
         {op:'connect',source:{kind:'fiber',fiber_id:50,remote_pending:true},target:{kind:'fiber',fiber_id:51,remote_pending:true}},
       ]});
       saved = true;
+      postCount++;
     }
     return route.fulfill({json:{revision:saved?'2:1':'1:0',positions:{}}});
   });
@@ -65,10 +82,25 @@ test('POP abre bandeja do DIO e salva FO 1 do cabo A com FO 2 do cabo B sem edit
   const list = editor.getByRole('group',{name:'Fusões e ligações'});
   await list.locator('summary').click();
   await expect(list.getByText('Fusão · Rascunho')).toBeVisible();
+  if (scenario === 'consulta anterior ao salvamento') {
+    periodicUpdate = true;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => olderReadStarted).toBe(true);
+  }
   await editor.getByRole('button',{name:'Salvar diagrama'}).click();
+  if (scenario === 'consulta anterior ao salvamento') {
+    await expect.poll(() => postCount).toBe(1);
+    waitingOlderRead?.();
+  }
+  if (scenario === 'falha na leitura' || scenario === 'resposta antiga') {
+    await expect(editor.getByRole('alert')).toContainText('O servidor aceitou o salvamento');
+    await expect(editor.getByRole('button',{name:'Salvar diagrama'})).toBeDisabled();
+    await expect(list.getByText('Fusão · Rascunho',{exact:true})).toBeVisible();
+    await editor.getByRole('button',{name:'Atualizar diagrama sem salvar de novo'}).click();
+  }
   await expect(editor.getByText('Diagrama salvo.',{exact:true})).toBeVisible();
   await expect(list).toContainText('CABO-A · FO 1 → CABO-B · FO 2');
-  if (process.env.SOUL_DIO_SCREENSHOT) await editor.screenshot({path:process.env.SOUL_DIO_SCREENSHOT});
+  if (scenario === 'normal' && process.env.SOUL_DIO_SCREENSHOT) await editor.screenshot({path:process.env.SOUL_DIO_SCREENSHOT});
   const inbound = cablesGroup.locator(':scope > details').filter({hasText:'CABO-A'});
   await inbound.locator(':scope > summary').click();
   await inbound.getByRole('button',{name:'Ver cabo CABO-A'}).click();
@@ -79,4 +111,11 @@ test('POP abre bandeja do DIO e salva FO 1 do cabo A com FO 2 do cabo B sem edit
   await editor.getByRole('button',{name:'Voltar ao POP'}).click();
   await expect(panel).toContainText('SW-LAB');
   await expect(panel).toContainText('PIGTAIL-TERMINADO · FO 1');
+  const sheet = page.getByRole('region',{name:'Esquema técnico de conexões'});
+  await expect(sheet.locator('[data-edge="edge:83"]')).toHaveCount(1);
+  await expect(sheet.getByLabel('Realçar ligação').locator('option[value="edge:83"]')).toContainText(/Fusão.*CABO-A.*FO 1.*CABO-B.*FO 2/);
+  await panel.getByRole('button',{name:'Fusões entre cabos'}).click();
+  await expect(editor.getByText('1 fusão salva',{exact:true})).toBeVisible();
+  expect(postCount).toBe(1);
 });
+}

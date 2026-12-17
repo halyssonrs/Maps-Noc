@@ -173,8 +173,8 @@ function SplitterForm({ component, templates, draftTemplate, onSave, onCancel }:
   </form>;
 }
 
-export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor', onClose, onReload, onMap, onOpenCable, onTraceFiber }: {
-  data: Inventory; box: Asset; initialView?: 'editor' | 'sheet'; initialFiberId?: number; onTraceFiber: (cableId: number, fiberId: number) => void; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
+export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor', onClose, onReload, onRefreshSaved, onMap, onOpenCable, onTraceFiber }: {
+  data: Inventory; box: Asset; initialView?: 'editor' | 'sheet'; initialFiberId?: number; onTraceFiber: (cableId: number, fiberId: number) => void; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onRefreshSaved: () => Promise<Inventory>; onMap: (steps: TraceStep[]) => void;
 }) {
   const dio = isDioFusionPanel(box);
   const [view, setView] = useState(dio ? 'editor' : initialView);
@@ -202,7 +202,9 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const [end, setEnd] = useState('');
   const guided = useRef<HTMLDetailsElement>(null);
   const pendingForm = useRef<HTMLFormElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedPending, setSavedPending] = useState<{ layout: Layout; draft: Draft } | null>(null);
+  const busy = saving || savedPending != null;
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const base = `/splice-editor/${box.id}`;
@@ -268,19 +270,43 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
     setConfirm(null); setPendingConnection(null);
   }
 
-  async function save() {
-    if (!layout || previewPositions) return;
-    setBusy(true); setError('');
+  async function confirmSaved(result: Layout, draft: Draft) {
     try {
-      // Keep manually arranged positions; unplaced cables can adapt when tubes open.
-      const positions = history.current.positions;
-      const result = await requestInventory<Layout>(base, { method: 'POST', body: JSON.stringify({ revision: layout.revision,
-        actions: history.current.actions, positions }) });
-      await onReload();
+      const snapshot = await onRefreshSaved();
+      const returnedBox = snapshot.assets.find(asset => asset.id === box.id);
+      if (!returnedBox) throw new Error('O equipamento não aparece no inventário atualizado.');
+      const persisted = spliceDiagram(snapshot, returnedBox, { ...empty, positions: result.positions });
+      const fusions = new Set(persisted.edges.filter(edge => edge.data?.label === 'Fusão')
+        .map(edge => edge.data?.fusionFibers?.join(':')));
+      if (draft.actions.some(action => action.op === 'connect' && action.source.kind === 'fiber' && action.target.kind === 'fiber' &&
+        !fusions.has(`${action.source.fiber_id}:${action.target.fiber_id}`))) {
+        throw new Error('A fusão ainda não apareceu no inventário atualizado.');
+      }
       setLayout(result); setHistory({ ...initialChanges, current: { ...empty, positions: result.positions } });
-      setNodeId(undefined); setSelectedEdge(undefined); setTrace(null); setMessage('Diagrama salvo.');
+      setSavedPending(null); setNodeId(undefined); setSelectedEdge(undefined); setTrace(null); setError(''); setMessage('Diagrama salvo.');
+    } catch {
+      setError('O servidor aceitou o salvamento, mas a tela ainda não confirmou as ligações. Tente atualizar o diagrama sem salvar novamente.');
+    }
+  }
+
+  async function save() {
+    if (!layout || previewPositions || busy) return;
+    setSaving(true); setError('');
+    try {
+      const draft = history.current;
+      const result = await requestInventory<Layout>(base, { method: 'POST', body: JSON.stringify({ revision: layout.revision,
+        actions: draft.actions, positions: draft.positions }) });
+      setSavedPending({ layout: result, draft });
+      await confirmSaved(result, draft);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Falha ao salvar o diagrama.'); }
-    finally { setBusy(false); }
+    finally { setSaving(false); }
+  }
+
+  async function retrySaved() {
+    if (!savedPending || saving) return;
+    setSaving(true); setError('');
+    try { await confirmSaved(savedPending.layout, savedPending.draft); }
+    finally { setSaving(false); }
   }
 
   function connectionProblem(connection: Partial<Pick<Connection, 'sourceHandle' | 'targetHandle'>>) {
@@ -417,7 +443,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
 
   return <section className="splice-workspace" aria-label="Editor visual de fusões ópticas">
     <header className="splice-header">
-      <button type="button" className="inv-secondary" onClick={() => { if (!dirty || window.confirm('Descartar alterações do rascunho?')) onClose(); }}><ArrowLeft size={17} /> {dio ? 'Voltar ao POP' : 'Voltar ao mapa'}</button>
+      <button type="button" className="inv-secondary" disabled={saving} onClick={() => { if (savedPending || !dirty || window.confirm('Descartar alterações do rascunho?')) onClose(); }}><ArrowLeft size={17} /> {dio ? 'Voltar ao POP' : 'Voltar ao mapa'}</button>
       <div><h1>{box.code} · {dio ? 'Fusões entre cabos' : view === 'sheet' ? 'Esquema técnico' : 'Editor de fusões'}</h1><p>{box.name}</p></div>
       <div className="inv-actions">
         {!dio && <><button type="button" className={view === 'sheet' ? 'inv-primary' : 'inv-secondary'} aria-pressed={view === 'sheet'}
@@ -523,6 +549,9 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
         {!layout && !error && <p role="status">Carregando diagrama…</p>}
         {message && <p role="status" className="inv-success">{message}</p>}
         {error && <p role="alert" className="inv-error">{error}</p>}
+        {savedPending && <button type="button" className="inv-secondary" disabled={saving} onClick={() => void retrySaved()}>
+          {saving ? 'Confirmando ligações…' : 'Atualizar diagrama sem salvar de novo'}
+        </button>}
         {edit && <SplitterForm key={edit === 'new' ? 'new' : nodeId} component={edit === 'selected' ? active : undefined} onCancel={() => setEdit(null)}
           templates={splitterTemplates} draftTemplate={edit === 'selected' && activeDraft?.op === 'add' ? activeDraft.template_id : undefined}
           onSave={(name, code, profile, template_id) => {

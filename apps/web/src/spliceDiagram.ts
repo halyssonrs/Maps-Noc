@@ -121,9 +121,9 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
       { x: isIncoming ? 15 : 1030, y: (isIncoming ? incoming++ : outgoing++) * 440 });
   }
 
-  const edges: Edge<{ pending: boolean; label: string; note?: string; references?: { source?: string; target?: string } }>[] = [];
+  const edges: Edge<{ pending: boolean; label: string; note?: string; references?: { source?: string; target?: string }; fusionFibers?: readonly [number, number] }>[] = [];
   function edge(id: string, from: End, to: End, pending = false, label = 'Ligação óptica',
-    references?: { source?: string; target?: string }, note?: string) {
+    references?: { source?: string; target?: string }, note?: string, fusionFibers?: readonly [number, number]) {
     const a = handleId(from, 'source'), z = handleId(to, 'target');
     const source = handles.get(a), target = handles.get(z);
     if (!source || !target) return;
@@ -132,7 +132,7 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
       ...(trayFusion ? {label: pending ? 'Fusão · rascunho' : 'Fusão',
         labelStyle: {fill:'#c8f7f5',fontWeight:650}, labelBgStyle: {fill:'#173140',fillOpacity:1}, labelBgPadding:[7,4] as [number,number]} : {}),
       style: { stroke: source.terminal.color ?? target.terminal.color ?? '#58d2db', strokeWidth: 2,
-        strokeDasharray: pending ? '5 4' : undefined }, data: { pending, label, references, note } });
+        strokeDasharray: pending ? '5 4' : undefined }, data: { pending, label, references, note, fusionFibers } });
   }
   function portEnd(id: number): End {
     const fiber = ports.get(id)?.editor_fiber_id;
@@ -146,9 +146,11 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
       if (down.kind === 'port') edge(`edge:${link.id}:in`, fiber, down, false, 'Terminação de fibra', undefined, link.notes);
       if (up.kind === 'port') edge(`edge:${link.id}:out`, up, fiber, false, 'Terminação de fibra', undefined, link.notes);
     } else {
+      const incoming = link.splice_in_edge_id == null ? null : links.get(link.splice_in_edge_id)?.fiber_id;
+      const outgoing = link.splice_out_edge_id == null ? null : links.get(link.splice_out_edge_id)?.fiber_id;
       edge(`edge:${link.id}`, up, down, false,
         link.continuous ? 'Passagem sem corte' : link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' : 'Emenda ou jumper',
-        { source: fiberReference(link.splice_in_edge_id), target: fiberReference(link.splice_out_edge_id) }, link.notes);
+        { source: fiberReference(link.splice_in_edge_id), target: fiberReference(link.splice_out_edge_id) }, link.notes, incoming != null && outgoing != null ? [incoming, outgoing] : undefined);
     }
   }
   draft.actions.forEach((action, index) => {

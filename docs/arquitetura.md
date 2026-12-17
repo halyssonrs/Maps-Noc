@@ -999,3 +999,13 @@ extremidade no painel correto. Uma fibra já terminada em uma porta física
 permanece visível para consulta, mas não entra em uma fusão direta adicional.
 Remover uma fusão neste editor não remove cordões, adaptadores ou terminações
 existentes. O fluxo do pigtail continua no Painel do DIO. Sem migração.
+
+### Leitura do diagrama após a gravação
+
+O editor espera uma consulta de inventário iniciada depois da confirmação
+da API, sem reaproveitar respostas que já estavam em trânsito. Confere
+as fusões pelos IDs das duas fibras antes de substituir o rascunho.
+Falha de leitura ou inventário atrasado mantém a prévia e oferece nova
+consulta sem repetir a escrita. A folha técnica do POP projeta fusões
+na bandeja do DIO diretamente entre as pontas dos cabos, usando somente
+as arestas persistidas e os seus terminais virtuais correspondentes.

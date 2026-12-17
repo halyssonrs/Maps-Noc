@@ -111,7 +111,7 @@ test('opens the CTO editor from a cable and returns to the same fiber', async ({
   await expect(diagram).toBeHidden();
   const editor = page.getByRole('region', { name: 'Editor visual de fusões ópticas' });
   await expect(editor.getByRole('heading', { level: 1 })).toContainText('CTO-TESTE');
-  await expect(editor.locator('.splice-terminal[data-focused="true"]')).toContainText('FO 1');
+  await expect(editor.locator('[data-id="c:2"] .splice-terminal[data-focused="true"]')).toContainText('FO 1');
   await editor.getByText('Selecionar terminais', { exact: true }).click();
   await editor.getByLabel('Terminal de origem').selectOption('f:201:source');
   await editor.getByLabel('Terminal de destino').selectOption('p:4:target');
@@ -294,6 +294,11 @@ test('recupera cabo sem fibras diretamente no editor e salva ligação após ren
       expect(body.revision).toBe('2:0');
       expect(body.actions).toEqual([{ op: 'connect', source: { kind: 'fiber', fiber_id: 500, remote_pending: true },
         target: { kind: 'fiber', fiber_id: 600, remote_pending: true } }]);
+      inventory.ports.push(port(90, 40, 'FO-A-REMOTA', 'out', 'optical', 500),
+        port(91, 15, 'FO-A-LOCAL', 'in', 'optical', 500), port(92, 15, 'FO-Z-LOCAL', 'out', 'optical', 600),
+        port(93, 41, 'FO-Z-REMOTA', 'in', 'optical', 600));
+      inventory.links.push(link(90, 90, 91, 'fiber', 500), link(91, 92, 93, 'fiber', 600),
+        { ...link(92, 91, 92, 'patch'), splice_in_edge_id: 90, splice_out_edge_id: 91 });
       registered = true;
       revision = '3:1';
     }

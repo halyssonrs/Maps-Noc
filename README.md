@@ -1241,3 +1241,8 @@ diagrama do cabo, use **Vincular pontas** se necessário e depois **Fusões na
 ponta A/Z** como atalho. A fusão direta na
 bandeja não usa posição numerada nem altera cordões da frente. Uma fibra
 já ligada a pigtail não pode ser reutilizada sem revisar a terminação.
+
+Se o servidor aceitar o salvamento mas a fusão ainda não aparecer,
+use **Atualizar diagrama sem salvar de novo**. Esse botão só consulta
+o inventário. Assim que confirmada, a fusão aparece na bandeja e no
+**Esquema óptico** do POP, sem ocupar uma posição de pigtail.

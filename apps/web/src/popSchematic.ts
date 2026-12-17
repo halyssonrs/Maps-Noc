@@ -39,6 +39,32 @@ export function popSchematic(data: Inventory, siteId: number): SheetDiagram {
     }
   }
 
+  // A direct weld in a DIO's tray has virtual ends, not adapter positions.
+  // Project the two saved fiber spans onto the sheet without inventing ports.
+  const allLinks = new Map(data.links.map(link => [link.id, link]));
+  const localPanels = new Set(devices.filter(a => a.kind === 'dio' || a.kind === 'odf').map(a => a.id));
+  const trayFusions = data.links.flatMap(link => {
+    if (link.kind !== 'patch' || link.splice_in_edge_id == null || link.splice_out_edge_id == null) return [];
+    const up = ports.get(link.upstream_port_id), down = ports.get(link.downstream_port_id);
+    if (!up || !down || up.asset_id !== down.asset_id || !localPanels.has(up.asset_id) ||
+        up.editor_fiber_id == null || down.editor_fiber_id == null) return [];
+    const incoming = allLinks.get(link.splice_in_edge_id), outgoing = allLinks.get(link.splice_out_edge_id);
+    if (incoming?.kind !== 'fiber' || outgoing?.kind !== 'fiber' ||
+        incoming.fiber_id !== up.editor_fiber_id || outgoing.fiber_id !== down.editor_fiber_id ||
+        incoming.downstream_port_id !== up.id || outgoing.upstream_port_id !== down.id) return [];
+    return [{ link, incoming, outgoing, a: up.editor_fiber_id, z: down.editor_fiber_id }];
+  });
+  for (const { incoming, outgoing, a, z } of trayFusions) {
+    for (const [span, id] of [[incoming, a], [outgoing, z]] as const) {
+      const cableId = fibers.get(id)?.cable_id;
+      if (cableId != null) {
+        const matches = byCable.get(cableId) ?? [];
+        if (!matches.some(link => link.id === span.id)) matches.push(span);
+        byCable.set(cableId, matches);
+      }
+    }
+  }
+
   function node(id: string, data: BoxNode['data']) {
     nodes.push({ id, type: 'optical', position: { x: 0, y: 0 }, data });
     for (const group of data.groups) for (const terminal of group.terminals) for (const side of terminal.sides) {
@@ -68,7 +94,10 @@ export function popSchematic(data: Inventory, siteId: number): SheetDiagram {
       ? cable.origin_site_id === siteId || local.has(cable.origin_asset_id ?? 0)
       : cable.destination_site_id === siteId || local.has(cable.destination_asset_id ?? 0);
     for (const end of ['A', 'Z'] as const) {
-      const matches = related.filter(l => localIds.has(end === 'A' ? l.upstream_port_id : l.downstream_port_id));
+      const matches = related.filter(l => {
+        const port = ports.get(end === 'A' ? l.upstream_port_id : l.downstream_port_id);
+        return port != null && local.has(port.asset_id);
+      });
       if (!isLocalEnd(end) && !matches.length) continue;
       const used = new Set(matches.map(l => l.fiber_id));
       const side: Side = end === 'A' ? 'target' : 'source';
@@ -105,5 +134,8 @@ export function popSchematic(data: Inventory, siteId: number): SheetDiagram {
     }
   }
 
+  for (const { link, a, z } of trayFusions) {
+    edge(`edge:${link.id}`, cableEnd(a, 'Z'), cableEnd(z, 'A'), 'Fusão', link.notes);
+  }
   return { nodes, edges, handles };
 }

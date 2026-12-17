@@ -244,7 +244,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const map = useRef<MapActions>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = useRef(0);
-  const loadingInventory = useRef<Promise<void> | null>(null);
+  const loadingInventory = useRef<Promise<Inventory> | null>(null);
   const monitoringRequest = useRef(false);
 
   useEffect(() => { if (!inventoryOpen) setGeogridPreview(null); }, [inventoryOpen]);
@@ -253,19 +253,36 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     if (geogridPreview) map.current?.fit(geogridPreview);
   }, [geogridPreview]);
 
-  const reloadInventory = useCallback(() => {
+  const readInventory = useCallback(() => {
     if (loadingInventory.current) return loadingInventory.current;
     setInventoryLoading(true);
     setInventoryError('');
-    const load = requestInventory<Inventory>('', { signal: AbortSignal.timeout(7500) })
-      .then((data) => setInventory({
+    const load = requestInventory<Inventory>('', { cache: 'no-store', signal: AbortSignal.timeout(7500) })
+      .then((data): Inventory => ({
         ...data, equipment_templates: data.equipment_templates ?? [], cable_templates: data.cable_templates ?? [],
       }))
-      .catch(() => setInventoryError('API do inventário indisponível. Inicie o perfil inventory do Docker Compose e tente novamente.'))
+      .then(data => { setInventory(data); return data; })
+      .catch(error => {
+        setInventoryError('API do inventário indisponível. Inicie o perfil inventory do Docker Compose e tente novamente.');
+        throw error;
+      })
       .finally(() => { loadingInventory.current = null; setInventoryLoading(false); });
     loadingInventory.current = load;
     return load;
   }, []);
+
+  const reloadInventory = useCallback(async () => {
+    try { await readInventory(); } catch { /* The inventory screen shows the read error. */ }
+  }, [readInventory]);
+
+  const refreshSavedDiagram = useCallback(async () => {
+    // An inventory read already in progress may predate this committed write.
+    // Let it finish; then read again and surface any error to the editor.
+    if (loadingInventory.current) {
+      try { await loadingInventory.current; } catch { /* Still request a fresh snapshot. */ }
+    }
+    return readInventory();
+  }, [readInventory]);
 
   useEffect(() => { void reloadInventory(); }, [reloadInventory]);
   const [netboxPeriodic, setNetboxPeriodic] = useState<NetBoxPeriodicStatus | null>(null);
@@ -1694,7 +1711,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
           <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}:${spliceReloadKey}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}
           onOpenCable={(id, fiberId) => { inspect({ kind: 'cable', id }); setCableView({ id, fiberId }); }}
           onTraceFiber={(id, fiberId) => setCableView({ id, fiberId, autoTrace: true })}
-          onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onMap={steps => {
+          onClose={() => setSpliceEditorId(null)} onReload={reloadInventory} onRefreshSaved={refreshSavedDiagram} onMap={steps => {
             const features = traceGeometry({ steps });
             setSpliceTrace(features); setSpliceEditorId(null); setNocOpen(false); setInventoryOpen(false); setInspectorOpen(false);
             map.current?.fit(features);
