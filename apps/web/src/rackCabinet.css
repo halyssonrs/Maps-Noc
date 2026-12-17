@@ -123,10 +123,6 @@
   overflow: hidden; padding: 0 6px; background: linear-gradient(#323a41,#151b21 55%,#20262c); border: 1px solid #666f76; border-radius: 1px;
 }
 .rack-cabinet-vents { flex: 1 1 22%; align-self: stretch; margin-block: 3px; background: repeating-linear-gradient(90deg,#0a0e11 0 3px,#657077 4px 5px); opacity: .8; }
-.rack-cabinet-sockets { min-width: 0; flex: 3 1 78%; overflow: hidden; display: flex; align-items: center; gap: 3px; }
-.rack-cabinet-sockets i { border: 1px solid #889ba1; height: min(9px, calc(var(--rack-u) * .36)); width: min(11px, calc(var(--rack-u) * .32)); flex: 0 0 min(11px, calc(var(--rack-u) * .32)); background: #071016; box-shadow: inset 0 -2px #283f49; }
-.rack-cabinet-sockets i[data-port-kind="pon"] { border-color: #7793bd; }
-.rack-cabinet-sockets i[data-port-kind="optical"] { border-color: #8ba9a0; }
 .rack-cabinet-blocked { flex: 1 1 100%; }
 .rack-cabinet-device-label {
   pointer-events: none; position: absolute; z-index: 1; left: 13px; top: 2px;
@@ -169,6 +165,8 @@
 }
 .port-live-led[data-led-state="online"] {
   background: #53ff56; box-shadow: 0 0 5px #39fa45, 0 0 0 1px #3eaf62;
+}
+.port-live-led[data-led-state="online"][data-led-activity="true"] {
   animation: rack-link-led-pulse 1.35s ease-in-out infinite;
 }
 .port-live-led[data-led-state="offline"] {
@@ -179,15 +177,22 @@
   50% { opacity: .28; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .port-live-led[data-led-state="online"] { animation: none; }
+  .port-live-led[data-led-state="online"][data-led-activity="true"] { animation: none; }
 }
-.rack-cabinet-led-strip {
-  position: absolute; z-index: 3; right: 9px; bottom: 1px;
-  max-width: calc(100% - 18px); display: flex; flex-wrap: wrap; justify-content: flex-end;
-  gap: 3px; padding: 2px 4px; border-radius: 2px;
-  background: #080e15e8; border: 1px solid #56616a;
+.rack-cabinet-port-strip {
+  position: absolute; z-index: 3; left: 10px; right: 10px; bottom: 1px;
+  display: flex; align-items: center; gap: 2px; overflow: hidden;
 }
-.rack-cabinet-led-strip .port-live-led { width: clamp(4px, calc(var(--rack-u) * .2), 7px); height: clamp(4px, calc(var(--rack-u) * .2), 7px); }
+.rack-cabinet-port-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 3px;
+  flex: 0 0 auto; max-width: 100%; min-width: 0; padding: 1px 3px;
+  border: 1px solid #677884; border-radius: 2px; color: #eff6fb;
+  background: #101922; font-size: clamp(7px, calc(var(--rack-u) * .25), 9px); line-height: 1;
+}
+.rack-cabinet-port-chip[data-socket-selected="true"] { border-color: #ffdb8b; }
+.rack-cabinet-port-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.rack-cabinet-jack { width: 6px; height: 6px; border: 1px solid #98b3be; flex: none; background: #0a1117; }
+.rack-cabinet-port-chip .port-live-led { width: 6px; height: 6px; }
 .rack-led-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: 12px; color: var(--muted); }
 .rack-led-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .rack-led-legend .port-live-led { animation: none; }
@@ -198,7 +203,6 @@
 
 .rack-cabinet-device[aria-pressed="true"] { outline: 2px solid #78ebef; outline-offset: -2px; }
 .rack-cabinet-device[data-rack-peer="true"]:not([aria-pressed="true"]) { outline: 2px dashed #ffd278; outline-offset: -2px; }
-.rack-cabinet-sockets i[data-socket-selected="true"] { border-color: #fff1b9; background: #9b7428; }
 .rack-cabinet-cords[data-highlight-active="true"] g[data-cord-selected="false"] { opacity: .26; }
 .rack-cabinet-cords path[data-active="true"] { stroke: #ffd278; stroke-width: 3.5; }
 .rack-cabinet-cords g[data-cord-selected="true"] circle { fill: #ffeca9; }

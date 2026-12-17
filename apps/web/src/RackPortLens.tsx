@@ -1,6 +1,6 @@
 import { Cable, Cpu, PanelTop, X, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ledLabels, PortLed, portLedState, type PortLeds } from './PortLed';
+import { ledLabels, PortLed, portLedState, portHasTraffic, type PortLeds } from './PortLed';
 import type { Asset, Port } from './inventory';
 import { rackFaceLabel, type RackFace, type rackInspection } from './rackInspection';
 import './rackPortLens.css';
@@ -8,10 +8,10 @@ import './rackPortLens.css';
 const kinds = { pon: 'PON', optical: 'Óptica', ethernet: 'Ethernet' };
 type Link = ReturnType<ReturnType<typeof rackInspection>['linksFor']>[number];
 
-export function RackPortLens({ asset, face, ports, selected, selectedLink, links, leds,
+export function RackPortLens({ asset, face, ports, selected, selectedLink, links, leds, animate,
   onPort, onLink, onPeer, onClose, onConfigureModule }: {
   asset: Asset; face: RackFace; ports: Port[]; selected: Port | undefined; selectedLink: number | null;
-  links: Link[]; leds: PortLeds; onPort: (port: Port) => void; onLink: (id: number) => void;
+  links: Link[]; leds: PortLeds; animate: boolean; onPort: (port: Port) => void; onLink: (id: number) => void;
   onPeer: (port: Port, face: RackFace) => void; onClose: () => void; onConfigureModule?: (id: number) => void;
 }) {
   const [large, setLarge] = useState(false);
@@ -49,7 +49,7 @@ export function RackPortLens({ asset, face, ports, selected, selectedLink, links
         return <button type="button" key={port.id} aria-pressed={selected?.id === port.id}
           aria-label={`Inspecionar ${port.label}`} onClick={() => onPort(port)}>
           <span aria-hidden="true" className="rack-port-lens-jack" data-kind={port.kind} />
-          <strong>{port.label}</strong>{state && <PortLed state={state} label={port.label} portId={port.id} />}
+          <strong>{port.label}</strong>{state && <PortLed state={state} label={port.label} portId={port.id} activity={animate && portHasTraffic(leds, port)} />}
           <small>{kinds[port.kind]}{port.connector ? ` · ${port.connector}` : ''}</small>
         </button>;
       })}

@@ -5,6 +5,13 @@ apresenta estados operacionais e pulsos direcionais. O botão **Animar tráfego
 real** desliga o movimento, sem desativar a leitura. A preferência de movimento
 reduzido do sistema também suprime as animações.
 
+A porta só pisca quando está UP e tem amostra local positiva de RX/TX
+em modo real. Verde fixo não necessariamente significa taxa zero;
+pode faltar taxa válida. As pontas dos caminhos terminam no rótulo da
+porta real do inventário. O rótulo é uma sobreposição esquemática, não
+uma coordenada calibrada sobre a fotografia. Para cordão duplex no DIO,
+TX e RX têm caminhos separados; o LED fica somente na ponta ativa.
+
 - Verde: UP observado nas pontas ativas. Com taxa RX/TX positiva comprovada,
   aparecem pulsos direcionais; sem taxa válida, fica estático (não presume
   utilização zero). Duas pontas ativas devem ter estado UP recente.

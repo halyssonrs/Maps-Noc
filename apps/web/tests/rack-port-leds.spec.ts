@@ -53,7 +53,7 @@ test('LEDs por interface no rack, sem inferir tráfego, com atualização e prot
   await expect(led(13)).toHaveCount(0);
   await expect(led(30)).toHaveCount(0);
   await expect(page.getByText('Monitoramento simulado',{exact:true})).toBeVisible();
-  expect(await led(10).evaluate(e=>getComputedStyle(e).animationName)).toBe('rack-link-led-pulse');
+  expect(await led(10).evaluate(e=>getComputedStyle(e).animationName)).toBe('none');
   expect(await led(11).evaluate(e=>getComputedStyle(e).animationName)).toBe('none');
   await cabinet.screenshot({path:testInfo.outputPath('rack-leds-3d.png'),animations:'allow'});
   await page.emulateMedia({reducedMotion:'reduce'});

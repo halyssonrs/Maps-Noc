@@ -43,3 +43,12 @@ export function prettyRate(rate:number){
     rate>=1e6?`${(rate/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})} Mbps`:
     rate>=1e3?`${(rate/1e3).toLocaleString('pt-BR',{maximumFractionDigits:2})} Kbps`:`${rate.toLocaleString('pt-BR',{maximumFractionDigits:2})} bps`;
 }
+
+/** The main leg follows the stored A→B order. The RX leg is drawn
+ * from the active port to its second DIO position, with packets in reverse. */
+export function duplexBranches(flow: Flow | undefined, activeIsA: boolean) {
+  return flow ? {
+    tx: { ...flow, forward: activeIsA ? flow.forward : null, reverse: activeIsA ? null : flow.reverse },
+    rx: { ...flow, forward: null, reverse: activeIsA ? flow.reverse : flow.forward },
+  } : undefined;
+}

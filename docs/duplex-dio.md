@@ -21,8 +21,9 @@ duplex entre interfaces ativas continuam usando o fluxo existente.
 
 No editor de cabeamento, a prévia e a ligação salva mostram as duas
 ramificações; com telemetria válida, TX e RX animam no sentido de cada
-fibra. A vista física do gabinete usa um traçado resumido sem pulsos
-nesse vínculo quando não representa individualmente as duas posições.
+fibra. Na elevação 2D/3D, os dois ramos terminam nas portas rotuladas do
+esquema quando todos os conectores cabem na vista; caso contrário, use
+**Cabeamento**. Não se presume posição física na foto do equipamento.
 
 Ao clicar no switch e no DIO/ODF, em qualquer ordem, o editor seleciona
 o cordão se houver um único modelo compatível com os conectores cadastrados.

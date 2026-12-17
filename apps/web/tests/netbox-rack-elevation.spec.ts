@@ -109,9 +109,9 @@ test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetB
   const frontCord = front.locator('.rack-cabinet-bays > svg [data-cabinet-cord="77"]');
   await expect(frontCord).toHaveCount(1);
   await expect(front.locator('.rack-cabinet-organizer svg')).toHaveCount(0);
-  // The DIO has a schematic port; the other end is an uncalibrated photo.
-  await expect(frontCord.locator('..').locator('circle')).toHaveCount(1);
-  const connectorOffset = await frontCord.locator('..').locator('circle').evaluate(node => {
+  // Both endpoints use labeled schematic anchors, including on the photo.
+  await expect(frontCord.locator('..').locator('circle')).toHaveCount(2);
+  const connectorOffset = await frontCord.locator('..').locator('circle').last().evaluate(node => {
     const circle = node.getBoundingClientRect();
     const port = document.querySelector('[data-cabinet-socket="20"]')!.getBoundingClientRect();
     return Math.abs(circle.x + circle.width / 2 - port.x - port.width / 2) +

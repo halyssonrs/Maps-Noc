@@ -753,7 +753,7 @@ Em **POP → Equipamento → Switch/Roteador**, ou no cadastro de inventário, e
 
 ### LEDs operacionais nas portas do rack
 
-Em **POP → Visão do rack**, as portas de equipamentos ativos com ligação física cadastrada exibem uma faixa de LEDs sobre o painel frontal; em **Cabeamento** e **Portas**, o indicador fica ao lado da porta identificada. O painel da OLT no Esquema óptico também mostra esses estados. Verde pulsante indica interface online; vermelho fixo, interface offline; cinza, conexão cadastrada sem leitura válida. Portas livres e terminações passivas (DIO/ODF, splitters, caixas) não recebem LEDs operacionais. As imagens não fornecem coordenadas confiáveis dos conectores: a faixa frontal é uma sobreposição de estado, não o posicionamento físico exato. O LED não mede tráfego; a preferência por movimento reduzido desativa o piscar.
+Em **POP → Visão do rack**, as pontas dos cordões terminam em portas rotuladas pelo inventário, tanto na elevação 2D e 3D quanto no editor. A faixa de identificação não presume coordenadas físicas na foto. Um duplex no DIO tem duas ramificações, TX e RX. LEDs verdes ficam fixos quando a interface está UP sem tráfego positivo confirmado e piscam no rack quando o Zabbix mede tráfego fresco. Vermelho indica DOWN; cinza indica falta de leitura válida. Portas passivas não recebem LED. O botão de animação e a preferência por movimento reduzido desabilitam o movimento.
 
 Para ativar com Zabbix:
 

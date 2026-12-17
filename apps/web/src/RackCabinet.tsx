@@ -3,8 +3,8 @@ import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, type Asset, type Inventory, type Port, type RackPlacement } from './inventory';
 import './rackCabinet.css';
 import {FlowPulses} from './RackFlow';
-import type {Flow} from './rackFlowModel';
-import { PortLed, portLedState, type PortLeds } from './PortLed';
+import { duplexBranches, type Flow } from './rackFlowModel';
+import { PortLed, portLedState, portHasTraffic, type PortLeds } from './PortLed';
 
 type CabinetPlacement = RackPlacement & { asset: Asset; local?: boolean };
 type Face = 'front' | 'rear';
@@ -16,17 +16,14 @@ const rackFrameRatio = rackPanelRatio + rackSideRatio * 2;
 const desktopUnitHeight = 34;
 const idealCabinetWidth = Math.ceil(desktopUnitHeight * rackFrameRatio) + 14;
 
-function SchematicChassis({ kind, ports, selectedPortId }: { kind: Asset['kind']; ports: Port[]; selectedPortId?: number }) {
+function SchematicChassis({ kind }: { kind: Asset['kind'] }) {
   return <span className="rack-cabinet-chassis" data-device-kind={kind} aria-hidden="true">
     <span className="rack-cabinet-vents" />
-    {ports.length > 0 && <span className="rack-cabinet-sockets">
-      {ports.slice(0, 24).map(port => <i key={port.id} data-port-kind={port.kind} data-cabinet-socket={port.id} data-socket-selected={port.id === selectedPortId} />)}
-    </span>}
   </span>;
 }
 
 type Point = { x: number; y: number };
-type PanelCord = { id: number; a: number; b: number; duplex?: boolean; y: number; z: number };
+type PanelCord = { id: number; a: number; b: number; rx?: number; active?: number };
 
 // Layout offsets are measured before the cabinet's 3D transform.
 function panelOffset(element: HTMLElement, panel: HTMLElement): Point | undefined {
@@ -51,10 +48,14 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
     const measure = () => {
       const sockets = new Map<number, Point>();
       for (const socket of el.querySelectorAll<HTMLElement>('[data-cabinet-socket]')) {
-        const strip = socket.parentElement;
+        const strip = socket.closest<HTMLElement>('.rack-cabinet-port-strip');
         const point = panelOffset(socket, el);
         const start = strip && panelOffset(strip, el);
-        if (!point || !start || !strip || point.x + socket.offsetWidth > start.x + strip.clientWidth) continue;
+        const chip = socket.parentElement;
+        const chipStart = chip && panelOffset(chip, el);
+        if (!point || !start || !strip || !chip || !chipStart ||
+            chipStart.x + chip.offsetWidth > start.x + strip.clientWidth ||
+            point.y + socket.offsetHeight > el.clientHeight) continue;
         sockets.set(Number(socket.dataset.cabinetSocket), {
           x: point.x + socket.offsetWidth / 2, y: point.y + socket.offsetHeight / 2,
         });
@@ -75,24 +76,33 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
 
   const { width, sockets } = geometry;
   if (!width) return null;
-  const fallbackX = Math.min(22, width * .13);
   const hasSelection = cords.some(cord => cord.id === selectedLinkId);
   return <svg className="rack-cabinet-cords" data-highlight-active={hasSelection} viewBox={`0 0 ${width} ${height}`} aria-hidden={onFlow?undefined:true}>
-    {cords.map(({ id, a, b, duplex, y, z }, index) => {
-      const start = sockets.get(a) ?? { x: fallbackX, y };
-      const end = sockets.get(b) ?? { x: fallbackX, y: z };
-      const lane = Math.min(width - 4, Math.max(start.x, end.x) + Math.min(width * .24, 25 + (index % 7) * 7));
-      const middle = (start.y + end.y) / 2;
-      const route = `M ${start.x} ${start.y} C ${lane} ${start.y}, ${lane} ${start.y}, ${lane} ${middle} C ${lane} ${end.y}, ${lane} ${end.y}, ${end.x} ${end.y}`;
-      const flow=flows?.get(id);
+    {cords.map(({ id, a, b, rx, active }, index) => {
+      const flow = flows?.get(id);
+      const pair = rx == null ? undefined : duplexBranches(flow, active === a);
+      const legs = [{ from: a, to: b, flow: pair?.tx ?? flow, rx: false },
+        ...(rx != null && active != null ? [{ from: active, to: rx, flow: pair?.rx, rx: true }] : [])];
+      const points = legs.map(leg => ({ ...leg, start: sockets.get(leg.from), end: sockets.get(leg.to) }));
+      // Never put the plug on an arbitrary point of an equipment photo.
+      if (points.some(leg => !leg.start || !leg.end)) return null;
       return <g key={id} data-cord-selected={id === selectedLinkId}>
-        <path className="rack-cabinet-cord-outline" d={route} vectorEffect="non-scaling-stroke" />
-        <path data-cabinet-cord={id} data-active={id === selectedLinkId} data-flow-state={flow?.state} d={route} vectorEffect="non-scaling-stroke" />
-        <FlowPulses flow={flow} d={route} enabled={Boolean(animate) && !duplex} />
-        {flow&&onFlow&&<path d={route} data-flow-hit={id} role="button" tabIndex={0} aria-label={`Tráfego: ${flow.a} ↔ ${flow.b}`}
-          onClick={()=>onFlow(id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFlow(id);}}}/>}
-        {sockets.has(a) && <circle cx={start.x} cy={start.y} r="2.4" />}
-        {sockets.has(b) && <circle cx={end.x} cy={end.y} r="2.4" />}
+        {points.map(({ from, to, start, end, flow: legFlow, rx: isRx }) => {
+          if (!start || !end) return null;
+          const lane = Math.min(width - 4, Math.max(start.x, end.x) + Math.min(width * .24, 25 + (index % 7) * 7 + (isRx ? 6 : 0)));
+          const middle = (start.y + end.y) / 2;
+          const route = `M ${start.x} ${start.y} C ${lane} ${start.y}, ${lane} ${start.y}, ${lane} ${middle} C ${lane} ${end.y}, ${lane} ${end.y}, ${end.x} ${end.y}`;
+          return <g key={isRx ? 'rx' : 'main'}>
+            <path className="rack-cabinet-cord-outline" d={route} vectorEffect="non-scaling-stroke" />
+            <path data-cabinet-cord={isRx ? undefined : id} data-cabinet-duplex-rx={isRx ? id : undefined}
+              data-from-port={from} data-to-port={to} data-active={id === selectedLinkId} data-flow-state={legFlow?.state ?? 'unknown'} d={route} vectorEffect="non-scaling-stroke" />
+            <FlowPulses flow={legFlow} d={route} enabled={Boolean(animate)} />
+            {!isRx && flow && onFlow && <path d={route} data-flow-hit={id} role="button" tabIndex={0} aria-label={`Tráfego: ${flow.a} ↔ ${flow.b}`}
+              onClick={() => onFlow(id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onFlow(id); } }} />}
+            <circle cx={start.x} cy={start.y} r="2.4" />
+            <circle cx={end.x} cy={end.y} r="2.4" />
+          </g>;
+        })}
       </g>;
     })}
   </svg>;
@@ -137,14 +147,19 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
     return ports;
   }, [data.ports]);
   const mountedHere = placements.filter(p => p.face === face);
-  const centers = new Map(mountedHere.map(p => [p.asset_id, topFor(p.unit!, p.height) + p.height * unitHeight / 2]));
   const portAssets = new Map(mountedHere.flatMap(p => (portsByAsset.get(p.asset_id) ?? []).map(port => [port.id, p.asset_id])));
-  const cords = data.links.flatMap(link => {
+  const cords: PanelCord[] = data.links.flatMap(link => {
     if (link.kind === 'split') return [];
-    const from = portAssets.get(link.upstream_port_id), to = portAssets.get(link.downstream_port_id);
-    const y = from == null ? undefined : centers.get(from), z = to == null ? undefined : centers.get(to);
-    return from !== to && y !== undefined && z !== undefined ? [{ id: link.id, a: link.upstream_port_id, b: link.downstream_port_id, duplex: link.secondary_dio_port_id != null, y, z }] : [];
+    const a = link.upstream_port_id, b = link.downstream_port_id;
+    const from = portAssets.get(a), to = portAssets.get(b);
+    if (from == null || to == null || from === to) return [];
+    const rx = link.secondary_dio_port_id;
+    if (rx == null) return [{ id: link.id, a, b }];
+    const rxAsset = portAssets.get(rx);
+    if (rx === a || rx === b || rxAsset !== from && rxAsset !== to) return [];
+    return [{ id: link.id, a, b, rx, active: rxAsset === from ? b : a }];
   });
+  const cordPorts = new Set(cords.flatMap(cord => cord.rx == null ? [cord.a, cord.b] : [cord.a, cord.b, cord.rx]));
   const front = face === 'front';
   const fullCount = placements.reduce((total, placement) => total + placement.height, 0);
   const free = Math.max(0, height - fullCount);
@@ -178,7 +193,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
               const description = !sameFace ? (p.face ? 'Ocupado pela outra face' : 'Face de montagem não informada') : p.local ? 'Local' : 'NetBox';
               const ports = portsByAsset.get(p.asset_id) ?? [];
               const visual = sameFace && front ? photoFor(p.asset) : undefined;
-              const connectedPorts = sameFace ? ports.filter(port => leds.connected.has(port.id)) : [];
+              const connectedPorts = sameFace ? ports.filter(port => leds.connected.has(port.id) || (showCords && cordPorts.has(port.id))) : [];
               return <button type="button" key={p.asset_id} className="rack-cabinet-device"
                 data-rack-device-id={p.asset_id} aria-pressed={selectedAssetId === p.asset_id}
                 data-rack-peer={sameFace && peerAssetId === p.asset_id} data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
@@ -186,11 +201,19 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                 title={`${p.asset.code} · ${description}${(visual?.panel || visual?.networkPanel || visual?.auxiliaryPanel) && !visual.has_image ? ' · imagem de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
                 aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
                 {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo" fitRack>
-                  <SchematicChassis kind={p.asset.kind} ports={ports} selectedPortId={selectedPortId} />
+                  <SchematicChassis kind={p.asset.kind} />
                 </EquipmentPhoto> : <span className="rack-cabinet-blocked" aria-hidden="true" />}
-                {connectedPorts.length > 0 && <span className="rack-cabinet-led-strip" data-port-led-strip={p.asset_id}
-                  aria-label="Indicadores de portas cadastradas">
-                  {connectedPorts.map(port => <PortLed state={portLedState(leds, port)!} label={port.label} portId={port.id} key={port.id} />)}
+                {connectedPorts.length > 0 && <span className="rack-cabinet-port-strip" data-port-led-strip={p.asset_id}
+                  aria-label="Portas identificadas no esquema, sem calibração da foto">
+                  {connectedPorts.map(port => {
+                    const led = portLedState(leds, port);
+                    return <span key={port.id} className="rack-cabinet-port-chip" title={port.label}
+                      data-socket-selected={port.id === selectedPortId}>
+                      <i className="rack-cabinet-jack" data-cabinet-socket={port.id} aria-hidden="true" />
+                      <b>{port.label}</b>{led && <PortLed state={led} label={port.label} portId={port.id}
+                        activity={Boolean(animate) && portHasTraffic(leds, port)} />}
+                    </span>;
+                  })}
                 </span>}
                 <span className="rack-cabinet-ear rack-cabinet-ear-left" aria-hidden="true" />
                 <span className="rack-cabinet-ear rack-cabinet-ear-right" aria-hidden="true" />
@@ -208,7 +231,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
         </>}
       </div>
       <footer className="rack-cabinet-foot">
-        {closed ? 'Porta fechada' : `${mountedHere.length} montados nesta face${showCords ? ` · ${cords.length} ${cords.length === 1 ? 'ligação visível' : 'ligações visíveis'}` : ''}`}
+        {closed ? 'Porta fechada' : `${mountedHere.length} montados nesta face${showCords ? ` · ${cords.length} ${cords.length === 1 ? 'ligação nesta face' : 'ligações nesta face'}` : ''}`}
       </footer>
       <div className="rack-cabinet-plinth" aria-hidden="true"><i /><i /></div>
     </div>

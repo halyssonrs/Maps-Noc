@@ -1,10 +1,10 @@
 import {FlowPulses} from './RackFlow';
-import type {Flow} from './rackFlowModel';
+import { duplexBranches, type Flow } from './rackFlowModel';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
-import { PortLed, portLedState, ledLabels, type PortLeds } from './PortLed';
+import { PortLed, portLedState, portHasTraffic, ledLabels, type PortLeds } from './PortLed';
 import { dioPosition } from './dioTopology';
 import { cableEndpoint, cordCompatible, isCableModel } from './cabling';
 import { rackPortPair, isRackInternalPassThrough, type RackMedium } from './rackPortCompatibility';
@@ -229,7 +229,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
                   aria-label={`${label(port)} · ${used ? 'vinculada' : 'sem vínculo'}`}
                   aria-pressed={port.id === fromId || port.id === toId || port.id === inspectedId}
                   data-ready={ready} data-used={used} onClick={() => selectPort(port)}>
-                  <span aria-hidden="true" className="rack-wire-jack" data-rack-jack={port.id} />{port.label}{led && <PortLed state={led} label={port.label} portId={port.id} />}
+                  <span aria-hidden="true" className="rack-wire-jack" data-rack-jack={port.id} />{port.label}{led && <PortLed state={led} label={port.label} portId={port.id} activity={Boolean(animate) && portHasTraffic(leds, port)} />}
                   <small>{port.module_profile_label ?? (port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet')}</small>
                 </button>;
               })}
@@ -241,16 +241,12 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
       <svg className="rack-wire-paths" aria-hidden={onFlow?undefined:true}>
         {palette.filter(entry => entry.path).map(({ link, path, rxPath, activeId }) => {
           const flow=flows?.get(link.id);
-          const txForward = activeId === link.upstream_port_id;
-          const duplex = link.secondary_dio_port_id != null;
-          const txFlow = flow && duplex ? {...flow, forward: txForward ? flow.forward : null,
-            reverse: txForward ? null : flow.reverse} : flow;
-          const rxFlow = flow && duplex ? {...flow, forward: null, reverse: txForward ? flow.reverse : flow.forward} : undefined;
+          const branches = link.secondary_dio_port_id == null ? undefined : duplexBranches(flow, activeId === link.upstream_port_id);
           return <g key={link.id}><path d={path} data-wire-link={link.id} data-flow-state={flow?.state}
             data-active={link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId}/>
             {rxPath && <path d={rxPath} data-duplex-rx={link.id} data-flow-state={flow?.state} data-active={link.secondary_dio_port_id === inspectedId}/>}
-            <FlowPulses flow={txFlow} d={path} enabled={Boolean(animate)}/>
-            {rxPath && <FlowPulses flow={rxFlow} d={rxPath} enabled={Boolean(animate)}/>}
+            <FlowPulses flow={branches?.tx ?? flow} d={path} enabled={Boolean(animate)}/>
+            {rxPath && <FlowPulses flow={branches?.rx} d={rxPath} enabled={Boolean(animate)}/>}
             {flow&&onFlow&&<path d={path} data-flow-hit={link.id} role="button" tabIndex={0}
               aria-label={`Tráfego: ${flow.a} ↔ ${flow.b}`} onClick={()=>onFlow(link.id)}
               onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFlow(link.id);}}}/>}</g>;

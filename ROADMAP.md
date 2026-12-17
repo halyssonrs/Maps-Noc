@@ -840,3 +840,9 @@ Migrações aditivas 056 e 057; preservar topologia e atribuições anteriores.
 
 A pré-seleção no editor switch–DIO/ODF usa o catálogo e a ocupação da face
 selecionada. Opções ambíguas continuam manuais; sem alteração de API ou esquema.
+
+## Atividade e terminações rotuladas no rack
+
+LED por interface com tráfego real e cordões ancorados nas portas cadastradas,
+incluindo os dois ramos do duplex no DIO. Sem calibração física na foto ou
+migração de banco. Homologação com o Zabbix da rede segue pendente.

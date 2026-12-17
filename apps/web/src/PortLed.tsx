@@ -74,8 +74,13 @@ export function portLedState(leds: PortLeds, port: Port): LedState | undefined {
   return leds.connected.has(port.id) ? leds.states.get(port.id) ?? 'unknown' : undefined;
 }
 
-export function PortLed({ state, label, portId }: { state: LedState; label?: string; portId?: number }) {
-  return <span className="port-live-led" data-led-state={state} data-led-port={portId}
+export function portHasTraffic(leds: PortLeds, port: Port): boolean {
+  return leds.mode === 'live' && portLedState(leds, port) === 'online' &&
+    (['rx', 'tx'] as const).some(direction => (leds.traffic?.get(`${port.id}:${direction}`)?.bps ?? 0) > 0);
+}
+
+export function PortLed({ state, label, portId, activity = false }: { state: LedState; label?: string; portId?: number; activity?: boolean }) {
+  return <span className="port-live-led" data-led-state={state} data-led-port={portId} data-led-activity={state === 'online' && activity}
     title={label ? `${label}: ${ledLabels[state]}` : ledLabels[state]}
     aria-label={label ? `${label}: ${ledLabels[state]}` : ledLabels[state]} role="img" />;
 }
@@ -85,6 +90,6 @@ export function PortLedLegend({ mode }: { mode: PortStates['mode'] }) {
     <span><PortLed state="online" /> Online</span><span><PortLed state="offline" /> Offline</span>
     <span><PortLed state="unknown" /> Sem leitura válida</span>
     {mode === 'demo' && <strong>Monitoramento simulado</strong>}
-    <small>Somente portas ativas com ligação cadastrada. LEDs representam estado, não volume de tráfego.</small>
+    <small>Somente portas ativas com ligação cadastrada. Verde fixo: UP. Verde piscando no rack: tráfego medido pelo Zabbix.</small>
   </div>;
 }
