@@ -1327,3 +1327,7 @@ h3.inv-section-title { justify-content: flex-start; }
 .security-center section { padding:16px; border:1px solid var(--line); border-radius:10px; }
 .security-verification { border:1px solid var(--line); padding:12px; border-radius:8px; min-width:0; }
 .security-verification legend { padding:0 6px; font-weight:600; }
+
+.pop-rack-selector { display: grid; width: min(100%, 28rem); gap: 4px; margin: 0 0 10px; }
+.pop-rack-selector select { width: 100%; min-width: 0; }
+.pop-rack-item > strong { overflow-wrap: anywhere; }

@@ -1246,3 +1246,13 @@ Se o servidor aceitar o salvamento mas a fusão ainda não aparecer,
 use **Atualizar diagrama sem salvar de novo**. Esse botão só consulta
 o inventário. Assim que confirmada, a fusão aparece na bandeja e no
 **Esquema óptico** do POP, sem ocupar uma posição de pigtail.
+
+### POPs com vários racks no NetBox
+
+A prévia inclui os racks do site selecionado mesmo sem equipamentos montados.
+Racks de salas diferentes podem ter o mesmo nome: o vínculo é pelo ID do
+NetBox, e o código local distingue os registros. Em **Visão do rack**, use
+**Selecionar rack** ou a lista lateral. Para um POP já importado, gere e
+aplique uma nova prévia com **Racks** habilitado; não é necessário excluir
+o rack existente. Alturas incompatíveis ou vínculos locais ambíguos
+continuam na prévia para revisão.

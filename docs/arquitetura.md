@@ -1009,3 +1009,12 @@ Falha de leitura ou inventário atrasado mantém a prévia e oferece nova
 consulta sem repetir a escrita. A folha técnica do POP projeta fusões
 na bandeja do DIO diretamente entre as pontas dos cabos, usando somente
 as arestas persistidas e os seus terminais virtuais correspondentes.
+
+### Identidade de múltiplos racks no NetBox
+
+O planejador preserva o vínculo pelo ID remoto. Um rack já vinculado a outro
+ID não é candidato por nome; um novo rack pode ter o mesmo nome em sala
+diferente. A adoção por nome/código só ocorre com uma correspondência local
+livre e exclusiva no POP; ambiguidades permanecem na prévia. Racks não
+dependem da presença de equipamentos para compor a importação. A interface
+lista toda a coleção do POP, mas renderiza apenas o rack selecionado.

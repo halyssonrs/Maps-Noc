@@ -451,24 +451,49 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                 or _site_coordinates(source_sites.get(site_id, {})))
 
     local_racks = {asset["id"]: asset for asset in local.assets if asset["kind"] == "rack"}
-    claimed_racks = {record[1] for (kind, _), record in local.objects.items()
-                     if kind == "rack" and record[0] == "asset"}
-    for rack in dump.racks if options.include_racks else []:
-        rack_id = _number(rack.get("id"))
-        site_id = _object_id(rack.get("site"))
-        if rack_id is None or not site_selected(site_id):
+    claimed_racks = Counter(record[1] for (kind, _), record in local.objects.items()
+                            if kind == "rack" and record[0] == "asset" and record[1] is not None)
+    remote_racks = sorted(
+        [(rid, sid, row) for row in dump.racks
+         if (rid := _object_id(row.get("id"))) is not None
+         and site_selected(sid := _object_id(row.get("site")))],
+        key=lambda entry: entry[0],
+    ) if options.include_racks else []
+    local_racks_by_name = defaultdict(dict)
+    for asset in local_racks.values():
+        if asset["id"] in claimed_racks:
+            continue  # Already linked by its NetBox ID; a homonym is a different rack.
+        for key in {_identity(asset.get("name")), _identity(asset.get("code"))} - {""}:
+            local_racks_by_name[(asset.get("site_id"), key)][asset["id"]] = asset
+    locations = {_object_id(row.get("id")): row for row in dump.locations}
+    remote_names = Counter((sid, _identity(row.get("name"))) for _, sid, row in remote_racks)
+    candidates_by_rack = {}
+    candidate_claims: Counter[int] = Counter()
+    for rack_id, sid, row in remote_racks:
+        existing = mapped("rack", rack_id)
+        pop = site_items.get(sid)
+        if (existing and existing[0] == "asset") or not pop or pop.action == "conflict" or pop.local_id is None:
             continue
+        name_key = _identity(row.get("name") or f"Rack {rack_id}")
+        candidates = local_racks_by_name.get((pop.local_id, name_key), {})
+        candidates_by_rack[rack_id] = candidates
+        candidate_claims.update(candidates.keys())
+    for rack_id, site_id, rack in remote_racks:
         existing = mapped("rack", rack_id)
         name = _text(rack.get("name")) or f"Rack {rack_id}"
+        location = _dict(rack.get("location"))
+        location_name = _text(locations.get(_object_id(rack.get("location")), {}).get("name") or location.get("name"))
+        same_name = remote_names[(site_id, _identity(rack.get("name")))] > 1
+        title = f"{name} · {location_name}" if same_name and location_name else name
         u_height = _number(rack.get("u_height")) or 0
         start = _number(rack.get("starting_unit", 1))
         if not 1 <= u_height <= 60 or start is None or not 0 <= start <= 999:
-            add("rack", rack_id, "conflict", name, detail="Altura ou unidade inicial do rack fora dos limites do inventário.",
+            add("rack", rack_id, "conflict", title, detail="Altura ou unidade inicial do rack fora dos limites do inventário.",
                 conflicts=["sem_altura" if u_height <= 0 else "medidas_nao_suportadas"])
             continue
         pop = site_items.get(site_id)
         if pop is None or pop.action == "conflict":
-            add("rack", rack_id, "conflict", name, detail="O POP do rack não está disponível no plano.",
+            add("rack", rack_id, "conflict", title, detail="O POP do rack não está disponível no plano.",
                 conflicts=["pop_indisponivel"])
             continue
         coords = site_coords(site_id)
@@ -476,35 +501,37 @@ def build_plan(dump: NetBoxDump, local: LocalState, options: SyncOptions) -> Pla
                    "u_height": u_height, "capacity": u_height, "slot_count": u_height,
                    "start_unit": start, "descending": rack.get("desc_units") is True}
         linked = existing[1] if existing and existing[0] == "asset" else None
-        if linked is None and pop.local_id is not None:
-            candidates = [a for a in local_racks.values() if a.get("site_id") == pop.local_id
-                          and name.casefold() in (_text(a.get("name")).casefold(), _text(a.get("code")).casefold())]
-            if len(candidates) > 1 or (candidates and candidates[0]["id"] in claimed_racks):
-                add("rack", rack_id, "conflict", name, detail="O rack local é ambíguo ou já tem outro vínculo.",
+        candidates = candidates_by_rack.get(rack_id, {})
+        if linked is None and candidates:
+            if len(candidates) != 1 or candidate_claims[next(iter(candidates))] > 1:
+                add("rack", rack_id, "conflict", title,
+                    detail="Há mais de uma correspondência possível para um rack local sem vínculo.",
                     conflicts=["rack_ambiguo"])
                 continue
-            if candidates:
-                linked = candidates[0]["id"]
-                claimed_racks.add(linked)
+            linked = next(iter(candidates))
+        if linked is not None and claimed_racks[linked] > 1:
+            add("rack", rack_id, "conflict", title, detail="Mais de um ID NetBox aponta para este rack local.",
+                conflicts=["rack_ambiguo"])
+            continue
         if linked is not None:
             asset = local_racks.get(linked)
             if not asset or asset.get("site_id") != pop.local_id or asset.get("slot_count") != u_height:
-                add("rack", rack_id, "conflict", name, detail="Rack local ausente, em outro POP ou com altura diferente.",
+                add("rack", rack_id, "conflict", title, detail="Rack local ausente, em outro POP ou com altura diferente.",
                     conflicts=["rack_local_divergente"])
                 continue
             if any(p["rack_id"] == linked and p["unit"] is not None
                    and (p["unit"] < start or p["unit"] + p["height"] > start + u_height)
                    for p in local.rack_placements):
-                add("rack", rack_id, "conflict", name, detail="A nova numeração deixa posições já importadas fora do rack.",
+                add("rack", rack_id, "conflict", title, detail="A nova numeração deixa posições já importadas fora do rack.",
                     conflicts=["numeracao_local"])
                 continue
             saved = local.rack_layouts.get(linked, {})
             same = all(saved.get(field) == payload[field] for field in ("start_unit", "descending"))
-            add("rack", rack_id, "skip" if same and existing and existing[0] == "asset" else "update", name,
+            add("rack", rack_id, "skip" if same and existing and existing[0] == "asset" else "update", title,
                 local_id=linked, detail="Rack local preservado; desenho da elevação lido do NetBox.", payload=payload)
         else:
-            add("rack", rack_id, "create", name,
-                payload={**payload, "code": unique_code(f"RK-{name}", rack_id), **coordinate_payload(coords)})
+            add("rack", rack_id, "create", title,
+                payload={**payload, "code": unique_code(f"RK-{title}", rack_id), **coordinate_payload(coords)})
 
     for manufacturer in dump.manufacturers:
         manufacturer_id = _number(manufacturer.get("id"))

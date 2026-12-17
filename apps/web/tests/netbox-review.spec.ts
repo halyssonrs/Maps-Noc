@@ -28,6 +28,7 @@ test('revisa as duas referências, filtra divergência e bloqueia aplicação', 
     return route.fulfill({json:{id:1, token:'synthetic-token', parameters, counts, review, total:1, items:[row]}});
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Mostrar menu principal', exact: true }).click();
   await page.getByRole('button', { name: 'NetBox', exact: true }).click();
   await page.getByRole('button', { name: 'Analisar e criar prévia' }).click();
   await expect(page.getByText('Lote bloqueado:', { exact: false })).toBeVisible();

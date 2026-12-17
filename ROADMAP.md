@@ -866,3 +866,9 @@ O editor confirma as fusões em uma leitura de inventário posterior ao
 salvamento. Se a tela ainda não puder confirmá-las, mantém o desenho e
 permite repetir só a consulta. O esquema do POP mostra fusões de bandeja
 sem transformá-las em portas físicas do DIO. Sem migração.
+
+## Vários racks NetBox por POP
+
+Preservar os vínculos por ID, importar racks vazios e homônimos de diferentes
+locais e mostrar o seletor completo no POP. A adoção automática não escolhe
+um rack local ambíguo. Sem migração.

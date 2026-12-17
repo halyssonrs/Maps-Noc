@@ -197,6 +197,10 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
   const photoFor = useMemo(() => createEquipmentPhotoLookup(data.equipment_templates), [data.equipment_templates]);
   const racks = useMemo(() => popAssets.filter((asset) => asset.kind === 'rack'), [popAssets]);
   const activeRack = racks.find(({ id }) => id === activeRackId) ?? racks[0] ?? null;
+  function selectRack(rackId: number) {
+    setActiveRackId(rackId); setSelectedAssetId(rackId); setTab('visao');
+  }
+  const rackText = (rack: Asset) => rack.name && rack.name !== rack.code ? `${rack.name} · ${rack.code}` : rack.code;
   const selectedAsset = popAssets.find(({ id }) => id === selectedAssetId) ?? popAssets[0] ?? null;
   const filteredAssets = popAssets.filter((asset) => {
     const term = query.trim().toLowerCase();
@@ -494,10 +498,10 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
       <div className="pop-layout">
         <aside className="pop-sidebar">
           <div className="pop-sidebar-title"><span>Racks</span><strong>{racks.length}</strong></div>
-          <div className="pop-rack-list">
+          <div className="pop-rack-list" role="group" aria-label="Racks do POP">
             {racks.map((rack) => <button key={rack.id} type="button" className={activeRack?.id === rack.id ? 'pop-rack-item active' : 'pop-rack-item'}
-              onClick={() => { setActiveRackId(rack.id); setSelectedAssetId(rack.id); }}>
-              <strong>{rack.code}</strong><small>{rack.slot_count ?? rack.capacity ?? 0} U · {portsOf(rack.id).length} portas</small>
+              aria-pressed={activeRack?.id === rack.id} onClick={() => selectRack(rack.id)}>
+              <strong>{rackText(rack)}</strong><small>{rack.slot_count ?? rack.capacity ?? 0} U · {portsOf(rack.id).length} portas</small>
             </button>)}
             {!racks.length && <p className="pop-muted">Nenhum rack cadastrado.</p>}
           </div>
@@ -507,7 +511,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
             {filteredAssets.map((asset) => {
               const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
               return <button key={asset.id} type="button" className={selectedAsset?.id === asset.id ? 'pop-equipment-item active' : 'pop-equipment-item'}
-                onClick={() => { setSelectedAssetId(asset.id); if (asset.kind !== 'rack') setTab('portas'); }}>
+                onClick={() => { if (asset.kind === 'rack') selectRack(asset.id); else { setSelectedAssetId(asset.id); setTab('portas'); } }}>
                 <EquipmentPhoto template={photoFor(asset)} className="pop-equipment-photo">
                     <span className="pop-equipment-icon"><Icon size={16} /></span>
                   </EquipmentPhoto>
@@ -543,6 +547,12 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
                 {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt', activeRack.id)}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
+              {racks.length > 1 && <label className="pop-rack-selector">
+                Selecionar rack · {racks.length} no POP
+                <select value={activeRack?.id ?? ''} onChange={event => selectRack(Number(event.target.value))}>
+                  {racks.map(rack => <option key={rack.id} value={rack.id}>{rackText(rack)} · {rack.slot_count ?? rack.capacity ?? 0} U</option>)}
+                </select>
+              </label>}
               {activeRack && selectedAsset && canEditEquipment && (selectedAsset.mount_id === activeRack.id ||
                 data.rack_placements?.some(placement => placement.rack_id === activeRack.id && placement.asset_id === selectedAsset.id)) &&
                 <button type="button" className="inv-secondary" onClick={() => editEquipmentIdentity(selectedAsset)}>
@@ -557,7 +567,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
               <div className="pop-card-grid">
                 {filteredAssets.map((asset) => {
                   const Icon = KINDS.find(({ kind }) => kind === asset.kind)?.icon ?? Box;
-                  return <button key={asset.id} type="button" className={selectedAsset?.id === asset.id ? 'pop-card active' : 'pop-card'} onClick={() => { setSelectedAssetId(asset.id); setTab(asset.kind === 'rack' ? 'visao' : 'portas'); }}>
+                  return <button key={asset.id} type="button" className={selectedAsset?.id === asset.id ? 'pop-card active' : 'pop-card'} onClick={() => { if (asset.kind === 'rack') selectRack(asset.id); else { setSelectedAssetId(asset.id); setTab('portas'); } }}>
                     <EquipmentPhoto template={photoFor(asset)} className="pop-equipment-photo">
                     <span className="pop-card-icon"><Icon size={20} /></span>
                   </EquipmentPhoto>

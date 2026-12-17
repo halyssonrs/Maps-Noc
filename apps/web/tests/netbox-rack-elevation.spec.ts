@@ -259,3 +259,43 @@ test('monta um gabinete de 18U com OLTs de diversos tamanhos e imagens de ponta 
   await rack.getByRole('button',{name:'Elevação 2D'}).click();
   await rack.locator('.rack-cabinet-stage').screenshot({path:testInfo.outputPath('rack-huawei-mikrotik-frente-18u.png')});
 });
+
+test('mostra seis racks do mesmo POP, inclui vazios e abre o equipamento no rack correto', async ({page}) => {
+  const geometry = {type:'Point',coordinates:[-46.64,-23.55]};
+  const base = {name:'',notes:'',site_id:1,geometry,mount_id:null,slot:null};
+  const racks = Array.from({length:6}, (_, i) => ({
+    ...base,id:i+10,kind:'rack',code:`RK-SALA-${i+1}`,name:'Rack 01',capacity:12,slot_count:12,
+  }));
+  await page.route('**/api/v1/inventory',route=>route.fulfill({json:{
+    sites:[{...base,id:1,code:'POP-SEIS-RACKS'}], assets:[...racks,
+      {...racks[0],site_id:2,id:90,code:'OUTRO-POP'},
+      {...base,id:20,kind:'switch',code:'SW-RACK-6'}],
+    rack_layouts:racks.map(rack=>({rack_id:rack.id,start_unit:1,descending:false})),
+    rack_placements:[{rack_id:15,asset_id:20,unit:7,height:1,face:'front',full_depth:true}],
+    ports:[],links:[],fibers:[],cables:[],customers:[],services:[],backbone:[],ctos:[],equipment_templates:[],cable_templates:[],
+  }}));
+  await page.routeWebSocket('**/api/v1/noc/stream',socket=>socket.close());
+  await page.goto('/');
+  await page.getByRole('textbox',{name:'Buscar endereço ou ativo'}).fill('POP-SEIS-RACKS');
+  await page.getByRole('button',{name:/^POP-SEIS-RACKS/}).click();
+  await page.getByRole('button',{name:'Abrir ambiente do POP'}).click();
+  const list=page.getByRole('group',{name:'Racks do POP'});
+  const select=page.getByLabel('Selecionar rack · 6 no POP');
+  await expect(list.getByRole('button')).toHaveCount(6);
+  await expect(select.locator('option')).toHaveCount(6);
+  await expect(select).not.toContainText('OUTRO-POP');
+  for (const rack of racks) {
+    await select.selectOption(String(rack.id));
+    await expect(page.getByRole('heading',{name:rack.code,exact:true})).toBeVisible();
+    await expect(list.getByRole('button',{name:new RegExp(rack.code)})).toHaveAttribute('aria-pressed','true');
+  }
+  const elevation=page.getByRole('region',{name:'Elevação do rack NetBox'});
+  await expect(elevation.locator('[data-rack-device-id="20"]')).toBeVisible();
+  await list.getByRole('button',{name:/RK-SALA-5/}).click();
+  await expect(elevation.locator('[data-rack-device-id="20"]')).toHaveCount(0);
+  await expect(select).toHaveValue('14');
+  await page.setViewportSize({width:435,height:900});
+  await expect(select).toBeVisible();
+  await select.selectOption('15');
+  await expect(elevation.locator('[data-rack-device-id="20"]')).toBeVisible();
+});

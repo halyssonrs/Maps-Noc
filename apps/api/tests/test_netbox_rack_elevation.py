@@ -111,3 +111,70 @@ def test_apply_recovers_legacy_rack_links_and_rechecks_stale_previews():
         final, final_token, _ = save(later)
         apply_preview(db, final, final_token)
         assert len([p for p in load_local(db).rack_placements if p["rack_id"] == rid]) == 3
+
+
+def multi_rack_example(seed):
+    site = {"id": seed, "name": f"POP com seis racks {seed}", "longitude": -46.63, "latitude": -23.53}
+    rooms = [{"id": seed + 20 + i, "site": {"id": seed}, "name": f"Sala {i+1}"} for i in range(6)]
+    return NetBoxDump(sites=[site], locations=rooms, racks=[
+        {"id": seed + 10 + i, "name": "Rack 01", "site": {"id": seed},
+         "location": {"id": room["id"]}, "u_height": 42}
+        for i, room in enumerate(rooms)
+    ])
+
+
+def test_racks_with_the_same_name_and_distinct_ids_do_not_get_merged_or_blocked():
+    dump = multi_rack_example(500)
+    state = LocalState(
+        sites=[{"id": 1, "name": dump.sites[0]["name"], "code": "POP-TESTE", "longitude": -46.63, "latitude": -23.53}],
+        assets=[{"id": 2, "kind": "rack", "name": "Rack 01", "code": "RK-PRIMEIRO", "site_id": 1, "slot_count": 42}],
+        objects={("site", 500): ("site", 1), ("rack", 510): ("asset", 2)},
+        rack_layouts={2: {"start_unit": 1, "descending": False}},
+    )
+    plan = build_plan(dump, state, SyncOptions(selected_site_ids={500}))
+    racks = [i for i in plan.items if i.object_type == "rack"]
+    assert [i.netbox_id for i in racks] == list(range(510, 516))
+    assert [i.action for i in racks] == ["skip"] + ["create"] * 5
+    assert racks[0].local_id == 2
+    assert len({i.payload["code"] for i in racks[1:]}) == 5
+    assert racks[-1].title == "Rack 01 · Sala 6"
+    # Without a prior link, no specific room can be inferred for a homonymous
+    # manually maintained rack. Do not pick the first result or rename it.
+    del state.objects[("rack", 510)]
+    ambiguous = build_plan(dump, state, SyncOptions())
+    assert all(i.conflicts == ["rack_ambiguo"] for i in ambiguous.items if i.object_type == "rack")
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Requer PostgreSQL descartável.")
+def test_reimport_adds_five_homonymous_racks_preserving_the_first_and_mounts():
+    seed = 4_000_000 + int(uuid4().hex[:7], 16)
+    dump = multi_rack_example(seed)
+    initial = deepcopy(dump)
+    initial.racks = initial.racks[:1]
+    dump.device_types = [{"id": seed + 100, "u_height": 1, "is_full_depth": True}]
+    dump.devices = [
+        {"id": seed + 200 + i, "name": f"SW-TESTE-{seed}-{i}", "site": {"id": seed},
+         "rack": {"id": dump.racks[i]["id"]}, "position": 7, "face": {"value": "front"},
+         "device_type": {"id": seed + 100, "model": "Modelo teste"}}
+        for i in (1, 5)
+    ]
+    with connect(os.environ["SOUL_DATABASE_URL"], row_factory=dict_row) as db:
+        def apply(snapshot):
+            plan = build_plan(snapshot, load_local(db), SyncOptions(selected_site_ids={seed}))
+            token = preview_token({}, plan)
+            apply_preview(db, save_preview(db, {}, plan, token), token)
+            return plan
+
+        apply(initial)
+        previous = load_local(db).objects["rack", seed + 10][1]
+        assert previous is not None
+        planned = apply(dump)
+        assert [i.action for i in planned.items if i.object_type == "rack"] == ["skip"] + ["create"] * 5
+        local = load_local(db)
+        ids = [local.objects["rack", row["id"]][1] for row in dump.racks]
+        assert len(set(ids)) == 6 and ids[0] == previous and all(rid in local.rack_layouts for rid in ids)
+        placements = {p["asset_id"]: p for p in local.rack_placements}
+        for i in (1, 5):
+            mounted = placements[local.objects["device", seed + 200 + i][1]]
+            assert mounted["rack_id"] == ids[i] and mounted["unit"] == 7
+        assert all(i.action == "skip" for i in apply(dump).items if i.object_type in ("rack", "rack_placement"))
