@@ -128,7 +128,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
         <RackCabinet flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
           face={face} angled={mode === '3d'} turn={turn} closed={closed} showCords={showCords} photoFor={photoFor} onSelect={openLens} selectedAssetId={lensId}
           selectedPortId={port?.id} selectedLinkId={activeLink?.id} peerAssetId={peerId} />
-        <p className="inv-muted rack-schematic-note">Clique em um equipamento da face de montagem para inspecionar portas e cordões. Elevação proporcional ao padrão 19″ (1U = 44,45 mm). Profundidade e trajeto são ilustrativos; os painéis de referência não representam os módulos instalados. As pontas dos cordões seguem as portas rotuladas do esquema, não coordenadas na foto. Se a vista não comportar todas as pontas, abra Cabeamento para ver o trajeto completo.</p>
+        <p className="inv-muted rack-schematic-note">Clique em um equipamento da face de montagem para inspecionar portas e cordões. Elevação proporcional ao padrão 19″ (1U = 44,45 mm). Profundidade e trajeto são ilustrativos. Em painéis calibrados, os cordões terminam nos encaixes da foto e os módulos cadastrados são ilustrados. Nos demais, as pontas seguem as portas rotuladas do esquema. Se a vista não comportar todas as pontas, abra Cabeamento para ver o trajeto completo.</p>
       </>}
     {withoutSlot.length > 0 && <div className="rack-unpositioned">
       <h3><Server size={15} /> Equipamentos sem posição em U ou 0U</h3>

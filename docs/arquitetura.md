@@ -520,7 +520,7 @@ A referência de modelo pode preencher fabricante, modelo e altura nominal no ca
 
 `GET /api/v1/monitoring/port-states?site_id=...` lê o cache local do Zabbix em transação consistente somente leitura, em lotes por POP e host. `port_states.py` exige vínculo único a host monitorado e amostra numérica ativa, suportada e recente. PONs reutilizam regra por template e correspondência exata do rótulo; interfaces de outras famílias podem usar `noc.port.zabbix_item_key` com o novo papel `interface_state` (sem migração; o papel anterior permanece até edição explícita). Essa opção exige item operacional IF-MIB com 1 (up) e 2 (down); outros valores são inconclusivos. Regras sobrepostas, chaves de estado duplicadas no mesmo equipamento, falha de sincronização, amostra antiga e ausência de dados não geram LEDs vermelhos. O estado do host, a potência, tráfego zerado e topologia cadastrada não substituem telemetria específica da interface.
 
-`PortLed.tsx` mantém um único ciclo de atualização por POP aberto com conexões: nova consulta após 15 s, cancelamento na saída e expiração local baseada no prazo calculado pela API (limite de 180 s desde a última coleta e validade por item). Só exibe LEDs em portas físicas de OLT, switch, roteador ou ONU/ONT com ligação externa registrada; ignora terminações passivas e portas virtuais do editor. A faixa sobre a foto ancora os cordões por identificador de porta, sem presumir a posição física do conector. Na vista compacta, se alguma ponta não couber, o cabo não é desenhado; o editor detalhado mantém as terminações acessíveis. Em duplex, ambas as posições do DIO são desenhadas e TX/RX seguem os sentidos separados; o passivo não tem LED. Só piscam LEDs de portas UP com taxa local positiva e válida em modo real; o controle do rack e `prefers-reduced-motion` desligam o movimento. O endpoint não executa chamadas externas ou gravações de inventário.
+`PortLed.tsx` mantém um único ciclo de atualização por POP aberto com conexões: nova consulta após 15 s, cancelamento na saída e expiração local baseada no prazo calculado pela API (limite de 180 s desde a última coleta e validade por item). Só exibe LEDs em portas físicas de OLT, switch, roteador ou ONU/ONT com ligação externa registrada; ignora terminações passivas e portas virtuais do editor. A faixa sobre a foto ancora os cordões pelo ID da porta; somente painéis com calibração explícita usam a posição física do conector. Na vista compacta, se alguma ponta não couber, o cabo não é desenhado; o editor detalhado mantém as terminações acessíveis. Em duplex, ambas as posições do DIO são desenhadas e TX/RX seguem os sentidos separados; o passivo não tem LED. Só piscam LEDs de portas UP com taxa local positiva e válida em modo real; o controle do rack e `prefers-reduced-motion` desligam o movimento. O endpoint não executa chamadas externas ou gravações de inventário.
 
 ## Perfis de transceptores por porta
 
@@ -980,3 +980,12 @@ O editor do rack pré-seleciona o cordão switch–DIO/ODF quando há um único
 modelo compatível com os conectores cadastrados, e o RX duplex quando há
 uma única posição elegível. Nenhuma escrita é disparada pela sugestão;
 a confirmação e as validações transacionais existentes são preservadas.
+
+### Painel de referência com encaixes calibrados
+
+O S6730-H24X6C usa centros de porta medidos na imagem frontal local de
+1200 × 112 pixels (ímpares em cima, pares embaixo). A sobreposição acompanha
+o mesmo ajuste proporcional da imagem em 2D e 3D. Módulo ilustrado por
+perfil ou part number registrado na porta, não inferido da ligação ou
+telemetria. Foto própria, referência ausente e rótulo duplicado não usam
+a calibração. Sem mudança de topologia, API ou banco.

@@ -86,3 +86,68 @@ test('rack e editor exibem pulsos reais, detalhes, expiração e preferência de
   await expect(editor.locator('[data-wire-link="91"]')).toHaveAttribute('data-flow-state','up');
   await expect(editor.locator('[data-led-port="31"]')).toHaveCSS('animation-name','none');
 });
+
+const qsfpPort = (id:number, asset_id:number, label:string, module = false) => ({
+  ...p(id, asset_id, label),
+  ...(module ? {module_form_factor:'QSFP28', module_profile_label:'QSFP28 ZR4 80 km',
+    cabling:{speed:100, connector:'LC-UPC', form:'DUPLEX'}} : {}),
+});
+
+for (const failPhoto of [false, true]) {
+  test(`terminações de 100G no S6730-H24X6C: ${failPhoto ? 'fallback sem foto' : 'módulo e soquetes à direita'}`, async ({page}) => {
+    const model = 'S6730-H24X6C';
+    const inventory = {
+      ...inv,
+      assets: inv.assets.map(a => a.kind === 'switch' ? {...a, vendor:'Huawei', model:a.id === 3 ? model : `Switch Huawei CloudEngine ${model} 100GB`} : a),
+      ports: [
+        qsfpPort(31,3,'100GE0/0/1',true), qsfpPort(32,3,'100GE0/0/2'), qsfpPort(33,3,'100GE0/0/6'),
+        qsfpPort(41,4,'100GE0/0/1',true), qsfpPort(42,4,'100GE0/0/2'),
+      ],
+      links: inv.links.slice(0,2),
+    };
+    if (failPhoto) await page.route('**/huawei-s6730-h24x6c.webp', r => r.abort());
+    await page.route('**/api/v1/inventory', r => r.fulfill({json:inventory}));
+    await page.route('**/api/v1/monitoring/port-states?site_id=1', r => r.fulfill({json:{mode:'live',generated_at:1000,ports:states,traffic:rates}}));
+    await page.routeWebSocket('**/api/v1/noc/stream', s => s.close());
+    await page.setViewportSize({width:1440,height:1000});
+    await page.goto('/');
+    await page.getByRole('textbox',{name:'Buscar endereço ou ativo'}).fill('POP-FLUXO');
+    await page.getByRole('button',{name:/^POP-FLUXO/}).click();
+    await page.getByRole('button',{name:'Abrir ambiente do POP'}).click();
+    const rack = page.getByRole('region',{name:'Elevação do rack local'});
+    await rack.getByRole('button',{name:'Elevação 2D'}).click();
+    if (!failPhoto) await expect(rack.locator('img[data-rack-calibrated]')).toHaveCount(2);
+    await expect(rack.locator('[data-cabinet-cord="91"]')).toBeVisible();
+    const a = rack.locator('[data-cabinet-socket="31"]:visible');
+    const b = rack.locator('[data-cabinet-socket="32"]:visible');
+    const device = rack.locator('[data-rack-device-id="3"]');
+    const rel = async (id: number, end: 'first' | 'last') => rack.locator('[data-cabinet-cord="91"]').locator('..')
+      .locator('circle')[end]().evaluate((node, id) => {
+        const a = node.getBoundingClientRect();
+        const b = [...document.querySelectorAll(`[data-cabinet-socket="${id}"]`)].find(el => el.getBoundingClientRect().width)!.getBoundingClientRect();
+        return Math.hypot(a.x+a.width/2-b.x-b.width/2, a.y+a.height/2-b.y-b.height/2);
+      }, id);
+    if (!failPhoto) {
+      const first = (await a.boundingBox())!, second = (await b.boundingBox())!, chassis = (await device.boundingBox())!;
+      const photo = (await device.locator('img').boundingBox())!;
+      const scale = Math.min(photo.width/1200, photo.height/112);
+      const expected = {x:photo.x+photo.width/2+(1013-600)*scale, y:photo.y+photo.height/2+(43-56)*scale};
+      expect(first.x).toBeGreaterThan(chassis.x + chassis.width*.8);
+      expect(Math.hypot(first.x+first.width/2-expected.x, first.y+first.height/2-expected.y)).toBeLessThan(1.5);
+      expect(Math.abs(first.x-second.x)).toBeLessThan(1);
+      expect(second.y-first.y).toBeGreaterThan(5);
+      await expect(rack.locator('[data-rack-module="31"]')).toBeVisible();
+      await expect(rack.locator('[data-rack-module="32"]')).toHaveCount(0);
+      await expect(rack.locator('[data-rack-module="31"] > i:visible')).toHaveCount(2);
+      expect(await rel(31,'first')).toBeLessThan(2);
+      expect(await rel(41,'last')).toBeLessThan(2);
+      if(process.env.SOUL_VISUAL_SCREENSHOTS) await rack.locator('.rack-cabinet-stage').screenshot({path:process.env.SOUL_VISUAL_SCREENSHOTS+'/rack-100g-qsfp.png'});
+      await rack.getByRole('button',{name:'Rack 3D',exact:true}).click();
+      expect(await rel(31,'first')).toBeLessThan(3);
+    } else {
+      await expect(rack.locator('[data-calibrated-port="31"]')).not.toBeVisible();
+      await expect(a).toBeVisible();
+      expect(await rel(31,'first')).toBeLessThan(2);
+    }
+  });
+}

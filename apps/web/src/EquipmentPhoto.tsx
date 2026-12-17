@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { Asset, EquipmentTemplate } from './inventory';
 import { findOltPanel, type OltPanelProfile } from './oltPanelCatalog';
 import { oltPanelImage } from './oltPanelImage';
+import { calibratedRackImage } from './rackPanelGeometry';
 import { fitRackPhoto } from './rackPhotoBounds';
 import { findNetworkPanel, networkPanelSource, type NetworkPanelProfile } from './networkPanelCatalog';
 import { networkPanelImage } from './networkPanelImage';
@@ -120,14 +121,16 @@ function NetworkFrontImage({profile,className,alt,fitRack,children}:{
   profile:NetworkPanelProfile; className:string; alt:string; fitRack:boolean; children?:ReactNode;
 }){
   const [failed,setFailed]=useState(false);
+  const calibrated=fitRack && calibratedRackImage(profile.file);
+  const [ready,setReady]=useState(false);
   const source=profile.file ? import.meta.env.BASE_URL+'equipment-panels/network/'+profile.file : networkPanelImage(profile);
   const origin=profile.file?'community':'illustration';
   return failed||!source ? children : <img className={className} src={source}
-    data-network-panel={profile.model} data-panel-origin={origin}
+    data-network-panel={profile.model} data-panel-origin={origin} data-rack-calibrated={calibrated && ready ? true : undefined}
     alt={alt?alt+' (imagem frontal de referência)':''}
     title={profile.vendor+' '+profile.model+' · referência visual, não é o estado operacional'}
     loading="lazy" decoding="async" draggable={false}
-    onLoad={fitRack&&profile.file?e=>fitRackPhoto(e.currentTarget):undefined}
+    onLoad={fitRack&&profile.file?e=>{ if (calibrated) setReady(true); else fitRackPhoto(e.currentTarget); }:undefined}
     onError={()=>setFailed(true)} />;
 }
 export function NetworkPhotoReference({panel}:{panel:NetworkPanelProfile}){

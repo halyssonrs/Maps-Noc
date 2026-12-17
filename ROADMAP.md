@@ -846,3 +846,9 @@ selecionada. Opções ambíguas continuam manuais; sem alteração de API ou esq
 LED por interface com tráfego real e cordões ancorados nas portas cadastradas,
 incluindo os dois ramos do duplex no DIO. Sem calibração física na foto ou
 migração de banco. Homologação com o Zabbix da rede segue pendente.
+
+## Encaixes QSFP no painel frontal
+
+Calibração da foto de referência do S6730-H24X6C: seis posições à direita,
+cordões ligados pelos IDs do inventário e módulos ilustrados quando cadastrados.
+Sem migração; variantes e fotos próprias conservam a vista esquemática.

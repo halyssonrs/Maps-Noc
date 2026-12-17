@@ -3,6 +3,7 @@ import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, type Asset, type Inventory, type Port, type RackPlacement } from './inventory';
 import './rackCabinet.css';
 import {FlowPulses} from './RackFlow';
+import { rackModuleLabel, rackPanelPorts } from './rackPanelGeometry';
 import { duplexBranches, type Flow } from './rackFlowModel';
 import { PortLed, portLedState, portHasTraffic, type PortLeds } from './PortLed';
 
@@ -53,8 +54,8 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
         const start = strip && panelOffset(strip, el);
         const chip = socket.parentElement;
         const chipStart = chip && panelOffset(chip, el);
-        if (!point || !start || !strip || !chip || !chipStart ||
-            chipStart.x + chip.offsetWidth > start.x + strip.clientWidth ||
+        if (!point || !socket.offsetWidth ||
+            (strip && (!start || !chip || !chipStart || chipStart.x + chip.offsetWidth > start.x + strip.clientWidth)) ||
             point.y + socket.offsetHeight > el.clientHeight) continue;
         sockets.set(Number(socket.dataset.cabinetSocket), {
           x: point.x + socket.offsetWidth / 2, y: point.y + socket.offsetHeight / 2,
@@ -70,7 +71,7 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
     resize.observe(el);
     // A failed photo can replace itself with a schematic and new sockets.
     const mutation = new MutationObserver(measure);
-    mutation.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-opposite'] });
+    mutation.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-opposite', 'data-rack-calibrated'] });
     return () => { resize.disconnect(); mutation.disconnect(); };
   }, [panel]);
 
@@ -194,21 +195,43 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
               const ports = portsByAsset.get(p.asset_id) ?? [];
               const visual = sameFace && front ? photoFor(p.asset) : undefined;
               const connectedPorts = sameFace ? ports.filter(port => leds.connected.has(port.id) || (showCords && cordPorts.has(port.id))) : [];
+              const panelPorts = rackPanelPorts(visual, ports);
+              const calibratedIds = new Set(panelPorts.map(({ port }) => port.id));
               return <button type="button" key={p.asset_id} className="rack-cabinet-device"
                 data-rack-device-id={p.asset_id} aria-pressed={selectedAssetId === p.asset_id}
                 data-rack-peer={sameFace && peerAssetId === p.asset_id} data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
-                style={{ top: topFor(unit, p.height), height: p.height * unitHeight }}
+                style={{ top: topFor(unit, p.height), height: p.height * unitHeight, '--rack-device-height': `${p.height * unitHeight}px` } as CSSProperties}
                 title={`${p.asset.code} · ${description}${(visual?.panel || visual?.networkPanel || visual?.auxiliaryPanel) && !visual.has_image ? ' · imagem de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
                 aria-label={`${p.asset.code} · ${description} · U${u(unit)} · ${u(p.height)}U`}>
                 {sameFace ? <EquipmentPhoto template={visual} className="rack-cabinet-photo" fitRack>
                   <SchematicChassis kind={p.asset.kind} />
                 </EquipmentPhoto> : <span className="rack-cabinet-blocked" aria-hidden="true" />}
+                {panelPorts.length > 0 && <span className="rack-calibrated-panel">
+                  <span className="rack-calibrated-image-frame">
+                    {panelPorts.map(({ port, x, y }) => {
+                      const label = rackModuleLabel(port);
+                      const led = portLedState(leds, port);
+                      return <span key={port.id} className="rack-calibrated-port" data-calibrated-port={port.id}
+                        data-socket-selected={port.id === selectedPortId}
+                        title={label ? `${port.label} · módulo cadastrado: ${label}` : port.label}
+                        aria-label={label ? `${port.label} · módulo cadastrado: ${label}` : port.label}
+                        style={{ left: `${x}%`, top: `${y - 12}%` }}>
+                        {label && <span className="rack-qsfp-module" data-rack-module={port.id}
+                          data-duplex-lc={/^LC[-\s/]/i.test(port.cabling?.connector || port.connector || '') && port.cabling?.form === 'DUPLEX'}
+                          aria-hidden="true"><i /><i /></span>}
+                        <i className="rack-calibrated-jack" data-cabinet-socket={port.id} aria-hidden="true" />
+                        {led && <PortLed state={led} label={port.label} portId={port.id}
+                          activity={Boolean(animate) && portHasTraffic(leds, port)} />}
+                      </span>;
+                    })}
+                  </span>
+                </span>}
                 {connectedPorts.length > 0 && <span className="rack-cabinet-port-strip" data-port-led-strip={p.asset_id}
                   aria-label="Portas identificadas no esquema, sem calibração da foto">
                   {connectedPorts.map(port => {
                     const led = portLedState(leds, port);
                     return <span key={port.id} className="rack-cabinet-port-chip" title={port.label}
-                      data-socket-selected={port.id === selectedPortId}>
+                      data-photo-fallback={calibratedIds.has(port.id) || undefined} data-socket-selected={port.id === selectedPortId}>
                       <i className="rack-cabinet-jack" data-cabinet-socket={port.id} aria-hidden="true" />
                       <b>{port.label}</b>{led && <PortLed state={led} label={port.label} portId={port.id}
                         activity={Boolean(animate) && portHasTraffic(leds, port)} />}

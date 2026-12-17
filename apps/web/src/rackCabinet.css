@@ -207,3 +207,37 @@
 .rack-cabinet-cords path[data-active="true"] { stroke: #ffd278; stroke-width: 3.5; }
 .rack-cabinet-cords g[data-cord-selected="true"] circle { fill: #ffeca9; }
 .rack-lens-opposite { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+
+/* The calibrated frame matches the same centered object-fit:contain rectangle
+   as the bundled 1200 × 112 photo. Layout stays in the rack's pre-transform
+   coordinate system so the cord endpoints also track in 3D. */
+.rack-calibrated-panel {
+  display: none; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  place-items: center;
+}
+.rack-cabinet-device:has(> img[data-rack-calibrated]) .rack-calibrated-panel { display: grid; }
+.rack-cabinet-device:has(> img[data-rack-calibrated]) [data-photo-fallback] { display: none; }
+.rack-calibrated-image-frame {
+  position: relative; width: min(100%, calc((var(--rack-device-height) - 2px) * 1200 / 112));
+  aspect-ratio: 1200 / 112;
+}
+.rack-calibrated-port {
+  position: absolute; width: 4.35%; height: 24%;
+  margin-left: -2.175%;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+.rack-calibrated-port[data-socket-selected="true"]::after {
+  content: ""; position: absolute; inset: -1px 0; border: 1px solid #ffdb8b;
+}
+.rack-qsfp-module {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8%;
+  border: 1px solid #7b8489; border-radius: 1px;
+  background: linear-gradient(#e6edf0,#9ba9ae 30%,#52616b 66%,#b5c0c4);
+  box-shadow: 0 1px 1px #05090b;
+}
+.rack-qsfp-module i { display: none; width: 23%; height: 64%; border-radius: 1px; background: #10212b; box-shadow: inset 0 1px #02090d; }
+.rack-qsfp-module[data-duplex-lc="true"] i { display: block; }
+.rack-qsfp-module:not([data-duplex-lc="true"])::after { content: ""; width: 56%; height: 35%; background: #172833; }
+.rack-calibrated-jack { position: absolute; width: 2px; height: 2px; left: calc(50% - 1px); top: calc(50% - 1px); }
+.rack-calibrated-port .port-live-led { position: absolute; left: 100%; top: calc(50% - 2px); width: 4px; height: 4px; }
