@@ -75,11 +75,15 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
   const duplex = model?.cabling?.form === 'DUPLEX' && Boolean(panel);
   const configured = legacyCopper || Boolean(model);
   const freePorts = [...portsByDevice.values()].flat().filter(port => !occupied.has(port.id));
-  const rxOptions = duplex && panel && active && !isPanel(active) && dioPosition(panel) ? freePorts.filter(port =>
-    port.asset_id === panel.asset_id && port.direction === panel.direction
-    && Boolean(dioPosition(port)) && dioPosition(port) !== dioPosition(panel)
-    && cableEndpoint(port).connector === cableEndpoint(panel).connector
-    && cordCompatible(active, port, model)) : [];
+  function compatibleRx(panelPort: Port, activePort: Port, cord: typeof model) {
+    if (cord?.cabling?.form !== 'DUPLEX' || isPanel(activePort) || !dioPosition(panelPort)) return [];
+    return freePorts.filter(port =>
+      port.asset_id === panelPort.asset_id && port.direction === panelPort.direction
+      && Boolean(dioPosition(port)) && dioPosition(port) !== dioPosition(panelPort)
+      && cableEndpoint(port).connector === cableEndpoint(panelPort).connector
+      && cordCompatible(activePort, port, cord));
+  }
+  const rxOptions = panel && active ? compatibleRx(panel, active, model) : [];
   const rx = rxOptions.find(port => String(port.id) === rxId);
   const canStart = (port: Port) => !cableEndpoint(port).issue && freePorts.some(other => rackPortPair(port,other,assetById.get(port.asset_id),assetById.get(other.asset_id),medium));
   const canSave = Boolean(configured && from && to && selected && cordCompatible(from,to,model) && shownPorts.has(from.id) && shownPorts.has(to.id)
@@ -125,7 +129,22 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     const issue=cableEndpoint(port).issue; if(issue){setFailure(issue);return;}
     if (!from && canStart(port)) { setFromId(port.id); setToId(null); setModelQuery(''); if(model&&!cordCompatible(port,undefined,model))setModelId(''); return; }
     if (port.id === fromId) { reset(); return; }
-    if (from && !occupied.has(from.id) && pair(from, port)) { setToId(port.id); setModelQuery(''); if(model&&!cordCompatible(from,port,model))setModelId(''); return; }
+    if (from && !occupied.has(from.id) && pair(from, port)) {
+      setToId(port.id);
+      setModelQuery('');
+      const nextPanel = isPanel(from) ? from : isPanel(port) ? port : undefined;
+      const nextActive = nextPanel === from ? port : from;
+      const current = model && cordCompatible(from, port, model) ? model : undefined;
+      if (medium === 'optical' && nextPanel && assetById.get(nextActive.asset_id)?.kind === 'switch'
+          && cableEndpoint(nextPanel).connector && cableEndpoint(nextActive).connector) {
+        const options = models.filter(item => cordCompatible(from, port, item));
+        const suggested = current ?? (options.length === 1 ? options[0] : undefined);
+        setModelId(suggested ? String(suggested.id) : '');
+        const positions = compatibleRx(nextPanel, nextActive, suggested);
+        if (positions.length === 1) setRxId(String(positions[0].id));
+      } else if (model && !current) setModelId('');
+      return;
+    }
     if(from)setToId(null);
     setFailure(from
       ? 'Essa porta não é compatível com a outra ponta ou não há cabo comprovado. Confira módulos, conectores e mídia.'
@@ -267,7 +286,7 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     {from && <div className="rack-wire-confirm">
       <strong>{label(from)} → {label(to)}</strong>
       <p>{medium === 'optical' ? 'Confira conectores, polimento e polaridade.' : 'Confira os conectores e o meio das duas portas.'} O traçado no rack é esquemático.</p>
-      {duplex && <><p>TX: {label(panel)}. Selecione uma segunda posição livre na mesma face para RX.</p>
+      {duplex && <><p>TX: {label(panel)}. {rx ? 'Confira a posição RX antes de salvar.' : 'Selecione uma segunda posição livre na mesma face para RX.'}</p>
         <label>Posição RX no DIO/ODF<select value={rx ? rxId : ''} disabled={pending || !rxOptions.length}
           onChange={e => { setRxId(e.target.value); setFailure(''); }}>
           <option value="">Selecione a segunda posição</option>

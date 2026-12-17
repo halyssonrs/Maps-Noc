@@ -23,3 +23,11 @@ No editor de cabeamento, a prévia e a ligação salva mostram as duas
 ramificações; com telemetria válida, TX e RX animam no sentido de cada
 fibra. A vista física do gabinete usa um traçado resumido sem pulsos
 nesse vínculo quando não representa individualmente as duas posições.
+
+Ao clicar no switch e no DIO/ODF, em qualquer ordem, o editor seleciona
+o cordão se houver um único modelo compatível com os conectores cadastrados.
+Para duplex, preenche o RX se houver uma única posição numerada livre e
+compatível na mesma face. Com mais de uma opção, faça a escolha manual.
+Por exemplo, para um QSFP28 ZR4 LC-UPC e um DIO SC-APC, o catálogo pode
+sugerir OS2 duplex LC-UPC–SC-APC. O operador confere a polaridade e clica em
+**Confirmar ligação**; a pré-seleção não grava ou reserva posições.

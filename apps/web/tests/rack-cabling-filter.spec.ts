@@ -54,25 +54,33 @@ test('seleciona portas antes do cordão e filtra por módulo e duas pontas',asyn
   await expect.poll(()=>writes).toBe(2);
 });
 
-test('liga switch a duas posições do DIO e reserva as duas no mesmo cordão',async({page})=>{
-  const panelPort = (id:number,label:string,direction='in')=>({
+for (const scenario of ['switch primeiro', 'DIO primeiro', 'RX ambíguo', 'cordão ambíguo'] as const) {
+test(`liga QSFP28 ZR4 ao DIO com cordão híbrido: ${scenario}`,async({page})=>{
+  const panelPort = (id:number,label:string,direction='in',connector='SC-APC')=>({
     id,asset_id:4,label,kind:'optical',direction,
-    cabling:{...portSpec('OS2','DUPLEX','SC-UPC',0),form:null,module:false,speed:null},
+    cabling:{...portSpec('OS2','DUPLEX',connector,0),form:null,module:false,speed:null},
   });
   const inventory={
     sites:[{...rec,id:1,code:'POP-DUPLEX',name:'POP sintético'}],
     assets:[{...rec,id:2,kind:'rack',code:'RK-DUPLEX',mount_id:null,capacity:6,slot_count:6},
       {...rec,id:3,kind:'switch',code:'SW-X',slot:5},{...rec,id:4,kind:'dio',code:'DIO-X',slot:3}],
-    ports:[port(31,3,'SFP LR',portSpec('OS2','DUPLEX','LC-UPC',10),'ETH-SFPPLUS-LR'),
-      panelPort(41,'IN-01'),panelPort(42,'IN-02'),panelPort(43,'OUT-02','out')],
+    ports:[port(31,3,'QSFP28 ZR4',portSpec('OS2','DUPLEX','LC-UPC',100),'ETH-QSFP28-ZR4'),
+      panelPort(41,'IN-01'),panelPort(42,'IN-02'),panelPort(43,'OUT-02','out'),
+      panelPort(44,'IN-03','in','SC-UPC'),
+      ...(scenario === 'RX ambíguo' ? [panelPort(45,'IN-04')] : [])],
     links:[] as any[],cables:[],fibers:[],customers:[],services:[],ctos:[],backbone:[],cable_templates:[],
-    equipment_templates:[model(101,'OS2 Duplex LC-UPC a SC-UPC',cableSpec('OS2','DUPLEX','LC-UPC','SC-UPC'))],
+    equipment_templates:[model(101,'OS2 Duplex LC-UPC a SC-APC',cableSpec('OS2','DUPLEX','LC-UPC','SC-APC')),
+      model(102,'OS2 Duplex LC-UPC a SC-UPC',cableSpec('OS2','DUPLEX','LC-UPC','SC-UPC')),
+      model(103,'OS2 Simplex LC-UPC a SC-APC',cableSpec('OS2','SIMPLEX','LC-UPC','SC-APC')),
+      ...(scenario === 'cordão ambíguo' ? [model(104,'Outro duplex LC-UPC a SC-APC',cableSpec('OS2','DUPLEX','LC-UPC','SC-APC'))] : [])],
   };
   await page.route('**/api/v1/inventory',r=>r.fulfill({json:inventory}));
+  let writes = 0;
   await page.route('**/api/v1/inventory/rack-links',r=>{
+    writes++;
     const body=r.request().postDataJSON();
     expect(body).toMatchObject({upstream_port_id:31,downstream_port_id:41,secondary_dio_port_id:42,cord_template_id:101});
-    inventory.links.push({...body,id:901,cord_model_name:'OS2 Duplex LC-UPC a SC-UPC'});
+    inventory.links.push({...body,id:901,cord_model_name:'OS2 Duplex LC-UPC a SC-APC'});
     return r.fulfill({status:201,json:{id:901}});
   });
   await page.routeWebSocket('**/api/v1/noc/stream',s=>s.close());
@@ -82,12 +90,28 @@ test('liga switch a duas posições do DIO e reserva as duas no mesmo cordão',a
   await page.getByRole('button',{name:'Abrir ambiente do POP'}).click();
   await page.getByRole('button',{name:'Cabeamento',exact:true}).click();
   const board=page.getByRole('region',{name:'Editor de cabeamento do rack'});
-  await board.getByRole('button',{name:'SW-X · SFP LR · sem vínculo'}).click();
-  await board.getByRole('button',{name:'DIO-X · IN-01 · sem vínculo'}).click();
-  await board.getByLabel('Modelo do cordão').selectOption('101');
-  await expect(board.getByRole('button',{name:'Confirmar ligação'})).toBeDisabled();
-  await expect(board.getByLabel('Posição RX no DIO/ODF').locator('option')).toHaveText(['Selecione a segunda posição','IN-02']);
-  await board.getByLabel('Posição RX no DIO/ODF').selectOption('42');
+  const tx = board.getByRole('button',{name:'DIO-X · IN-01 · sem vínculo'});
+  const sw = board.getByRole('button',{name:'SW-X · QSFP28 ZR4 · sem vínculo'});
+  const confirm = board.getByRole('button',{name:'Confirmar ligação'});
+  const cord = board.getByLabel('Modelo do cordão');
+  const rx = board.getByLabel('Posição RX no DIO/ODF');
+  if (scenario === 'DIO primeiro') { await tx.click(); await sw.click(); }
+  else { await sw.click(); await tx.click(); }
+  if (scenario === 'cordão ambíguo') {
+    await expect(cord).toHaveValue('');
+    await expect(confirm).toBeDisabled();
+    await cord.selectOption('101');
+  }
+  await expect(cord).toHaveValue('101');
+  if (scenario === 'RX ambíguo' || scenario === 'cordão ambíguo') {
+    await expect(rx).toHaveValue('');
+    await expect(confirm).toBeDisabled();
+    await rx.selectOption('42');
+  }
+  await expect(rx).toHaveValue('42');
+  await expect(rx.locator('option')).toHaveText(['Selecione a segunda posição','IN-02',
+    ...(scenario === 'RX ambíguo' ? ['IN-04'] : [])]);
+  expect(writes).toBe(0);
   await expect(board.locator('path[data-wire-draft]')).toHaveCount(2);
   await expect(board.locator('path[data-duplex-rx-draft]')).toBeVisible();
   if(process.env.SOUL_VISUAL_SCREENSHOTS)await board.screenshot({path:process.env.SOUL_VISUAL_SCREENSHOTS+'/duplex-dio-previa.png'});
@@ -98,3 +122,4 @@ test('liga switch a duas posições do DIO e reserva as duas no mesmo cordão',a
   await expect(board.locator('[data-duplex-rx="901"]')).toBeVisible();
   if(process.env.SOUL_VISUAL_SCREENSHOTS)await board.screenshot({path:process.env.SOUL_VISUAL_SCREENSHOTS+'/duplex-dio-confirmado.png'});
 });
+}

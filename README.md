@@ -1227,3 +1227,6 @@ para esta correção de frontend.
 ### Cordão duplex e alcance óptico
 
 [Duplex DIO](docs/duplex-dio.md): duas fibras TX/RX. [Alcance nominal](docs/alcance-modulos-opticos.md) por módulo. Migrações 056–057; atualize VM e Windows.
+
+No cabeamento óptico switch → DIO/ODF, o editor pré-seleciona o cordão e
+a posição RX quando as opções compatíveis são únicas. Revise antes de salvar.

@@ -975,3 +975,8 @@ compatibilidade, FEC e potência medida. Os perfis existentes são
 preservados; nenhuma medição ou conexão existente é inventada.
 
 [Contrato duplex](duplex-dio.md) · [Alcance nominal](alcance-modulos-opticos.md).
+
+O editor do rack pré-seleciona o cordão switch–DIO/ODF quando há um único
+modelo compatível com os conectores cadastrados, e o RX duplex quando há
+uma única posição elegível. Nenhuma escrita é disparada pela sugestão;
+a confirmação e as validações transacionais existentes são preservadas.

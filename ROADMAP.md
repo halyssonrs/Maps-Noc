@@ -837,3 +837,6 @@ distâncias nominais de referência por tipo, não uma garantia de alcance.
 Migrações aditivas 056 e 057; preservar topologia e atribuições anteriores.
 
 [Duplex no DIO](docs/duplex-dio.md) · [Alcance dos módulos](docs/alcance-modulos-opticos.md).
+
+A pré-seleção no editor switch–DIO/ODF usa o catálogo e a ocupação da face
+selecionada. Opções ambíguas continuam manuais; sem alteração de API ou esquema.
