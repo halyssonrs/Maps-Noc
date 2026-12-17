@@ -24,7 +24,7 @@ function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect, o
     <span><FiberSwatch {...terminal} />{terminal.label}
       {terminal.direction && <small> · {terminal.direction === 'in' ? 'Entrada' : 'Saída'}</small>}
     </span>
-    {!terminal.sides.length && <small> Sem ponta local identificada</small>}
+    {!terminal.sides.length && <small> {terminal.note ?? 'Sem ponta local identificada'}</small>}
     <div className="splice-terminal-choices">
       {terminal.sides.map(side => {
         const key = handleId(terminal.end, side);
@@ -43,8 +43,8 @@ function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect, o
   </li>;
 }
 
-export function SpliceInspection({ diagram, occupied, selected, allowSelection, onSelect, onEdge, onCable, allowCable, onTraceFiber }: {
-  diagram: Diagram; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void;
+export function SpliceInspection({ diagram, occupied, selected, allowSelection, onSelect, onEdge, onCable, allowCable, onTraceFiber, dio = false }: {
+  dio?: boolean; diagram: Diagram; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void;
   onEdge: (id: string) => void; onCable: (id: number) => void; allowCable: boolean; onTraceFiber: (cableId: number, fiberId: number) => void;
 }) {
   const nodes = useMemo(() => new Map(diagram.nodes.map(node => [node.id, node.data])), [diagram.nodes]);
@@ -66,14 +66,15 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
   function title(id: string, handle?: string | null) {
     return [nodes.get(id)?.label, handle ? diagram.handles.get(handle)?.terminal.label : undefined].filter(Boolean).join(' · ');
   }
-  return <section className="splice-overview" aria-label="Visão da caixa">
-    <h3>Visão da caixa</h3>
+  return <section className="splice-overview" aria-label={dio ? 'Bandeja de fusões' : 'Visão da caixa'}>
+    <h3>{dio ? 'Bandeja de fusões' : 'Visão da caixa'}</h3>
     <p className="splice-overview-counts"><span>{incoming} de entrada</span><span>{outgoing} de saída</span>
-      <span>{splitters.length} {splitters.length === 1 ? 'splitter' : 'splitters'}</span><span>{fusionCount} {fusionCount === 1 ? 'fusão salva' : 'fusões salvas'}</span>{continuityCount>0&&<span>{continuityCount} FO em passagem sem corte</span>}</p>
-    <div className="splice-inspection-section" role="group" aria-label="Cabos da caixa">
-      <h4>Cabos da caixa</h4>
-      {cables.length === 1 && <p className="inv-muted">Há somente um cabo nesta caixa. Para fundir fibras de cabos diferentes, vincule também o outro cabo. Para conectar ao splitter, cadastre ou escolha o splitter desta caixa.</p>}
-      {!cables.length && <p className="inv-muted">Nenhum cabo vinculado a esta caixa. Indique a caixa como extremidade na ficha do cabo ou registre uma terminação óptica.</p>}
+      {!dio && <span>{splitters.length} {splitters.length === 1 ? 'splitter' : 'splitters'}</span>}<span>{fusionCount} {fusionCount === 1 ? 'fusão salva' : 'fusões salvas'}</span>{continuityCount>0&&<span>{continuityCount} FO em passagem sem corte</span>}</p>
+    <div className="splice-inspection-section" role="group" aria-label={dio ? 'Cabos do DIO' : 'Cabos da caixa'}>
+      <h4>{dio ? 'Cabos do DIO' : 'Cabos da caixa'}</h4>
+      {dio && <p className="inv-muted">Cadastre este DIO/ODF como extremidade de cada cabo no mapa. Um cabo deve chegar ao painel e o outro deve sair dele, conforme as pontas A e Z cadastradas.</p>}
+      {!dio && cables.length === 1 && <p className="inv-muted">Há somente um cabo nesta caixa. Para fundir fibras de cabos diferentes, vincule também o outro cabo. Para conectar ao splitter, cadastre ou escolha o splitter desta caixa.</p>}
+      {!dio && !cables.length && <p className="inv-muted">Nenhum cabo vinculado a esta caixa. Indique a caixa como extremidade na ficha do cabo ou registre uma terminação óptica.</p>}
       {cables.map(({ id, data }) => {
         const directions = [data.cableSides?.includes('source') ? 'Entrada' : '', data.cableSides?.includes('target') ? 'Saída' : ''].filter(Boolean);
         return <Fold key={id} title={<>{data.label} <small>{directions.join(' e ') || 'Sem direção identificada'}</small></>}>{() => <>
@@ -87,13 +88,13 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
         </>}</Fold>;
       })}
     </div>
-    <div className="splice-inspection-section" role="group" aria-label="Splitters e portas">
+    {!dio && <div className="splice-inspection-section" role="group" aria-label="Splitters e portas">
       <h4>Splitters e portas</h4>
       {components.map(({ id, data }) => <Fold key={id} title={<>{data.label} <small>{data.detail}</small></>}>{() => <>
         {data.groups.some(group => group.terminals.length) ? data.groups.map((group, index) => <div key={index}>{terminals(group)}</div>) :
           <p className="inv-muted">Sem portas ópticas cadastradas.</p>}
       </>}</Fold>)}
-    </div>
+    </div>}
     <div className="splice-inspection-section" role="group" aria-label="Fusões e ligações">
       <h4>Fusões e ligações</h4>
       {diagram.edges.length ? <Fold title={`Ver ${diagram.edges.length} ${diagram.edges.length === 1 ? 'ligação' : 'ligações'}`}>
@@ -103,7 +104,7 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
             <span>{edge.data?.references?.source ?? title(edge.source, edge.sourceHandle)} → {edge.data?.references?.target ?? title(edge.target, edge.targetHandle)}</span>
           </button>
         </li>)}</ul>}
-      </Fold> : <p className="inv-muted">Não há ligações visíveis no diagrama desta caixa.</p>}
+      </Fold> : <p className="inv-muted">{dio ? 'Nenhuma fusão na bandeja deste DIO.' : 'Não há ligações visíveis no diagrama desta caixa.'}</p>}
     </div>
   </section>;
 }

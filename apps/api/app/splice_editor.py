@@ -130,11 +130,15 @@ class Save(InventoryModel):
     positions: Annotated[dict[NodeKey, Position], Field(max_length=500)]
 
 
+DIO_KINDS = ("dio", "odf")
+
+
 def enclosure(db, enclosure_id):
-    row = db.execute("SELECT id FROM noc.asset WHERE id = %s AND kind IN ('cto', 'splice') AND deleted_at IS NULL",
+    row = db.execute("SELECT kind FROM noc.asset WHERE id = %s AND kind IN ('cto', 'splice', 'dio', 'odf') AND deleted_at IS NULL",
                      (enclosure_id,)).fetchone()
     if not row:
-        raise HTTPException(404, "CTO ou caixa de emenda não encontrada.")
+        raise HTTPException(404, "CTO, caixa de emenda ou DIO/ODF não encontrado.")
+    return row["kind"]
 
 
 def revision(db, enclosure_id):
@@ -247,15 +251,20 @@ def pending_remote_port(db, box_id, end, asset_id, incoming):
     ).fetchone()["id"]
 
 
-def fiber_terminal(db, box_id, end, incoming, direct_port=None):
+def fiber_terminal(db, box_id, end, incoming, direct_port=None, *, panel=False):
     fiber = fiber_record(db, end)
     if fiber["edge_id"]:
         local = fiber["downstream_port_id" if incoming else "upstream_port_id"]
-        if not in_box(read_port(db, local), box_id):
+        local_port = read_port(db, local)
+        if not in_box(local_port, box_id):
             raise HTTPException(422, "A extremidade da fibra não pertence a esta caixa.")
+        if panel and (local_port["asset_id"] != box_id or local_port["editor_fiber_id"] != end.fiber_id):
+            raise HTTPException(422, "Essa fibra já termina em uma posição do DIO/ODF. A fusão entre cabos exige pontas sem pigtail neste painel.")
         return local, fiber["edge_id"], fiber["cable_id"], False
     declared = fiber["destination_asset_id" if incoming else "origin_asset_id"]
     remote = end.remote_port_id
+    if panel and declared != box_id:
+        raise HTTPException(422, "Vincule a ponta deste cabo ao DIO/ODF correto antes da fusão.")
     if declared is None or (declared != box_id and not db.execute(
         "SELECT 1 FROM noc.asset WHERE id = %s AND mount_id = %s AND deleted_at IS NULL", (declared, box_id),
     ).fetchone()):
@@ -287,7 +296,9 @@ def fiber_terminal(db, box_id, end, incoming, direct_port=None):
     return local, edge, fiber["cable_id"], added_direct
 
 
-def connect(db, box_id, action, draft):
+def connect(db, box_id, action, draft, *, panel=False):
+    if panel and not all(isinstance(end, FiberEnd) for end in (action.source, action.target)):
+        raise HTTPException(422, "No DIO/ODF, o editor só registra fusões entre dois cabos. Use o painel do DIO para terminar no pigtail.")
     def port(end):
         if isinstance(end, FiberEnd):
             return None
@@ -300,8 +311,8 @@ def connect(db, box_id, action, draft):
         return row
 
     source, target = port(action.source), port(action.target)
-    up = (source["id"], None, None, False) if source else fiber_terminal(db, box_id, action.source, True, target)
-    down = (target["id"], None, None, False) if target else fiber_terminal(db, box_id, action.target, False, source)
+    up = (source["id"], None, None, False) if source else fiber_terminal(db, box_id, action.source, True, target, panel=panel)
+    down = (target["id"], None, None, False) if target else fiber_terminal(db, box_id, action.target, False, source, panel=panel)
     if up[3] or down[3]:
         return
     if up[2] is not None and up[2] == down[2]:
@@ -314,12 +325,14 @@ def connect(db, box_id, action, draft):
 @router.post("/{enclosure_id}")
 def save_editor(enclosure_id: Key, data: Save, db: Database):
     lock_topology(db)
-    enclosure(db, enclosure_id)
+    panel = enclosure(db, enclosure_id) in DIO_KINDS
     if data.revision != revision(db, enclosure_id):
         raise HTTPException(409, "O inventário mudou. Recarregue o editor antes de salvar.")
     draft = {}
     archived = set()
     for action in data.actions:
+        if panel and not isinstance(action, (Connect, Remove)):
+            raise HTTPException(422, "Não é possível adicionar ou alterar splitters neste diagrama do DIO/ODF.")
         if isinstance(action, Add):
             if action.client_id in draft:
                 raise HTTPException(422, "Splitter pendente repetido.")
@@ -339,14 +352,22 @@ def save_editor(enclosure_id: Key, data: Save, db: Database):
             archive_splitter(db, enclosure_id, action.asset_id)
             archived.add(f"a:{action.asset_id}")
         elif isinstance(action, Remove):
-            edge = db.execute("SELECT kind, upstream_port_id, downstream_port_id FROM noc.optical_edge WHERE id = %s", (action.edge_id,)).fetchone()
+            edge = db.execute(
+                "SELECT kind, upstream_port_id, downstream_port_id, splice_in_edge_id, splice_out_edge_id "
+                "FROM noc.optical_edge WHERE id = %s", (action.edge_id,)
+            ).fetchone()
             if not edge or edge["kind"] == "split" or not any(
                 in_box(read_port(db, edge[field]), enclosure_id) for field in ("upstream_port_id", "downstream_port_id")
             ):
                 raise HTTPException(422, "A ligação não pertence ao diagrama editável desta caixa.")
+            if panel and (not edge["splice_in_edge_id"] or not edge["splice_out_edge_id"] or not all(
+                port["asset_id"] == enclosure_id and port["editor_fiber_id"] is not None
+                for port in (read_port(db, edge[field]) for field in ("upstream_port_id", "downstream_port_id"))
+            )):
+                raise HTTPException(422, "Só é possível remover fusões neste diagrama; posições e cordões são preservados.")
             db.execute("DELETE FROM noc.optical_edge WHERE id = %s", (action.edge_id,))
         else:
-            connect(db, enclosure_id, action, draft)
+            connect(db, enclosure_id, action, draft, panel=panel)
     positions = {}
     for key, position in data.positions.items():
         if key in archived:

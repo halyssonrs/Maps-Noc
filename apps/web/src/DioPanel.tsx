@@ -3,15 +3,15 @@ import { dioPosition, externalLinks } from './dioTopology';
 import { requestInventory, portLabel, type Asset, type Inventory, type Port } from './inventory';
 import './dioPanel.css';
 
-export function DioPanel({ data, siteId, onReload }: { data: Inventory; siteId: number; onReload: () => Promise<void> }) {
+export function DioPanel({ data, siteId, onReload, onFusions }: { data: Inventory; siteId: number; onReload: () => Promise<void>; onFusions?: (id: number) => void }) {
   const devices = data.assets.filter(a => a.site_id === siteId && ['dio','odf'].includes(a.kind));
   const [chosen, setChosen] = useState<number | null>(null);
   const dio = devices.find(a => a.id === chosen) ?? devices[0];
   if (!dio) return null;
-  return <DioDevice key={dio.id} data={data} dio={dio} devices={devices} onDevice={setChosen} onReload={onReload} />;
+  return <DioDevice key={dio.id} data={data} dio={dio} devices={devices} onDevice={setChosen} onReload={onReload} onFusions={onFusions} />;
 }
 
-function DioDevice({ data, dio, devices, onDevice, onReload }: { data: Inventory; dio: Asset; devices: Asset[]; onDevice: (id: number) => void; onReload: () => Promise<void> }) {
+function DioDevice({ data, dio, devices, onDevice, onReload, onFusions }: { data: Inventory; dio: Asset; devices: Asset[]; onDevice: (id: number) => void; onReload: () => Promise<void>; onFusions?: (id: number) => void }) {
   const model = data.equipment_templates.find(t => t.id === dio.template_id);
   const ports = data.ports.filter(p => p.asset_id === dio.id && p.editor_fiber_id == null);
   const pairs = new Map<number, {in?: Port; out?: Port}>();
@@ -93,6 +93,10 @@ function DioDevice({ data, dio, devices, onDevice, onReload }: { data: Inventory
         <span data-linked={linked} className="dio-continuity">{linked ? '↔ Contínua' : '○ Sem vínculo'}</span>
         <span><strong>Traseira · {pair?.out?.label ?? '—'}</strong><small>{describe(pair?.out,'out')}</small></span>
       </div>;})}
+    </div>}
+    {onFusions && <div className="dio-actions">
+      <button type="button" className="inv-secondary" disabled={busy} onClick={() => onFusions(dio.id)}>Fusões entre cabos</button>
+      <small>Abra os tubos e emende duas fibras na bandeja. Isso não altera cordões nem tomadas do DIO.</small>
     </div>}
     <h4>Terminar cabo até a caixa na rua</h4>
     <p>Selecione um cabo cujo traçado já esteja cadastrado e ligado à caixa. A numeração será usada sem criar geometria fictícia.</p>

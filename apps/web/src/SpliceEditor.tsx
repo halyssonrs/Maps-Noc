@@ -12,7 +12,7 @@ import { requestInventory, portLabel, type Asset, type EquipmentTemplate, type I
 import { SpliceInspection } from './SpliceInspection';
 import { documentedFiberPath, opticalLayoutLimit, opticalTerminal, organizeOpticalNodes } from './opticalDiagramView';
 import './opticalDiagramView.css';
-import { handleId, spliceDiagram, type Action, type BoxNode, type Draft, type End, type Side } from './spliceDiagram';
+import { handleId, isDioFusionPanel, spliceDiagram, type Action, type BoxNode, type Draft, type End, type Side } from './spliceDiagram';
 
 interface Layout { revision: string; positions: Draft['positions'] }
 interface Path {
@@ -63,7 +63,7 @@ function OpticalNode({ id, data, selected }: NodeProps<BoxNode>) {
             isConnectable={terminal.status !== 'reserved' && terminal.status !== 'maintenance'}
             style={{ backgroundColor: terminal.color }} title={`${side === 'source' ? 'Origem' : 'Destino'} · ${terminal.label}`} />)}
           <span><FiberSwatch {...terminal} />{terminal.label}</span>
-          {terminal.status && <small className="fiber-status" data-status={terminal.status}>{fiberStatuses[terminal.status]}</small>}
+          {terminal.status && <small className="fiber-status" data-status={terminal.status} title={terminal.note}>{fiberStatuses[terminal.status]}</small>}
           {isCable && data.onSelectTerminal && terminal.sides.map(side => <button key={side} className="splice-fiber-select nodrag nopan" type="button"
             aria-label={`${data.label} · ${terminal.label} · ${side === 'source' ? 'Origem' : 'Destino'}`}
             disabled={terminal.status === 'reserved' || terminal.status === 'maintenance' || data.openTerminals?.includes(handleId(terminal.end, side))}
@@ -176,7 +176,8 @@ function SplitterForm({ component, templates, draftTemplate, onSave, onCancel }:
 export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor', onClose, onReload, onMap, onOpenCable, onTraceFiber }: {
   data: Inventory; box: Asset; initialView?: 'editor' | 'sheet'; initialFiberId?: number; onTraceFiber: (cableId: number, fiberId: number) => void; onOpenCable: (id: number, fiberId?: number) => void; onClose: () => void; onReload: () => Promise<void>; onMap: (steps: TraceStep[]) => void;
 }) {
-  const [view, setView] = useState(initialView);
+  const dio = isDioFusionPanel(box);
+  const [view, setView] = useState(dio ? 'editor' : initialView);
   const [layout, setLayout] = useState<Layout | null>(null);
   const [history, setHistory] = useState<Changes>(initialChanges);
   const [drag, setDrag] = useState<Record<string, XYPosition>>({});
@@ -349,8 +350,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
 
   function remoteOccupied(portId: number, index: number) {
     const removed = new Set(history.current.actions.flatMap(action => action.op === 'remove' ? [action.edge_id] : []));
-    if (data.links.some(link => !removed.has(link.id) && (index === 0
-      ? link.kind !== 'split' && link.upstream_port_id === portId : link.downstream_port_id === portId))) return true;
+    if (data.links.some(link => !removed.has(link.id) && (link.secondary_dio_port_id === portId || (index === 0
+      ? link.kind !== 'split' && link.upstream_port_id === portId : link.downstream_port_id === portId)))) return true;
     return history.current.actions.some(action => {
       if (action.op !== 'connect') return false;
       const end = index === 0 ? action.source : action.target;
@@ -390,6 +391,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   }
 
   const selectedOptions = [...diagram.handles.entries()];
+  const canRemoveEdge = selectedEdge && (!dio || diagram.edges.some(edge => edge.id === selectedEdge && edge.data?.label === 'Fusão'));
   const optionLabel = (key: string) => {
     const value = diagram.handles.get(key);
     return `${diagram.nodes.find(node => node.id === value?.nodeId)?.data.label} · ${value?.terminal.label}`;
@@ -415,13 +417,13 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
 
   return <section className="splice-workspace" aria-label="Editor visual de fusões ópticas">
     <header className="splice-header">
-      <button type="button" className="inv-secondary" onClick={() => { if (!dirty || window.confirm('Descartar alterações do rascunho?')) onClose(); }}><ArrowLeft size={17} /> Voltar ao mapa</button>
-      <div><h1>{box.code} · {view === 'sheet' ? 'Esquema técnico' : 'Editor de fusões'}</h1><p>{box.name}</p></div>
+      <button type="button" className="inv-secondary" onClick={() => { if (!dirty || window.confirm('Descartar alterações do rascunho?')) onClose(); }}><ArrowLeft size={17} /> {dio ? 'Voltar ao POP' : 'Voltar ao mapa'}</button>
+      <div><h1>{box.code} · {dio ? 'Fusões entre cabos' : view === 'sheet' ? 'Esquema técnico' : 'Editor de fusões'}</h1><p>{box.name}</p></div>
       <div className="inv-actions">
-        <button type="button" className={view === 'sheet' ? 'inv-primary' : 'inv-secondary'} aria-pressed={view === 'sheet'}
+        {!dio && <><button type="button" className={view === 'sheet' ? 'inv-primary' : 'inv-secondary'} aria-pressed={view === 'sheet'}
           onClick={() => setView('sheet')}><FileText size={16} /> Esquema técnico</button>
         <button type="button" className={view === 'editor' ? 'inv-primary' : 'inv-secondary'} aria-pressed={view === 'editor'}
-          onClick={() => setView('editor')}><Pencil size={16} /> Editar fusões</button>
+          onClick={() => setView('editor')}><Pencil size={16} /> Editar fusões</button></>}
         {view === 'editor' && <>
         <button type="button" className="inv-secondary" disabled={!layout || busy || Boolean(previewPositions) ||
             !diagram.nodes.length || diagram.nodes.length > opticalLayoutLimit}
@@ -435,7 +437,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
           }}>
           Prévia de organização
         </button>
-        <button type="button" className="inv-secondary" disabled={!layout || busy} onClick={() => { setEdit('new'); setConfirm(null); }}><Plus size={16} /> Splitter</button>
+        {!dio && <button type="button" className="inv-secondary" disabled={!layout || busy} onClick={() => { setEdit('new'); setConfirm(null); }}><Plus size={16} /> Splitter</button>}
         <button type="button" className="inv-secondary" disabled={!history.past.length || busy} onClick={undo}><Undo2 size={16} /> Desfazer</button>
         <button type="button" className="inv-secondary" disabled={!history.future.length || busy} onClick={redo}><Redo2 size={16} /> Refazer</button>
         <button type="button" className="inv-primary" disabled={!dirty || busy || !layout || Boolean(previewPositions)} onClick={() => void save()}><Save size={16} /> Salvar diagrama</button>
@@ -547,13 +549,14 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
             <button type="button" className="inv-danger" disabled={busy} onClick={() => setConfirm('component')}>Excluir splitter</button>
           </div>
         </div>}
-        {selectedEdge && <button type="button" className="inv-danger" disabled={busy} onClick={() => setConfirm('edge')}>Excluir conexão selecionada</button>}
+        {canRemoveEdge && <button type="button" className="inv-danger" disabled={busy} onClick={() => setConfirm('edge')}>Excluir conexão selecionada</button>}
         {confirm && <div className="inv-record"><p>Remover {confirm === 'edge' ? 'a conexão selecionada' : 'o splitter'} do diagrama?</p>
           <div className="inv-actions"><button type="button" className="inv-danger" onClick={removeSelection}>Confirmar exclusão</button>
             <button type="button" className="inv-secondary" onClick={() => setConfirm(null)}>Cancelar</button></div>
         </div>}
-        <details ref={guided} className="inv-form splice-guided"><summary>Selecionar terminais</summary>
-          <p className="inv-muted">Escolha uma origem e um destino aqui ou na lista da caixa. Nada é gravado até salvar o diagrama.</p>
+        {dio && <p className="inv-record">Fusão direta na bandeja traseira. Cordões da frente e fibras já ligadas a pigtails são tratados no Painel do DIO.</p>}
+        <details ref={guided} open={dio || undefined} className="inv-form splice-guided"><summary>{dio ? 'Selecionar duas fibras' : 'Selecionar terminais'}</summary>
+          <p className="inv-muted">{dio ? 'Escolha uma fibra de chegada e outra de saída, de cabos diferentes.' : 'Escolha uma origem e um destino aqui ou na lista da caixa.'} Nada é gravado até salvar o diagrama.</p>
           <label>Terminal de origem<select value={start} onChange={event => { setStart(event.target.value); setPendingConnection(null); }}><option value="">Selecione</option>
             {selectedOptions.filter(([key]) => key.endsWith(':source')).map(([key]) => <option key={key} value={key}>{optionLabel(key)}</option>)}</select></label>
           <label>Terminal de destino<select value={end} onChange={event => { setEnd(event.target.value); setPendingConnection(null); }}><option value="">Selecione</option>
@@ -564,10 +567,10 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
               {optionLabel(start)} → {optionLabel(end)}
             </p>}
           <button className="inv-secondary" type="button" disabled={!isValid({ sourceHandle: start, targetHandle: end })}
-            onClick={() => completeConnection({ source: diagram.handles.get(start)!.nodeId, target: diagram.handles.get(end)!.nodeId, sourceHandle: start, targetHandle: end })}>Conectar terminais</button>
+            onClick={() => completeConnection({ source: diagram.handles.get(start)!.nodeId, target: diagram.handles.get(end)!.nodeId, sourceHandle: start, targetHandle: end })}>{dio ? 'Preparar fusão' : 'Conectar terminais'}</button>
         </details>
         {pendingConnection && <form ref={pendingForm} className="inv-form" onSubmit={event => { event.preventDefault(); completeConnection(pendingConnection, new FormData(event.currentTarget)); }}>
-          <strong>Terminar fibras livres</strong>
+          <strong>{dio ? 'Confirmar o que existe nas pontas distantes' : 'Terminar fibras livres'}</strong>
           {[pendingConnection.sourceHandle, pendingConnection.targetHandle].map((handle, index) => {
             const terminal = handle ? diagram.handles.get(handle)?.terminal : undefined;
             if (terminal?.end.kind !== 'fiber' || diagram.fiberLinks.has(terminal.end.fiber_id)) return null;
@@ -589,7 +592,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
           <button className="inv-primary" type="submit">Confirmar terminais</button>
           <button className="inv-secondary" type="button" onClick={() => setPendingConnection(null)}>Cancelar</button>
         </form>}
-        {layout && <SpliceInspection diagram={diagram} occupied={occupied} selected={[start, end]} allowSelection={!busy}
+        {layout && <SpliceInspection dio={dio} diagram={diagram} occupied={occupied} selected={[start, end]} allowSelection={!busy}
           onSelect={selectTerminal} onEdge={selectEdge} allowCable={!dirty && !busy} onCable={id => onOpenCable(id)} onTraceFiber={onTraceFiber} />}
         <section className="inv-form" aria-label="Orçamento óptico da saída">
           <h3>Orçamento óptico da saída</h3>

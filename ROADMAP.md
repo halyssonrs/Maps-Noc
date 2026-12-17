@@ -852,3 +852,10 @@ migração de banco. Homologação com o Zabbix da rede segue pendente.
 Calibração da foto de referência do S6730-H24X6C: seis posições à direita,
 cordões ligados pelos IDs do inventário e módulos ilustrados quando cadastrados.
 Sem migração; variantes e fotos próprias conservam a vista esquemática.
+
+## Fusões entre cabos na bandeja do DIO/ODF
+
+O POP abre o editor por DIO/ODF, com cabos, tubos e fibras independentes
+da frente e dos pigtails. Registra fusão direta entre cabos distintos
+com pontas declaradas no painel, sem alterar cordões ou pares de adaptadores.
+Sem migração de banco.

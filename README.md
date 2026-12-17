@@ -1230,3 +1230,14 @@ para esta correção de frontend.
 
 No cabeamento óptico switch → DIO/ODF, o editor pré-seleciona o cordão e
 a posição RX quando as opções compatíveis são únicas. Revise antes de salvar.
+
+### Fusões diretas no DIO/ODF
+
+Em **POP → Esquema óptico → Painel do DIO → Fusões entre cabos**, abra os tubos
+dos dois cabos. Selecione uma fibra do cabo que chega ao DIO e outra do cabo
+que sai dele, confira as pontas remotas e salve o diagrama. Os dois cabos
+precisam indicar o DIO/ODF como extremidade, não só o POP. No próprio
+diagrama do cabo, use **Vincular pontas** se necessário e depois **Fusões na
+ponta A/Z** como atalho. A fusão direta na
+bandeja não usa posição numerada nem altera cordões da frente. Uma fibra
+já ligada a pigtail não pode ser reutilizada sem revisar a terminação.

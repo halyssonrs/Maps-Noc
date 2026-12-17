@@ -31,6 +31,7 @@ interface Props {
   explore?: boolean;
   canConfigurePorts?: boolean;
   canEditEquipment?: boolean;
+  onDioFusions?: (id: number) => void;
   onClose: () => void;
   onReload: () => Promise<void>;
 }
@@ -119,7 +120,7 @@ function portAsset(data: Inventory, portId: number): Asset | undefined {
   return port ? data.assets.find(({ id }) => id === port.asset_id) : undefined;
 }
 
-export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, explore, canConfigurePorts = true, canEditEquipment = true, onClose, onReload }: Props) {
+export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, explore, canConfigurePorts = true, canEditEquipment = true, onDioFusions, onClose, onReload }: Props) {
   const leds = usePortLeds(data, siteId);
   const [detailPort, setDetailPort] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>(initialAssetId && !initialRackId ? 'equipamentos' : 'visao');
@@ -533,7 +534,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
               onPorts={id => { setSelectedAssetId(id); setTab('portas'); }}
               onConnect={id => { setFailure(''); setLinkForm({ upstream_port_id: String(id),
                 downstream_port_id: '', kind: 'cord', fiber_id: '', notes: '' }); setTab('conexoes'); }}
-              canHighlight={id => opticalSheet.edges.some(edge => edge.id === id)} onHighlight={highlight} /><DioPanel data={data} siteId={siteId} onReload={onReload} /></>} />}
+              canHighlight={id => opticalSheet.edges.some(edge => edge.id === id)} onHighlight={highlight} /><DioPanel data={data} siteId={siteId} onReload={onReload} onFusions={onDioFusions} /></>} />}
 
           {tab === 'visao' && <div className="pop-overview">
             <section className="pop-rack-panel">
@@ -612,6 +613,8 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
               }} disabled={!selectedAsset || allowedPortKinds.length === 0}><Plus size={16} /> Nova porta</button></div>
             {selectedAsset && canEditEquipment && <button type="button" className="inv-secondary"
               onClick={() => editEquipmentIdentity(selectedAsset)}><Pencil size={14} /> Editar equipamento</button>}
+            {selectedAsset && onDioFusions && ['dio', 'odf'].includes(selectedAsset.kind) &&
+              <button type="button" className="inv-secondary" onClick={() => onDioFusions(selectedAsset.id)}>Fusões entre cabos</button>}
             {selectedAsset && <EquipmentPhoto template={photoFor(selectedAsset)}
               className="pop-equipment-photo-detail" alt={`Foto frontal · ${selectedAsset.vendor ?? ''} ${selectedAsset.model ?? selectedAsset.code}`} />}
             {selectedAsset && findNetworkPanel(selectedAsset) && <p className="pop-muted">Imagem frontal de referência. <NetworkPhotoReference panel={findNetworkPanel(selectedAsset)!} /></p>}

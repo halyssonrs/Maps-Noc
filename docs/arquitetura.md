@@ -989,3 +989,13 @@ o mesmo ajuste proporcional da imagem em 2D e 3D. Módulo ilustrado por
 perfil ou part number registrado na porta, não inferido da ligação ou
 telemetria. Foto própria, referência ausente e rótulo duplicado não usam
 a calibração. Sem mudança de topologia, API ou banco.
+
+### Bandeja de fusões do DIO/ODF
+
+O editor usa a mesma transação e revisão das caixas de emenda. Para DIO/ODF,
+a ação é limitada à fusão de duas fibras de cabos distintos, com pontas
+locais virtuais para representar a emenda. Cada cabo deve declarar a
+extremidade no painel correto. Uma fibra já terminada em uma porta física
+permanece visível para consulta, mas não entra em uma fusão direta adicional.
+Remover uma fusão neste editor não remove cordões, adaptadores ou terminações
+existentes. O fluxo do pigtail continua no Painel do DIO. Sem migração.

@@ -17,7 +17,7 @@ test('prepara DIO de 12 FO com pares e termina as fibras no traçado real até a
   const front=await post('/ports',{asset_id:dio,label:'1',kind:'optical',direction:'in'});
   const pon=await post('/ports',{asset_id:olt,label:'PON 1',kind:'pon',direction:'out'});
   const links=await (await page.request.get(base)).json();
-  const model=links.equipment_templates.find((t:any)=>t.kind==='patch_cord'&&t.code.startsWith('COR-'));
+  const model=links.equipment_templates.find((t:any)=>t.kind==='patch_cord'&&t.code==='COR-OS2-SIMPLEX-SC-UPC-SC-UPC');
   await post('/links',{kind:'patch',upstream_port_id:pon,downstream_port_id:front,cord_template_id:model.id});
   const cable=await post('/cables',{code:`CABO-${tag}`,name:'Cabo externo',line:[far,point],strand_count:12,tube_count:1,
     origin_asset_id:ceo,destination_site_id:site});

@@ -88,9 +88,13 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
     const record = site ?? asset;
     return record ? `${record.code}${record.name === record.code ? '' : ` · ${record.name}`}` : 'Não cadastrada';
   }
+  function canOpenFusion(asset: typeof data.assets[number] | undefined) {
+    return asset && (asset.kind === 'cto' || asset.kind === 'splice' ||
+      (onEdit && (asset.kind === 'dio' || asset.kind === 'odf'))) ? asset : undefined;
+  }
   function endpointBox(end: 'origin' | 'destination') {
     const asset = data.assets.find(item => item.id === cable[`${end}_asset_id`]);
-    return asset?.kind === 'cto' || asset?.kind === 'splice' ? asset : undefined;
+    return canOpenFusion(asset);
   }
   function select(item: LaidFiber) {
     setFiberId(item.id);
@@ -123,7 +127,7 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
       </div>
       <section className="cable-fusion-actions" aria-label="Fusões nas pontas do cabo">
         <strong>Fusões nas pontas do cabo</strong>
-        <p className="inv-muted">Abra a CTO ou caixa de emenda da ponta A/Z para unir fibras. Se o cabo passa pela caixa intermediária, use Fazer sangria.</p>
+        <p className="inv-muted">Abra a CTO, caixa de emenda ou DIO/ODF da ponta A/Z para unir fibras. Se o cabo passa pela caixa intermediária, use Fazer sangria.</p>
         <div className="inv-actions">
           {(['origin', 'destination'] as const).map(end => {
             const enclosure = endpointBox(end);
@@ -198,8 +202,11 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
                 const up = direction === 'upstream';
                 const port = segment && index.ports.get(up ? segment.upstream_port_id : segment.downstream_port_id);
                 const links = port ? (up ? index.before : index.after).get(port.id) ?? [] : [];
-                const geoAsset = !segment && data.assets.find(item => item.id === (up ? cable.origin_asset_id : cable.destination_asset_id));
-                const box = index.boxFor(port || undefined) || (geoAsset && (geoAsset.kind === 'cto' || geoAsset.kind === 'splice') ? geoAsset : undefined);
+                const linkedPanel = port && data.assets.find(asset => asset.id === port.asset_id &&
+                  (asset.kind === 'dio' || asset.kind === 'odf'));
+                const box = index.boxFor(port || undefined)
+                  || canOpenFusion(linkedPanel || undefined)
+                  || (!segment && endpointBox(up ? 'origin' : 'destination'));
                 return <article key={direction}>
                   <div className="strand-end" data-direction={direction} aria-hidden="true"><i /></div>
                   <small>{up ? 'Montante · lado da origem' : 'Jusante · lado do destino'}</small>

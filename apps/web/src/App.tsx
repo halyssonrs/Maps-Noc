@@ -1688,6 +1688,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
           inventory={inventory} canConfigure={role !== 'operator'} initialHost={initialHost} onRefresh={reloadMonitoring} onClose={() => setMonitoringOpen(false)} />}
         {popWorkspaceId && inventory && <PopWorkspace key={popWorkspaceId} data={inventory} siteId={popWorkspaceId}
           initialRackId={popFocus.rackId} initialAssetId={popFocus.assetId} explore={inspectorOpen} canConfigurePorts={role !== 'operator' && role !== 'viewer'} canEditEquipment={role !== 'viewer'}
+          onDioFusions={role !== 'viewer' ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
           <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}:${spliceReloadKey}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}

@@ -26,11 +26,14 @@ export function handleId(end: End, side: Side): string {
   return `${key}:${side}`;
 }
 
+export const isDioFusionPanel = (asset: Asset) => asset.kind === 'dio' || asset.kind === 'odf';
+
 export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
   const removed = new Set(draft.actions.flatMap(action => action.op === 'remove' ? [action.edge_id] : []));
   const archived = new Set(draft.actions.flatMap(action => action.op === 'archive' ? [action.asset_id] : []));
   const edited = new Map(draft.actions.flatMap(action => action.op === 'edit' ? [[action.asset_id, action] as const] : []));
-  const local = [box, ...data.assets.filter(asset => asset.mount_id === box.id && !archived.has(asset.id))];
+  const dio = isDioFusionPanel(box);
+  const local = [box, ...data.assets.filter(asset => !dio && asset.mount_id === box.id && !archived.has(asset.id))];
   const localIds = new Set(local.map(asset => asset.id));
   const ports = new Map(data.ports.map(port => [port.id, port]));
   const virtualByFiber = new Map<number, {direction: 'in' | 'out' | null}[]>();
@@ -65,14 +68,14 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
     const isBox = index === 0;
     const edit = edited.get(asset.id);
     const profile = edit?.profile ?? asset.splitter_profile ?? undefined;
-    const terminals = data.ports.filter(port => port.asset_id === asset.id && port.kind === 'optical' && port.direction && !port.editor_fiber_id)
+    const terminals = data.ports.filter(port => !dio && port.asset_id === asset.id && port.kind === 'optical' && port.direction && !port.editor_fiber_id)
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true }))
       .map<Terminal>(port => ({ end: { kind: 'port', port_id: port.id }, label: port.label + (profile && /^OUT-[0-9]+$/.test(port.label) && profile.shares[Number(port.label.slice(4)) - 1] !== undefined ?
           ` · ${profile.shares[Number(port.label.slice(4)) - 1].toLocaleString('pt-BR', { maximumFractionDigits: 3 })}%` : ''), direction: port.direction, note: port.notes,
         sides: isBox ? ['source', 'target'] : [port.direction === 'in' ? 'target' : 'source'] }));
-    node(isBox ? 'box' : `a:${asset.id}`, { label: edit?.name ?? asset.name, detail: profile ? `Splitter 1:${profile.outputs}` : asset.code,
+    node(isBox ? 'box' : `a:${asset.id}`, { label: edit?.name ?? asset.name, detail: dio ? 'Bandeja traseira · fusão direta' : profile ? `Splitter 1:${profile.outputs}` : asset.code,
       groups: [{ terminals }], category: isBox ? 'box' : 'component', asset, profile },
-    { x: 360 + (index % 2) * 315, y: Math.floor(index / 2) * 370 });
+    dio ? { x: 525, y: -95 } : { x: 360 + (index % 2) * 315, y: Math.floor(index / 2) * 370 });
   }
   for (const action of draft.actions) if (action.op === 'add') {
     const terminals: Terminal[] = Array.from({ length: action.profile.outputs + 1 }, (_, index) => ({
@@ -97,16 +100,21 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
         const virtual = virtualByFiber.get(fiber.id) ?? [];
         if (edge ? localIds.has(ports.get(edge.downstream_port_id)?.asset_id ?? 0) : virtual.length ? virtual.some(p=>p.direction==='in') : destination) sides.push('source');
         if (edge ? localIds.has(ports.get(edge.upstream_port_id)?.asset_id ?? 0) : virtual.length ? virtual.some(p=>p.direction==='out') : origin) sides.push('target');
-        return { end: { kind: 'fiber', fiber_id: fiber.id }, label: `FO ${fiber.strand}${fiber.mark ? ` · ${fiber.mark}` : ''}`,
+        const physicallyTerminated = dio && edge && [edge.upstream_port_id, edge.downstream_port_id].some(id => {
+          const port = ports.get(id);
+          return port?.asset_id === box.id && !port.editor_fiber_id;
+        });
+        if (physicallyTerminated) sides.length = 0;
+        return { end: { kind: 'fiber', fiber_id: fiber.id }, note: physicallyTerminated ? 'Já terminada em pigtail neste painel' : undefined, label: `FO ${fiber.strand}${fiber.mark ? ` · ${fiber.mark}` : ''}`,
           color: fiber.color, tracer: fiber.tracer, mark: fiber.mark, sides, status: fiber.inventory_state === 'maintenance' ? 'maintenance' :
             fiber.inventory_state === 'reserved' ? 'reserved' : edge ? 'occupied' : 'free',
           remoteAsset: remote?.kind === 'pole' ? null : remote?.id };
       }),
     }));
     const cableSides = [...new Set(groups.flatMap(group => group.terminals.flatMap(terminal => terminal.sides)))];
-    if (!groups.length) {
-      if (destination) cableSides.push('source');
-      if (origin) cableSides.push('target');
+    if (dio || !groups.length) {
+      if (destination && !cableSides.includes('source')) cableSides.push('source');
+      if (origin && !cableSides.includes('target')) cableSides.push('target');
     }
     const isIncoming = cableSides.includes('source');
     node(`c:${cable.id}`, { label: cable.code, detail: cable.name, category: 'cable', groups, cableId: cable.id, cableSides },
@@ -119,7 +127,10 @@ export function spliceDiagram(data: Inventory, box: Asset, draft: Draft) {
     const a = handleId(from, 'source'), z = handleId(to, 'target');
     const source = handles.get(a), target = handles.get(z);
     if (!source || !target) return;
+    const trayFusion = dio && label === 'Fusão';
     edges.push({ id, source: source.nodeId, sourceHandle: a, target: target.nodeId, targetHandle: z,
+      ...(trayFusion ? {label: pending ? 'Fusão · rascunho' : 'Fusão',
+        labelStyle: {fill:'#c8f7f5',fontWeight:650}, labelBgStyle: {fill:'#173140',fillOpacity:1}, labelBgPadding:[7,4] as [number,number]} : {}),
       style: { stroke: source.terminal.color ?? target.terminal.color ?? '#58d2db', strokeWidth: 2,
         strokeDasharray: pending ? '5 4' : undefined }, data: { pending, label, references, note } });
   }
