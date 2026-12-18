@@ -1,3 +1,4 @@
+import { cableEndpoint } from './cabling';
 import { externalLinks } from './dioTopology';
 import type { Inventory, Port, RackPlacement } from './inventory';
 
@@ -40,9 +41,10 @@ export function rackInspection(data: Inventory, placements: RackPlacement[]) {
       const face = peer && peer.editor_fiber_id == null && device ? faces.get(device.id) ?? null : null;
       const fiber = link.fiber_id == null ? undefined : fibers.get(link.fiber_id);
       const cable = fiber && cables.get(fiber.cable_id);
+      const from = ports.get(portId);
       const medium = link.cord_model_name || (link.kind === 'fiber'
         ? cable && fiber ? `${cable.code} · fibra ${fiber.strand}` : 'Fibra cadastrada'
-        : ports.get(portId)?.kind === 'ethernet' ? 'Cabo Ethernet cadastrado' : 'Jumper cadastrado');
+        : from && cableEndpoint(from).medium === 'ethernet' ? 'Cabo Ethernet cadastrado' : 'Jumper cadastrado');
       const tx = ports.get(upstreamIsPanel ? link.upstream_port_id : link.downstream_port_id);
       const endpointIds = [link.upstream_port_id, link.downstream_port_id];
       // Show and highlight both duplex positions only when they belong to the

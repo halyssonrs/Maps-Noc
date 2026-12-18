@@ -886,3 +886,10 @@ Grade de racks com ocupação sem dupla contagem das faces, ampliação do
 painel de equipamento e foco no cabeamento registrado. A lupa distingue as
 duas posições do duplex e navega para a outra ponta em um rack do mesmo POP.
 Não cria portas, cordões ou posições e não exige migração.
+
+## Módulos RJ45 no rack
+
+A migração 058 adiciona perfis SFP de cobre 10/100/1000 e SFP+ multigig.
+O cabeamento usa as taxas declaradas das duas pontas para filtrar categorias
+Ethernet, não aceita fibras no módulo RJ45 e preserva portas e cordões
+existentes. Não configura equipamentos ou monitoração externa.

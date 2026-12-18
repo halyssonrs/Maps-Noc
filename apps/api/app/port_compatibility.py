@@ -1,5 +1,7 @@
 """Physical port and rack patch rules, independent of telemetry or model photos."""
 
+from .cabling import endpoint
+
 NETWORK_OPTICAL = frozenset({"olt", "switch", "router", "server", "equipment"})
 PANELS = frozenset({"dio", "odf"})
 PASSIVE_OPTICAL = PANELS | {"splitter", "cto", "splice"}
@@ -30,8 +32,9 @@ def rack_media(up, down):
         return None
     a, b = up["asset_kind"], down["asset_kind"]
     directions = (up["direction"], down["direction"])
-    if up["kind"] == down["kind"] == "ethernet":
-        return "ethernet" if a in NETWORK_ETHERNET and b in NETWORK_ETHERNET else None
+    left, right = endpoint(up)["medium"], endpoint(down)["medium"]
+    if "ethernet" in (left, right):
+        return "ethernet" if left == right and a in NETWORK_ETHERNET and b in NETWORK_ETHERNET else None
     if up["kind"] == "pon":
         return "optical" if (a == "olt" and down["kind"] == "optical"
             and b in (PASSIVE_OPTICAL | {"ont"}) and directions == ("out", "in")) else None

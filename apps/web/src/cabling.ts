@@ -2,7 +2,7 @@ import type { EquipmentTemplate, Port } from './inventory';
 
 export interface CablingEndpoint {
   medium:'optical'|'ethernet'; mode:string|null; form:string|null; connector:string|null;
-  speed:number|null; module:boolean; issue:string|null;
+  speed:number|null; rates?:number[]; module:boolean; issue:string|null;
 }
 export interface CablingModel {
   medium:'optical'|'ethernet'; mode:string|null; form:string|null; a:string|null; z:string|null; speed:number|null;
@@ -12,11 +12,28 @@ const legacy = (port:Port):CablingEndpoint => ({
   issue:port.module_profile_code?'Atualize a API para validar o módulo selecionado.':null,
 });
 export function cableEndpoint(port:Port):CablingEndpoint {return port.cabling??legacy(port);}
+export function copperModuleProfile(code?: string | null) {
+  return code === 'ETH-SFP-RJ45' || code === 'ETH-SFPPLUS-RJ45';
+}
+export function hasCopperModule(port: Port) {
+  const link = cableEndpoint(port);
+  return port.kind === 'optical' && link.medium === 'ethernet' && link.module && !link.issue;
+}
+function copperCableSpeed(a: CablingEndpoint, b: CablingEndpoint | null) {
+  if (a.rates || b?.rates) {
+    const left = a.rates ?? (a.speed ? [a.speed] : []);
+    const right = b?.rates ?? (b?.speed ? [b.speed] : []);
+    const common = left.length && right.length ? left.filter(rate => right.includes(rate)) : left.length ? left : right;
+    return common.length ? Math.max(...common) : null;
+  }
+  return Math.max(a.speed ?? 0, b?.speed ?? 0);
+}
 export function cordCompatible(first:Port, second:Port|undefined, model:EquipmentTemplate|undefined):boolean {
   const a=cableEndpoint(first), b=second?cableEndpoint(second):null, m=model?.cabling??null;
   if(a.issue||b?.issue||b&&a.medium!==b.medium)return false;
   if(a.medium==='ethernet'){
-    const speed=Math.max(a.speed??0,b?.speed??0);
+    const speed=copperCableSpeed(a,b);
+    if(speed===null)return false;
     return !model ? !speed : Boolean(m?.medium==='ethernet' && (m.speed??0)>=speed);
   }
   if(!model)return false;

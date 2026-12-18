@@ -1,3 +1,4 @@
+import { copperModuleProfile } from './cabling';
 import { PreventiveHistory } from './PreventiveOptics';
 import { OnuPowerComparison, PonPowerOverview } from './OpticalPowerPanel';
 import { useEffect, useMemo, useState } from 'react';
@@ -79,7 +80,7 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
       const next = await updatePortOptical(detail.port.id, form);
       setDetail(next);
       setForm({ ...form, revision: next.port.revision, note: next.port.notes });
-      setNotice('Configuração óptica salva.');
+      setNotice(copperModuleProfile(next.port.module_profile_code) ? 'Módulo RJ45 salvo.' : 'Configuração óptica salva.');
       onSaved(next);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Não foi possível salvar a porta.');
@@ -126,6 +127,8 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
   const moduleProfiles = detail.module_profiles ?? [];
   const installed = moduleProfiles.find(p => p.code === port.module_profile_code);
   const selectedModule = moduleProfiles.find(p => p.code === form.module_profile_code);
+  const installedCopper = copperModuleProfile(installed?.code);
+  const selectedCopper = copperModuleProfile(selectedModule?.code);
   const formats = [...new Set(moduleProfiles.map(p => p.form_factor))];
   const filteredProfiles = moduleProfiles.filter(p => !form.module_form_factor || p.form_factor === form.module_form_factor);
 
@@ -143,13 +146,13 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
       {notice && <p className="inv-success" role="status">{notice}</p>}
 
       <section className="inv-record" aria-label="Resumo óptico">
-        <div className="inv-record-title"><strong>{port.technology.toUpperCase()} · {port.media.toUpperCase()}</strong></div>
-        {moduleProfiles.length > 0 && <p>Módulo óptico <strong>{installed?.label ?? 'Não informado'}</strong>
+        <div className="inv-record-title"><strong>{installedCopper ? 'ETHERNET · COBRE RJ45' : port.technology.toUpperCase() + ' · ' + port.media.toUpperCase()}</strong></div>
+        {moduleProfiles.length > 0 && <p>{installedCopper ? 'Módulo RJ45' : 'Módulo óptico'} <strong>{installed?.label ?? 'Não informado'}</strong>
           {installed?.nominal_reach_m && <> · até {installed.nominal_reach_m / 1000} km nominal</>}
           {port.module_part_number && <> · {port.module_part_number}</>}</p>}
-        <p>Conector <strong>{port.connector ?? '—'}</strong> · classe <strong>{port.tx_class ?? '—'}</strong></p>
+        {!installedCopper && <><p>Conector <strong>{port.connector ?? '—'}</strong> · classe <strong>{port.tx_class ?? '—'}</strong></p>
         <p>TX <strong>{fmt(port.tx_power_dbm)} dBm</strong> · RX configurado <strong>{fmt(port.rx_power_dbm)} dBm</strong></p>
-        <p>Mínimo RX <strong>{fmt(port.min_rx_dbm)} dBm</strong> · perda máxima <strong>{fmt(port.max_loss_db)} dB</strong></p>
+        <p>Mínimo RX <strong>{fmt(port.min_rx_dbm)} dBm</strong> · perda máxima <strong>{fmt(port.max_loss_db)} dB</strong></p></>}
         {service && <p>Serviço <strong>{service.code}</strong> · {service.customer_code ?? 'sem cliente'}</p>}
         {!asset && <p className="inv-muted">Equipamento não encontrado.</p>}
       </section>
@@ -175,7 +178,7 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
 
       <form className="inv-stack" onSubmit={save}>
         {moduleProfiles.length > 0 && <div className="inv-form" aria-label="Módulo óptico">
-          <h3 className="inv-section-title"><Cpu size={16} /> Módulo óptico da porta</h3>
+          <h3 className="inv-section-title"><Cpu size={16} /> Módulo óptico ou RJ45 da porta</h3>
           <div className="inv-grid">
             <label>Formato aprovado para a porta<select value={form.module_form_factor ?? ''} onChange={e => {
               const factor = e.target.value || null;
@@ -189,6 +192,7 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
             <label>Perfil do módulo óptico<select value={form.module_profile_code ?? ''} onChange={e => {
               const code = e.target.value || null;
               setForm(current => current ? {...current, module_profile_code: code,
+                ...(copperModuleProfile(code) ? {module_form_factor: moduleProfiles.find(profile => profile.code === code)?.form_factor ?? null} : {}),
                 ...(current.module_profile_code !== code ? {module_part_number: null} : {})} : current);
             }}>
               <option value="">Não informado / sem módulo documentado</option>
@@ -199,9 +203,10 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
               placeholder="Ex.: código da etiqueta do transceptor" /></label>
           </div>
           {selectedModule?.commercial && <p role="note" className="pop-warning">Designação comercial: confirme a ficha técnica do fabricante. Não é uma classe ou alcance garantido pelo Maps NOC.</p>}
-          <p className="inv-muted">Seleção documental, não configuração do equipamento. Confirme suporte da placa/porta, versão, polaridade, comprimento de onda, conector e limites ópticos. O alcance nominal é apenas referência de catálogo. A escolha não dimensiona o enlace nem preenche potência ou medições.</p>
+          {selectedCopper && <p role="note" className="pop-warning">Saída Ethernet RJ45. Confira se a gaiola aceita o módulo, as taxas, a dissipação de calor e o alcance do modelo. Para registrar, use Cabo Ethernet no rack. O módulo não fornece PoE nem ativa monitoramento por si só.</p>}
+          {!selectedCopper && <p className="inv-muted">Seleção documental, não configuração do equipamento. Confirme suporte da placa/porta, versão, polaridade, comprimento de onda, conector e limites ópticos. O alcance nominal é apenas referência de catálogo. A escolha não dimensiona o enlace nem preenche potência ou medições.</p>}
         </div>}
-        <div className="inv-form">
+        {!selectedCopper && <div className="inv-form">
           <div className="inv-grid">
             <label>Tecnologia<input required maxLength={80} value={form.technology ?? ''} onChange={e => update('technology', e.target.value)} /></label>
             <label>Mídia<input required maxLength={80} value={form.media ?? ''} onChange={e => update('media', e.target.value)} /></label>
@@ -214,7 +219,7 @@ export function PortDetail({ portId, onClose, onSaved, inventory }: {
             <label>Mínimo RX (dBm)<input type="number" step="0.01" value={form.min_rx_dbm ?? ''} onChange={e => update('min_rx_dbm', numberValue(e.target.value))} /></label>
             <label>Perda máxima (dB)<input type="number" step="0.01" value={form.max_loss_db ?? ''} onChange={e => update('max_loss_db', numberValue(e.target.value))} /></label>
           </div>
-        </div>
+        </div>}
 
         <div className="inv-form">
           <h3 className="inv-section-title"><History size={16} /> Zabbix</h3>

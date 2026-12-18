@@ -49,3 +49,23 @@ Referências: [Cisco 100G QSFP](https://www.cisco.com/c/en/us/products/collatera
 [Cisco 10G SFP+](https://www.cisco.com/c/en/us/products/collateral/interfaces-modules/transceiver-modules/data_sheet_c78-455693.html),
 [Cisco 10GBASE-T](https://www.cisco.com/c/en/us/products/collateral/interfaces-modules/transceiver-modules/q-and-a-c67-743938.html),
 [FS ZR4](https://resource.fs.com/mall/file/datasheet/100g-qsfp28-zr4.pdf).
+
+### SFP e SFP+ de cobre (RJ45)
+
+Os perfis 058 representam transceptores Ethernet de cobre; a gaiola continua
+a mesma porta no inventário. A escolha do perfil determina a interface
+externa RJ45. Um cabo Ethernet liga o módulo a uma porta RJ45 cadastrada,
+sem criar outra porta no switch ou usar uma fibra. A compatibilidade usa a
+maior taxa comum documentada às duas pontas, ou a maior taxa conhecida se
+a outra ponta não tem dados de velocidade. A categoria sugerida pode ser
+trocada por outra compatível antes de confirmar. Nenhuma taxa negociada
+é presumida. Para trocar de/para um perfil RJ45 numa porta ocupada,
+remova a ligação registrada primeiro.
+
+Referências de capacidade: [MikroTik S-RJ01](https://mikrotik.com/product/S-RJ01)
+e [MikroTik S+RJ10](https://mikrotik.com/product/s_rj10/). Os perfis são de
+capacidade, não homologação cruzada: verifique o P/N, a revisão, o fabricante
+da gaiola, a ventilação, o comprimento e o cabo reais. Não há alcance
+nominal fixo para toda a família multigig. Não há PoE pelo transceptor
+nem coleta automática do dispositivo conectado: o Zabbix continua dependendo
+de host e itens reais configurados.

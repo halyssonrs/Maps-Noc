@@ -3,6 +3,7 @@ import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, type Asset, type Inventory, type Port, type RackPlacement } from './inventory';
 import './rackCabinet.css';
 import {FlowPulses} from './RackFlow';
+import { hasCopperModule } from './cabling';
 import { rackModuleLabel, rackPanelPorts } from './rackPanelGeometry';
 import { duplexBranches, type Flow } from './rackFlowModel';
 import { PortLed, portLedState, portHasTraffic, type PortLeds } from './PortLed';
@@ -234,7 +235,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                     const led = portLedState(leds, port);
                     return <span key={port.id} className="rack-cabinet-port-chip" title={port.label}
                       data-photo-fallback={calibratedIds.has(port.id) || undefined} data-socket-selected={port.id === selectedPortId} data-socket-focused={focus.has(port.id)} data-socket-muted={focus.size > 0 && !focus.has(port.id)}>
-                      <i className="rack-cabinet-jack" data-cabinet-socket={port.id} aria-hidden="true" />
+                      <i className="rack-cabinet-jack" data-cabinet-socket={port.id} data-rack-rj45={hasCopperModule(port) || undefined} aria-hidden="true" />
                       <b>{port.label}</b>{led && <PortLed state={led} label={port.label} portId={port.id}
                         activity={Boolean(animate) && portHasTraffic(leds, port)} />}
                     </span>;

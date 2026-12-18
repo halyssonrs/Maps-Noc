@@ -1042,3 +1042,14 @@ posições de um duplex. A lupa navega para outra montagem inequívoca no mesmo
 POP, preservando porta, face e ligação selecionadas sem simular um trajeto
 entre gabinetes. A imagem da lupa é independente da grade de portas e não
 transforma conectores desenhados em portas cadastradas.
+
+### Mídia externa de módulos de cobre
+
+A migração 058 só acrescenta referências no catálogo. A porta SFP/SFP+
+preserva o tipo documental e a identidade, mas o descritor efetivo de uma
+porta óptica com perfil RJ45 explícito é Ethernet, com taxas conhecidas.
+A API recalcula mídia, ocupação e categoria sob o bloqueio de topologia;
+transições de/para cobre em portas ocupadas exigem remoção prévia do vínculo.
+A conexão continua no registro de cabeamento do rack, não no orçamento
+óptico nem em uma fibra ou posição adicional. Selecionar o módulo não
+muda os campos de telemetria ou a configuração dos equipamentos.

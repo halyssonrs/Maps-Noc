@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from .db import database
+from .cabling import COPPER_MODULE_RATES, endpoint
 from .topology import lock_topology
 from .monitoring import BINDINGS
 from .onu_rx import read_onu_rx
@@ -148,7 +149,7 @@ def port_detail(db: Connection, port_id: int):
     ).fetchall() if families else []
     return {
         "module_profiles": profiles,
-        "port": dict(port),
+        "port": {**port, "cabling": endpoint(port)},
         "asset": dict(asset) if asset else None,
         "site": dict(site) if site else None,
         "service": dict(service) if service else None,
@@ -185,6 +186,16 @@ def update_port_optical(port_id: int, data: PortOpticalUpdate, db: Annotated[Con
             raise HTTPException(422, "Esta porta não aceita módulos ópticos selecionáveis.")
         if desired["module_part_number"] and not code:
             raise HTTPException(422, "Selecione um perfil óptico antes de informar o modelo.")
+        if code in COPPER_MODULE_RATES and not form_factor:
+            raise HTTPException(422, "Confirme o formato SFP ou SFP+ aprovado para a porta RJ45.")
+        old_code = old["module_profile_code"]
+        if old_code != code and (old_code in COPPER_MODULE_RATES or code in COPPER_MODULE_RATES):
+            linked = db.execute(
+                """SELECT 1 FROM noc.optical_edge WHERE upstream_port_id = %s OR downstream_port_id = %s
+                   OR secondary_dio_port_id = %s LIMIT 1""", (port_id, port_id, port_id),
+            ).fetchone()
+            if linked:
+                raise HTTPException(409, "Remova a ligação registrada antes de trocar o perfil RJ45 desta porta.")
         if code:
             profile = db.execute(
                 "SELECT family, form_factor FROM noc.transceiver_profile WHERE code = %s", (code,),

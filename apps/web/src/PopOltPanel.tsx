@@ -1,3 +1,4 @@
+import { cableEndpoint, hasCopperModule } from './cabling';
 import { useMemo, useState } from 'react';
 import { Cable, Server } from 'lucide-react';
 import { EquipmentPhoto, OltPhotoReference, type EquipmentPhotoLookup } from './EquipmentPhoto';
@@ -6,7 +7,7 @@ import { PortLed, PortLedLegend, portLedState, type PortLeds } from './PortLed';
 import type { Asset, Inventory, Port } from './inventory';
 
 export function opticalOltOutput(port: Port) {
-  return port.direction === 'out' && (port.kind === 'pon' || port.kind === 'optical') && port.editor_fiber_id == null;
+  return port.direction === 'out' && (port.kind === 'pon' || port.kind === 'optical') && cableEndpoint(port).medium === 'optical' && port.editor_fiber_id == null;
 }
 
 export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHighlight, canHighlight, leds, onConfigureModule }: {
@@ -69,7 +70,7 @@ export function PopOltPanel({ data, siteId, photoFor, onPorts, onConnect, onHigh
       <strong>{selected.label} · {selected.kind === 'pon' ? 'PON' : selected.kind === 'optical' ? 'Óptica' : 'Ethernet'}
         {selected.connector ? ` · ${selected.connector}` : ''}</strong>
       {(selected.kind === 'pon' || selected.kind === 'optical') && <>
-        <p>Módulo óptico: {selected.module_profile_label ?? 'Não informado'}{selected.module_part_number && ` · ${selected.module_part_number}`}</p>
+        <p>{hasCopperModule(selected) ? 'Módulo RJ45' : 'Módulo óptico'}: {selected.module_profile_label ?? 'Não informado'}{selected.module_part_number && ` · ${selected.module_part_number}`}</p>
         {onConfigureModule && <button type="button" onClick={() => onConfigureModule(selected.id)}>Selecionar módulo óptico</button>}
       </>}
       {!links.length && <p>Sem conexão registrada.</p>}

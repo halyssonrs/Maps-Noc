@@ -1,4 +1,5 @@
 import type { Asset, Port } from './inventory';
+import { cableEndpoint } from './cabling';
 
 export type RackMedium = 'optical' | 'ethernet';
 const networkOptical = new Set<Asset['kind']>(['olt','switch','router','server','equipment']);
@@ -7,10 +8,13 @@ const passiveOptical = new Set<Asset['kind']>([...panels,'splitter','cto','splic
 const networkEthernet = new Set<Asset['kind']>([...networkOptical,...panels,'ont']);
 
 /** Mirror the API's directed physical-port rule. No photo, manufacturer,
- * module speed, or telemetry is used to invent an interface or a link. */
+ * unregistered module, or telemetry is used to invent an interface or a link. */
 function directed(a:Port,b:Port,aa:Asset,bb:Asset):RackMedium|undefined {
   if(aa.id===bb.id||aa.site_id==null||aa.site_id!==bb.site_id||a.editor_fiber_id!=null||b.editor_fiber_id!=null)return;
-  if(a.kind==='ethernet'&&b.kind==='ethernet')return networkEthernet.has(aa.kind)&&networkEthernet.has(bb.kind)?'ethernet':undefined;
+  const left = cableEndpoint(a).medium, right = cableEndpoint(b).medium;
+  if (left === 'ethernet' || right === 'ethernet') {
+    return left === right && networkEthernet.has(aa.kind) && networkEthernet.has(bb.kind) ? 'ethernet' : undefined;
+  }
   if(a.kind==='pon')return aa.kind==='olt'&&a.direction==='out'&&b.kind==='optical'&&b.direction==='in'&&
     (passiveOptical.has(bb.kind)||bb.kind==='ont')?'optical':undefined;
   if(a.kind!=='optical'||b.kind!=='optical')return;

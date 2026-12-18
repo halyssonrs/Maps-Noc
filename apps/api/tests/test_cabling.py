@@ -141,3 +141,78 @@ def test_legacy_pon_without_module_is_not_duplex_or_multimode():
     assert compatible(pon, panel, model_profile({"code": "COR-OS2-SIMPLEX-SC-UPC-SC-UPC"}))
     assert not compatible(pon, panel, model_profile({"code": "COR-OS2-DUPLEX-SC-UPC-SC-UPC"}))
     assert not compatible(pon, panel, model_profile({"code": "COR-OM3-SIMPLEX-SC-UPC-SC-UPC"}))
+
+
+def test_rj45_modules_filter_copper_categories_and_preserve_optical_cage_kind():
+    one = end('ETH-SFP-RJ45', 'LC/UPC')
+    ten = end('ETH-SFPPLUS-RJ45')
+    assert one['connector'] == 'RJ45' and one['medium'] == 'ethernet'
+    cat5e, cat6a = cable('COR-ETH-CAT5E'), cable('COR-ETH-CAT6A')
+    monitor = end(kind='ethernet', technology='100BASE-TX', connector='RJ45')
+    rb = end(kind='ethernet', technology='1000BASE-T', connector='RJ45')
+    for left, right in ((one, monitor), (ten, rb), (rb, ten), (one, ten)):
+        assert compatible(left, right, cat5e)
+        assert not compatible(left, right, None)
+    assert not compatible(one, end(kind='ethernet', technology='10GBASE-T'), cat6a)
+    assert not compatible(ten, ten, cat5e)
+    assert compatible(ten, ten, cat6a)
+    assert not compatible(one, end('ETH-SFP-LX'), cat5e)
+    assert not compatible(one, end(kind='ethernet', connector='LC/UPC'), cat5e)
+    assert not compatible(one, rb, cable('COR-OS2-DUPLEX-LC-UPC-LC-UPC'))
+
+
+@pytest.mark.skipif(os.getenv('SOUL_INVENTORY_TEST_DB')!='1',reason='Banco descartável')
+def test_rj45_module_assignment_and_confirmed_connections():
+    client = TestClient(app)
+    base = '/api/v1/inventory'
+    tag = uuid4().hex[:8]
+
+    def post(path, body, status=201):
+        r = client.post(base + path, json=body)
+        assert r.status_code == status, r.text
+        return r.json()
+
+    site = post('/sites', dict(code='COPPER-' + tag, name='POP fictício', point=[-46,-23]))['id']
+    def device(kind, name):
+        return post('/assets', dict(code=name+'-'+tag, kind=kind, site_id=site, point=[-46,-23], name=name))['id']
+    def port(device_id, label, kind):
+        return post('/ports', dict(asset_id=device_id, label=label, kind=kind, direction='out'))['id']
+    def update(port_id, revision=1, expected=200, **fields):
+        response = client.patch(f'/api/v1/ports/{port_id}/optical', json=dict(revision=revision, **fields))
+        assert response.status_code == expected, response.text
+        return response.json()
+
+    switch = device('switch', 'Switch')
+    rb = port(device('router', 'RB'), 'ether1', 'ethernet')
+    meter = port(device('equipment', 'ENERGIA'), 'RJ45-MGMT', 'ethernet')
+    sfp = port(switch, 'SFP 1', 'optical')
+    sfp_plus = port(switch, 'SFP+ 2', 'optical')
+    lx = port(device('switch', 'SW-LX'), 'SFP óptico', 'optical')
+    update(meter, connector='RJ45', technology='100BASE-TX')
+    update(rb, connector='RJ45', technology='1000BASE-T')
+    update(lx, module_profile_code='ETH-SFP-LX', module_form_factor='SFP')
+    update(sfp, expected=422, module_profile_code='ETH-SFP-RJ45')
+    update(sfp, expected=422, module_profile_code='ETH-SFP-RJ45', module_form_factor='QSFP28')
+    response = update(sfp, module_profile_code='ETH-SFP-RJ45', module_form_factor='SFP', module_part_number='S-RJ01')
+    assert response['port']['kind'] == 'optical'
+    assert response['port']['cabling']['medium'] == 'ethernet'
+    assert response['port']['cabling']['connector'] == 'RJ45'
+    update(sfp_plus, module_profile_code='ETH-SFPPLUS-RJ45', module_form_factor='SFP+')
+    update(rb, revision=2, expected=422, module_profile_code='ETH-SFP-RJ45', module_form_factor='SFP')
+
+    models = {template['code']:template['id'] for template in client.get(base).json()['equipment_templates']}
+    cat5e = models['COR-ETH-CAT5E']
+    fiber = models['COR-OS2-DUPLEX-LC-UPC-LC-UPC']
+    def wire(a, b, cord, status, path='/rack-links'):
+        return post(path, dict(kind='patch', upstream_port_id=a, downstream_port_id=b, cord_template_id=cord), status)
+    wire(sfp, rb, None, 422)
+    wire(sfp, rb, fiber, 422)
+    wire(sfp, lx, cat5e, 422)
+    wire(sfp, rb, cat5e, 422, '/links')
+    wire(sfp, rb, cat5e, 201)
+    wire(meter, sfp_plus, cat5e, 201)
+    wire(sfp, meter, cat5e, 409)
+    update(sfp, revision=2, expected=409, module_profile_code=None, module_form_factor=None, module_part_number=None)
+    ports = {row['id']: row for row in client.get(base).json()['ports']}
+    assert ports[sfp]['cabling']['rates'] == [.01, .1, 1]
+    assert ports[lx]['cabling']['medium'] == 'optical'

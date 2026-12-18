@@ -6,7 +6,7 @@ import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
 import { PortLed, portLedState, portHasTraffic, ledLabels, type PortLeds } from './PortLed';
 import { dioPosition } from './dioTopology';
-import { cableEndpoint, cordCompatible, isCableModel } from './cabling';
+import { cableEndpoint, cordCompatible, hasCopperModule, isCableModel } from './cabling';
 import { rackPortPair, isRackInternalPassThrough, type RackMedium } from './rackPortCompatibility';
 
 type Device = { asset: Asset; unit: number | null; height: number };
@@ -127,6 +127,11 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     setMessage('');
     if (occupied.has(port.id)) return;
     const issue=cableEndpoint(port).issue; if(issue){setFailure(issue);return;}
+    if (!from && medium !== 'ethernet' && hasCopperModule(port)) {
+      setMedium('ethernet'); setModelId(''); setModelQuery('');
+      setFromId(port.id); setToId(null);
+      return;
+    }
     if (!from && canStart(port)) { setFromId(port.id); setToId(null); setModelQuery(''); if(model&&!cordCompatible(port,undefined,model))setModelId(''); return; }
     if (port.id === fromId) { reset(); return; }
     if (from && !occupied.has(from.id) && pair(from, port)) {
@@ -142,6 +147,12 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
         setModelId(suggested ? String(suggested.id) : '');
         const positions = compatibleRx(nextPanel, nextActive, suggested);
         if (positions.length === 1) setRxId(String(positions[0].id));
+      } else if (medium === 'ethernet' && (hasCopperModule(from) || hasCopperModule(port))) {
+        const options = models.filter(item => cordCompatible(from, port, item))
+          .sort((a, b) => (a.cabling?.speed ?? Infinity) - (b.cabling?.speed ?? Infinity));
+        const best = options[0];
+        const suggested = current ?? (best && best.cabling?.speed !== options[1]?.cabling?.speed ? best : undefined);
+        setModelId(suggested ? String(suggested.id) : '');
       } else if (model && !current) setModelId('');
       return;
     }
@@ -224,13 +235,13 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
               {(portsByDevice.get(asset.id) ?? []).map(port => {
                 const used = occupied.has(port.id);
                 const led = portLedState(leds, port);
-                const ready = !used && (from ? Boolean(pair(from, port)) : canStart(port));
+                const ready = !used && (from ? Boolean(pair(from, port)) : hasCopperModule(port) || canStart(port));
                 return <button type="button" className="rack-wire-port" key={port.id} disabled={pending}
                   aria-label={`${label(port)} · ${used ? 'vinculada' : 'sem vínculo'}`}
                   aria-pressed={port.id === fromId || port.id === toId || port.id === inspectedId}
                   data-ready={ready} data-used={used} onClick={() => selectPort(port)}>
-                  <span aria-hidden="true" className="rack-wire-jack" data-rack-jack={port.id} />{port.label}{led && <PortLed state={led} label={port.label} portId={port.id} activity={Boolean(animate) && portHasTraffic(leds, port)} />}
-                  <small>{port.module_profile_label ?? (port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet')}</small>
+                  <span aria-hidden="true" className="rack-wire-jack" data-rack-jack={port.id} data-rack-rj45={hasCopperModule(port) || undefined} />{port.label}{led && <PortLed state={led} label={port.label} portId={port.id} activity={Boolean(animate) && portHasTraffic(leds, port)} />}
+                  <small>{hasCopperModule(port) ? (port.module_profile_label ?? 'Módulo RJ45 · cobre') : port.module_profile_label ?? (port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet')}</small>
                 </button>;
               })}
               {!portsByDevice.has(asset.id) && <small>Sem portas cadastradas</small>}
@@ -257,10 +268,10 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     </div> : <p className="rack-wire-note">Nenhum equipamento com posição nesta face do rack.</p>}
     {rackLinks.length > drawable.length && <p className="rack-wire-note">Ligações para outra face ou outro equipamento aparecem nos detalhes da porta, sem desenhar um trajeto presumido.</p>}
     {inspected && <div className="rack-wire-info">
-      <strong>{label(inspected)}{inspected.connector ? ` · ${inspected.connector}` : ''}</strong>
+      <strong>{label(inspected)}{hasCopperModule(inspected) ? ' · RJ45' : inspected.connector ? ` · ${inspected.connector}` : ''}</strong>
       {(['olt','switch','router','server','equipment'].includes(assetById.get(inspected.asset_id)?.kind ?? '') &&
         (inspected.kind === 'pon' || inspected.kind === 'optical')) && <>
-        <p>Módulo óptico: {inspected.module_profile_label ?? 'Não informado'}{inspected.module_part_number && ` · ${inspected.module_part_number}`}</p>
+        <p>{hasCopperModule(inspected) ? 'Módulo RJ45' : 'Módulo óptico'}: {inspected.module_profile_label ?? 'Não informado'}{inspected.module_part_number && ` · ${inspected.module_part_number}`}</p>
         {onConfigureModule && <button type="button" className="inv-secondary" onClick={() => onConfigureModule(inspected.id)}>Selecionar módulo óptico</button>}
       </>}
       {isPanel(inspected) && inspected.kind === 'optical' && onConfigureModule &&
