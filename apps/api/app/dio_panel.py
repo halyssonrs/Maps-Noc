@@ -26,38 +26,58 @@ class Terminate(InventoryModel):
     reverse: bool = False
 
 
+_POSITION = re.compile(r"(?:(IN|OUT|FRENTE|TRASEIRA|ENTRADA|SA[IÍ]DA|REAR|FRONT)[\s_-]*)?0*([0-9]{1,3})", re.I)
+_FRONT = {"IN", "FRENTE", "ENTRADA", "FRONT"}
+_REAR = {"OUT", "TRASEIRA", "SAIDA", "SAÍDA", "REAR"}
+
+
+def declared_face(label):
+    match = _POSITION.fullmatch(label.strip())
+    prefix = (match[1] or "").upper() if match else ""
+    return "in" if prefix in _FRONT else "out" if prefix in _REAR else None
+
+
 def position_number(label, direction):
-    match = re.fullmatch(r"(?:(IN|OUT|FRENTE|TRASEIRA|ENTRADA|SA[IÍ]DA|REAR|FRONT)[\s_-]*)?0*(\d+)", label.strip(), re.I)
-    if not match:
-        return None
-    prefix = (match[1] or "").upper()
-    if prefix in {"IN", "FRENTE", "ENTRADA", "FRONT"} and direction != "in":
-        return None
-    if prefix in {"OUT", "TRASEIRA", "SAIDA", "SAÍDA", "REAR"} and direction != "out":
-        return None
-    return int(match[2])
+    match = _POSITION.fullmatch(label.strip())
+    face = declared_face(label)
+    return int(match[2]) if match and (face is None or face == direction) else None
 
 
 def panel(db, asset_id):
-    asset = db.execute("""SELECT id, kind, capacity, template_id, site_id FROM noc.asset
+    asset = db.execute("""SELECT id, kind, capacity, template_id, site_id, model FROM noc.asset
         WHERE id=%s AND kind IN ('dio','odf') AND deleted_at IS NULL FOR UPDATE""", (asset_id,)).fetchone()
     if not asset:
         raise HTTPException(404, "DIO/ODF não encontrado.")
     return asset
 
 
-def pairs(db, asset_id, capacity):
+def pairs(db, asset_id, capacity, *, resolve_faces=False):
     ports = db.execute("""SELECT id,label,direction,kind FROM noc.port
-        WHERE asset_id=%s AND editor_fiber_id IS NULL ORDER BY id""", (asset_id,)).fetchall()
+        WHERE asset_id=%s AND editor_fiber_id IS NULL ORDER BY id FOR UPDATE""", (asset_id,)).fetchall()
+    optical = [port for port in ports if port["kind"] == "optical"]
+    if ports and not optical:
+        raise HTTPException(422, "Este equipamento tem apenas portas não ópticas. Confira o cadastro antes de preparar o DIO.")
     result = {}
-    for port in ports:
-        slot = position_number(port["label"], port["direction"]) if port["kind"] == "optical" else None
-        if slot is None or not 1 <= slot <= capacity or port["direction"] not in ("in", "out"):
+    faces = []
+    for port in optical:
+        # NetBox can leave direction unspecified. Adopt only unambiguous
+        # numbered labels with a front/rear prefix, keeping port IDs.
+        direction = port["direction"] or (declared_face(port["label"]) if resolve_faces else None)
+        slot = position_number(port["label"], direction)
+        if slot is None or not 1 <= slot <= capacity or direction not in ("in", "out"):
             raise HTTPException(422, f'Confira a posição e a direção da porta {port["label"]}; nenhuma posição foi alterada.')
         pair = result.setdefault(slot, {})
-        if port["direction"] in pair:
+        if direction in pair:
             raise HTTPException(409, f"Há duas portas na mesma face da posição {slot}. Corrija os rótulos antes de continuar.")
-        pair[port["direction"]] = port["id"]
+        pair[direction] = port["id"]
+        if not port["direction"]:
+            faces.append((direction, port["id"]))
+    for direction, port_id in faces:
+        if db.execute("""SELECT 1 FROM noc.optical_edge
+            WHERE upstream_port_id=%s OR downstream_port_id=%s OR secondary_dio_port_id=%s LIMIT 1""",
+            (port_id, port_id, port_id)).fetchone():
+            raise HTTPException(409, "Há uma porta sem face definida já ligada. Confira o registro antes de preparar o DIO.")
+        db.execute("UPDATE noc.port SET direction=%s WHERE id=%s", (direction, port_id))
     return result
 
 
@@ -81,11 +101,13 @@ def ensure_pair(db, asset_id, position, pair):
 def prepare(asset_id: Key, data: Prepare, db: Database):
     lock_topology(db)
     asset = panel(db, asset_id)
+    if re.search(r"\b(?:poe|rj[ -]?45|ethernet)\b", asset["model"] or "", re.I):
+        raise HTTPException(422, "Este modelo é cadastrado como painel de cobre. Não é possível gerar posições ópticas.")
     if asset["template_id"] is not None:
         model = db.execute("SELECT capacity FROM noc.equipment_template WHERE id=%s FOR SHARE", (asset["template_id"],)).fetchone()
         if model and model["capacity"] is not None and model["capacity"] != data.capacity:
             raise HTTPException(422, "A capacidade precisa corresponder ao modelo vinculado ao DIO.")
-    slots = pairs(db, asset_id, data.capacity)
+    slots = pairs(db, asset_id, data.capacity, resolve_faces=True)
     for position in range(1, data.capacity + 1):
         ensure_pair(db, asset_id, position, slots.setdefault(position, {}))
     db.execute("UPDATE noc.asset SET capacity=%s WHERE id=%s AND capacity IS DISTINCT FROM %s", (data.capacity, asset_id, data.capacity))

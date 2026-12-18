@@ -141,3 +141,46 @@ def test_panel_fuses_two_cables_without_reusing_or_removing_adapter_positions(ki
     assert {jumper, through, incoming_edge["id"], outgoing_edge["id"]}.issubset(
         {e["id"] for e in client.get(base).json()["links"]}
     )
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Banco descartável.")
+def test_prepare_imported_odf_reuses_numbered_faces_and_rejects_copper_or_ambiguity():
+    from app.db import connect_database
+
+    client = TestClient(app)
+    base = "/api/v1/inventory"
+    tag = uuid4().hex[:8]
+    point = [-41, -8]
+    def post(path, **data):
+        response = client.post(base + path, json=data)
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    site = post("/sites", code=f"POP-{tag}", name="POP fictício", point=point)["id"]
+    def create(suffix, model):
+        return post("/assets", code=f"DIO-{suffix}-{tag}", name="Painel fictício",
+                    kind="odf", site_id=site, point=point, model=model)["id"]
+
+    dio = create("OPT", "DIO 12 FO")
+    ambiguous = create("DUVIDA", "DIO 12 FO")
+    copper = create("POE", "Patch panel PoE 12")
+    with connect_database() as db:
+        def remote_port(asset, label):
+            return db.execute("""INSERT INTO noc.port(asset_id,label,kind)
+                VALUES (%s,%s,'optical') RETURNING id""", (asset, label)).fetchone()["id"]
+        front = remote_port(dio, "Front 01")
+        rear = remote_port(dio, "Rear 01")
+        remote_port(ambiguous, "Front 01")
+        remote_port(ambiguous, "2")
+    assert post(f"/dio/{dio}/prepare", capacity=12) == {"positions": 12}
+    assert post(f"/dio/{dio}/prepare", capacity=12) == {"positions": 12}
+
+    assert client.post(f"{base}/dio/{ambiguous}/prepare", json={"capacity": 12}).status_code == 422
+    assert client.post(f"{base}/dio/{copper}/prepare", json={"capacity": 12}).status_code == 422
+    with connect_database() as db:
+        assert db.execute("SELECT count(*) AS n FROM noc.port WHERE asset_id=%s", (dio,)).fetchone()["n"] == 24
+        assert db.execute("SELECT id FROM noc.optical_edge WHERE upstream_port_id=%s AND downstream_port_id=%s",
+                          (front, rear)).fetchone()
+        assert db.execute("SELECT direction FROM noc.port WHERE asset_id=%s ORDER BY id",
+                          (ambiguous,)).fetchall() == [{"direction": None}, {"direction": None}]
+        assert db.execute("SELECT count(*) AS n FROM noc.port WHERE asset_id=%s", (copper,)).fetchone()["n"] == 0

@@ -1,4 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { suggestedDioCapacity } from '../src/dioTopology';
+
+test('sugere somente a quantidade inequívoca de fibras informada no modelo', () => {
+  for (const [model, expected] of [
+    ['DIO FIT AC 144FO SC/APC - 6U', 144], ['DIO 36 FO', 36], ['DIO 72fo Office Double', 72],
+    ['DIO Balanceado 4U', undefined], ['DIO 12/24 FO', undefined], ['DIO 12 FO ou 24 FO', undefined],
+    ['Patch panel 12 portas PoE', undefined], ['DIO 145 FO', undefined],
+  ] as const) expect(suggestedDioCapacity(model), model).toBe(expected);
+});
 
 test('prepara DIO de 12 FO com pares e termina as fibras no traçado real até a CEO', async ({ page },testInfo) => {
   test.skip(process.env.SOUL_TEST_INVENTORY !== '1','Requer PostgreSQL descartável.');

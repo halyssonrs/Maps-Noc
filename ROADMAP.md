@@ -893,3 +893,8 @@ A migração 058 adiciona perfis SFP de cobre 10/100/1000 e SFP+ multigig.
 O cabeamento usa as taxas declaradas das duas pontas para filtrar categorias
 Ethernet, não aceita fibras no módulo RJ45 e preserva portas e cordões
 existentes. Não configura equipamentos ou monitoração externa.
+
+### Padronização dos racks importados
+
+- Usar as fotos do catálogo por identidade exata, sem depender do POP ou de o tipo importado ter foto própria.
+- Preparar posições ópticas frente/traseira pelo rack, com confirmação da capacidade e reaproveitamento de portas numeradas com face conhecida.

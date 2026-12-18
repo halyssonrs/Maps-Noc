@@ -5,7 +5,7 @@ import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
 import { PortLed, portLedState, portHasTraffic, ledLabels, type PortLeds } from './PortLed';
-import { dioPosition } from './dioTopology';
+import { dioPosition, isOpticalDio } from './dioTopology';
 import { cableEndpoint, cordCompatible, hasCopperModule, isCableModel } from './cabling';
 import { rackPortPair, isRackInternalPassThrough, type RackMedium } from './rackPortCompatibility';
 
@@ -13,7 +13,8 @@ type Device = { asset: Asset; unit: number | null; height: number };
 type Anchor = { x: number; y: number };
 type Medium = RackMedium;
 
-export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule, flows, animate, onFlow }: {
+export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule, flows, animate, onFlow, onDioPorts }: {
+  onDioPorts?: (id: number) => void;
   data: Inventory; devices: Device[]; leds: PortLeds; flows?:Map<number,Flow>; animate?:boolean; onFlow?:(id:number)=>void; onConfigureModule?: (id: number) => void; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
   const board = useRef<HTMLDivElement>(null);
@@ -244,6 +245,8 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
                   <small>{hasCopperModule(port) ? (port.module_profile_label ?? 'Módulo RJ45 · cobre') : port.module_profile_label ?? (port.kind === 'pon' ? 'PON' : port.kind === 'optical' ? 'Óptica' : 'Ethernet')}</small>
                 </button>;
               })}
+              {onDioPorts && isOpticalDio(asset, portsByDevice.get(asset.id) ?? []) &&
+                <button type="button" className="inv-secondary" onClick={() => onDioPorts(asset.id)}>Abrir posições do DIO</button>}
               {!portsByDevice.has(asset.id) && <small>Sem portas cadastradas</small>}
             </div>
           </div>

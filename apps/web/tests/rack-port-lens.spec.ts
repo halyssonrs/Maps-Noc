@@ -164,3 +164,42 @@ test('vê seis racks, amplia a referência e segue um duplex até outro rack sem
   await expect(rack.getByRole('region', { name: 'Vista frontal do rack' })).toBeVisible();
   expect(writes()).toBe(0);
 });
+
+test('prepara posições de um DIO já importado a partir do rack selecionado', async ({ page }) => {
+  const base = { ...inventory, sites: [...inventory.sites], assets: [
+    ...inventory.assets,
+    { ...asset(21, 'SEGUNDO-RACK', 'rack'), slot_count: 10 },
+    { ...asset(22, 'DIO-NOVO', 'odf'), vendor: 'Fibracem', model: 'DIO 12fo' },
+    { ...asset(23, 'PAINEL-POE', 'odf'), vendor: 'JFA', model: 'Patch Panel PoE Gigabit Gerenciável 10 Portas' },
+  ], rack_layouts: [...inventory.rack_layouts!, {rack_id:21,start_unit:1,descending:false}],
+  rack_placements: [...inventory.rack_placements!, {rack_id:21,asset_id:22,unit:3,height:1,face:'front' as const,full_depth:false},
+    {rack_id:21,asset_id:23,unit:4,height:1,face:'front' as const,full_depth:false}], ports: [...inventory.ports],
+  links: [...inventory.links] };
+  const rackView = await openRack(page, base);
+  await page.getByLabel('Selecionar rack · 2 no POP').selectOption('21');
+  await rackView.rack.getByRole('button', {name:'Cabeamento', exact:true}).click();
+  const devices = rackView.rack.getByRole('list', {name:'Equipamentos na frente'});
+  const dio = devices.getByRole('listitem').filter({hasText:'DIO-NOVO'});
+  await expect(dio.locator('img[data-auxiliary-panel="DIO 12 FO"]')).toBeVisible();
+  await expect(devices.getByRole('listitem').filter({hasText:'PAINEL-POE'})
+    .getByRole('button', {name:'Abrir posições do DIO'})).toHaveCount(0);
+  await dio.getByRole('button', {name:'Abrir posições do DIO'}).click();
+  const panel = page.getByRole('region', {name:'Painel do DIO'});
+  await expect(panel).toContainText('DIO-NOVO');
+  await expect(panel.getByLabel('Capacidade física (FO)')).toHaveValue('12');
+  expect(rackView.writes()).toBe(0);
+  await page.route('**/api/v1/inventory/dio/22/prepare', async route => {
+    expect(route.request().postDataJSON()).toEqual({capacity:12});
+    base.assets[base.assets.findIndex(a=>a.id === 22)] = {...base.assets.find(a=>a.id === 22)!, capacity:12};
+    for (let n=1;n<=12;n++) {
+      const k = String(n).padStart(2,'0');
+      base.ports.push({...port(100+n,22,`IN-${k}`), direction:'in'}, {...port(200+n,22,`OUT-${k}`), direction:'out'});
+    }
+    await route.fulfill({json:{positions:12}});
+  });
+  await panel.getByRole('button', {name:'Preparar posições frente/traseira'}).click();
+  await expect(panel.getByRole('status').filter({hasText:'Posições preparadas'})).toBeVisible();
+  await expect(panel.locator('.dio-position')).toHaveCount(12);
+  await expect(panel.locator('.dio-position').last()).toContainText('OUT-12');
+  expect(rackView.writes()).toBe(1);
+});

@@ -1287,3 +1287,9 @@ real da RB, do roteador ou do dispositivo de energia, revise o cabo e
 confirme. O módulo não converte fibra, não fornece PoE e não ativa
 telemetria. Configure o vínculo e os itens do Zabbix separadamente.
 Atualize primeiro a VM (migração 058), depois o frontend Windows.
+
+### Imagens e posições dos DIOs em racks importados
+
+Na **Visão do rack**, abra a lupa do equipamento ou **Cabeamento → Abrir posições do DIO**. Confira a capacidade física e use **Preparar posições frente/traseira**. O modelo com capacidade inequívoca (por exemplo, “DIO 12 FO”) sugere a quantidade, mas não cria portas sem confirmação. Um DIO de 12 FO tem 12 pares, com a continuidade interna documentada. Rótulos numerados com face explícita são reaproveitados, mantendo os IDs. O sistema não converte painéis PoE/RJ45 em ópticos nem cria cordões ou conexões externas.
+
+Um equipamento com modelo importado sem foto pode reutilizar a única foto cadastrada para a mesmo fabricante e modelo. A categoria também precisa corresponder, exceto quando um dos cadastros estiver como equipamento genérico e a foto for inequívoca. Fotos já vinculadas têm prioridade. Se o modelo for desconhecido ou a foto não puder ser identificada sem ambiguidade, mantém-se a referência local conhecida ou o desenho esquemático. Vale para racks atuais e novos, sem reimportação. Atualize a API e a tela do Windows; não há migração nova.

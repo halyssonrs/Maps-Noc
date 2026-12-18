@@ -1,17 +1,33 @@
 import { useMemo, useState } from 'react';
-import { dioPosition, externalLinks } from './dioTopology';
+import { dioPosition, externalLinks, isOpticalDio, suggestedDioCapacity } from './dioTopology';
 import { requestInventory, portLabel, type Asset, type Inventory, type Port } from './inventory';
 import './dioPanel.css';
 
-export function DioPanel({ data, siteId, onReload, onFusions }: { data: Inventory; siteId: number; onReload: () => Promise<void>; onFusions?: (id: number) => void }) {
-  const devices = data.assets.filter(a => a.site_id === siteId && ['dio','odf'].includes(a.kind));
+export function DioPanel({ data, siteId, assetId, onReload, onFusions, canEdit = true }: {
+  data: Inventory; siteId: number; assetId?: number; onReload: () => Promise<void>;
+  onFusions?: (id: number) => void; canEdit?: boolean;
+}) {
+  const ports = useMemo(() => {
+    const byAsset = new Map<number, Port[]>();
+    for (const port of data.ports) {
+      const group = byAsset.get(port.asset_id) ?? [];
+      group.push(port);
+      byAsset.set(port.asset_id, group);
+    }
+    return byAsset;
+  }, [data.ports]);
+  const devices = data.assets.filter(a => a.site_id === siteId &&
+    (assetId == null || a.id === assetId) && isOpticalDio(a, ports.get(a.id) ?? []));
   const [chosen, setChosen] = useState<number | null>(null);
   const dio = devices.find(a => a.id === chosen) ?? devices[0];
   if (!dio) return null;
-  return <DioDevice key={dio.id} data={data} dio={dio} devices={devices} onDevice={setChosen} onReload={onReload} onFusions={onFusions} />;
+  return <DioDevice key={dio.id} data={data} dio={dio} devices={devices} onDevice={setChosen} onReload={onReload} onFusions={onFusions} canEdit={canEdit} />;
 }
 
-function DioDevice({ data, dio, devices, onDevice, onReload, onFusions }: { data: Inventory; dio: Asset; devices: Asset[]; onDevice: (id: number) => void; onReload: () => Promise<void>; onFusions?: (id: number) => void }) {
+function DioDevice({ data, dio, devices, onDevice, onReload, onFusions, canEdit }: {
+  data: Inventory; dio: Asset; devices: Asset[]; onDevice: (id: number) => void;
+  onReload: () => Promise<void>; onFusions?: (id: number) => void; canEdit: boolean;
+}) {
   const model = data.equipment_templates.find(t => t.id === dio.template_id);
   const ports = data.ports.filter(p => p.asset_id === dio.id && p.editor_fiber_id == null);
   const pairs = new Map<number, {in?: Port; out?: Port}>();
@@ -23,7 +39,9 @@ function DioDevice({ data, dio, devices, onDevice, onReload, onFusions }: { data
     pairs.set(number,pair);
   }
   const maxPosition = Math.max(0,...pairs.keys());
-  const [capacity, setCapacity] = useState(String(model?.capacity ?? (dio.capacity && dio.capacity >= maxPosition ? dio.capacity : '')));
+  const registeredCapacity = model?.capacity ?? dio.capacity;
+  const suggested = registeredCapacity == null ? suggestedDioCapacity(dio.model || model?.model) : undefined;
+  const [capacity, setCapacity] = useState(String(registeredCapacity ?? suggested ?? ''));
   const [cableId, setCableId] = useState('');
   const [first, setFirst] = useState('1');
   const [confirmed, setConfirmed] = useState(false);
@@ -69,7 +87,7 @@ function DioDevice({ data, dio, devices, onDevice, onReload, onFusions }: { data
     return fiber && cable ? `${cable.code} · FO ${fiber.strand}` : peer ? portLabel(peer,data) : 'Ligada';
   }
   async function submit(action: 'prepare'|'terminate') {
-    if (busy) return;
+    if (busy || !canEdit) return;
     setBusy(true); setError(''); setNotice('');
     try {
       await requestInventory(`/dio/${dio.id}/${action}`, { method:'POST', body: JSON.stringify(action === 'prepare' ?
@@ -84,8 +102,10 @@ function DioDevice({ data, dio, devices, onDevice, onReload, onFusions }: { data
     <header><div><h3>Painel do DIO</h3><p>{dio.code} · {dio.model ?? 'Distribuidor óptico'}</p></div>
       {devices.length > 1 && <label>DIO<select value={dio.id} onChange={e=>onDevice(Number(e.target.value))}>{devices.map(a=><option key={a.id} value={a.id}>{a.code}</option>)}</select></label>}</header>
     <p>Frente (cordão da OLT/switch) → continuidade da posição → traseira (pigtail e fibra do cabo externo).</p>
-    <div className="dio-actions"><label>Capacidade física (FO)<input type="number" min="1" max="144" step="1" value={capacity} onChange={e=>setCapacity(e.target.value)} disabled={busy || Boolean(model?.capacity)} /></label>
-      <button type="button" className="inv-primary" disabled={busy || !Number.isInteger(count) || count < Math.max(maxPosition,1) || count>144} onClick={()=>void submit('prepare')}>Preparar posições frente/traseira</button></div>
+    <div className="dio-actions"><label>Capacidade física (FO)<input type="number" min="1" max="144" step="1" value={capacity} onChange={e=>setCapacity(e.target.value)} disabled={!canEdit || busy || Boolean(model?.capacity)} /></label>
+      <button type="button" className="inv-primary" disabled={!canEdit || busy || !Number.isInteger(count) || count < Math.max(maxPosition,1) || count>144} onClick={()=>void submit('prepare')}>Preparar posições frente/traseira</button></div>
+    {suggested != null && <p>O modelo indica {suggested} FO. Confira a capacidade instalada antes de preparar as posições.</p>}
+    {registeredCapacity == null && suggested == null && <p>Informe a capacidade física do DIO. Não use a altura do rack nem a quantidade de portas importadas.</p>}
     <p>Os pares reaproveitam portas numeradas existentes. Confira se as posições correspondem ao DIO instalado.</p>
     {rows.length > 0 && <div className="dio-position-list" role="group" aria-label="Posições do DIO">
       {rows.map(n=>{const pair=pairs.get(n);const linked=Boolean(pair?.in&&pair?.out&&through.has(`${pair.in.id}:${pair.out.id}`));return <div className="dio-position" key={n}>
@@ -107,7 +127,7 @@ function DioDevice({ data, dio, devices, onDevice, onReload, onFusions }: { data
     {chosenCable && <><p>{chosenCable.count} fibras → posições {first} a {Number(first)+chosenCable.count-1}, destino {chosenCable.box.code}. {chosenCable.reverse && 'O sentido do traçado será invertido, preservando seu percurso.'}</p>
       {!chosenCable.count && <p>Cadastre as fibras reais em Abrir cabo antes de terminar.</p>}
       <label className="dio-confirm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)} /> Confirmo que as fibras correspondem a estas posições na instalação.</label></>}
-    <button type="button" className="inv-primary" disabled={!prepared || busy || !chosenCable?.count || !confirmed ||
+    <button type="button" className="inv-primary" disabled={!canEdit || !prepared || busy || !chosenCable?.count || !confirmed ||
       !Number.isInteger(Number(first)) || Number(first)<1 || Number(first)+chosenCable.count-1>(dio.capacity ?? 0)}
       onClick={()=>void submit('terminate')}>Registrar terminações do cabo</button>
     {error && <p role="alert" className="pop-error">{error}</p>}{notice && <p role="status" className="pop-success">{notice}</p>}

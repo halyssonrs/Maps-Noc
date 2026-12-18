@@ -9,9 +9,14 @@ test('mantém vínculo explícito e não adivinha fotos por identidade ambígua'
   expect(createEquipmentPhotoLookup([photo])(unit)?.id).toBe(photo.id);
   expect(createEquipmentPhotoLookup([photo, withNoPhoto])(unit)).toBeUndefined();
   expect(createEquipmentPhotoLookup([photo, withNoPhoto])({ ...unit, template_id: 20 })?.id).toBe(20);
-  expect(createEquipmentPhotoLookup([photo, withNoPhoto])({ ...unit, template_id: 21 })).toBeUndefined();
+  expect(createEquipmentPhotoLookup([photo, withNoPhoto])({ ...unit, template_id: 21 })?.id).toBe(20);
+  expect(createEquipmentPhotoLookup([photo, withNoPhoto, { ...photo, id: 22 }])({ ...unit, template_id: 21 })).toBeUndefined();
+  expect(createEquipmentPhotoLookup([photo, withNoPhoto])({ ...unit, model: 'OLT-X V2', template_id: 21 })).toBeUndefined();
   expect(createEquipmentPhotoLookup([photo])({ ...unit, vendor: null })).toBeUndefined();
   expect(createEquipmentPhotoLookup([photo])({ ...unit, kind: 'switch' })).toBeUndefined();
+  expect(createEquipmentPhotoLookup([photo])({ ...unit, kind: 'equipment' })?.id).toBe(20);
+  expect(createEquipmentPhotoLookup([photo, { ...photo, id:22, kind:'switch' }])({ ...unit, kind:'equipment' })).toBeUndefined();
+  expect(createEquipmentPhotoLookup([photo])({ ...unit, kind:'equipment', model:'OLT-X V2' })).toBeUndefined();
 });
 
 test('abre o rack do POP, alterna as faces e mostra a ocupação multi-U do NetBox', async ({ page }, testInfo) => {

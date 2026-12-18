@@ -11,10 +11,10 @@ import { auxiliaryPanelImage } from './auxiliaryPanelImage';
 
 const normalize = (value: string | null) => (value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
-function identity(equipment: Pick<Asset, 'kind' | 'vendor' | 'model'>) {
+function identity(equipment: Pick<Asset, 'kind' | 'vendor' | 'model'>, includeKind = true) {
   const vendor = normalize(equipment.vendor);
   const model = normalize(equipment.model);
-  return vendor && model ? JSON.stringify([equipment.kind, vendor, model]) : null;
+  return vendor && model ? JSON.stringify(includeKind ? [equipment.kind, vendor, model] : [vendor, model]) : null;
 }
 
 export interface EquipmentVisual {
@@ -30,8 +30,10 @@ export interface EquipmentVisual {
 function references(equipment: Pick<Asset, 'kind' | 'vendor' | 'model'>) {
   const generic = equipment.kind === 'equipment';
   const panel = findOltPanel(generic ? { ...equipment, kind: 'olt' } : equipment);
-  const networkPanel = findNetworkPanel(generic ? { ...equipment, kind: 'switch' } : equipment)
-    ?? (generic ? findNetworkPanel({ ...equipment, kind: 'router' }) : undefined);
+  const networkVisual = (generic || equipment.kind === 'switch' || equipment.kind === 'router')
+    ? new Set([findNetworkPanel({ ...equipment, kind: 'switch' }), findNetworkPanel({ ...equipment, kind: 'router' })].filter(Boolean))
+    : new Set<NetworkPanelProfile>();
+  const networkPanel = networkVisual.size === 1 ? [...networkVisual][0] : undefined;
   // Fail closed if the same identity ever resolves to two distinct device families.
   const auxiliaryPanel = findAuxiliaryPanel(equipment);
   return [panel, networkPanel, auxiliaryPanel].filter(Boolean).length > 1 ? {} : { panel, networkPanel, auxiliaryPanel };
@@ -52,9 +54,18 @@ export function createEquipmentPhotoLookup(templates: EquipmentTemplate[]) {
   const byId = new Map(templates.map(template => [template.id, template]));
   const byIdentity = new Map<string, EquipmentTemplate | null>();
   const photosByReference = new Map<string, EquipmentTemplate | null>();
+  const photosByIdentity = new Map<string, EquipmentTemplate | null>();
+  const photosByHardware = new Map<string, EquipmentTemplate | null>();
   for (const template of templates) {
     const key = identity(template);
-    if (key) byIdentity.set(key, byIdentity.has(key) ? null : template);
+    if (key) {
+      byIdentity.set(key, byIdentity.has(key) ? null : template);
+      if (template.has_image) {
+        photosByIdentity.set(key, photosByIdentity.has(key) ? null : template);
+        const hw = identity(template, false)!;
+        photosByHardware.set(hw, photosByHardware.has(hw) ? null : template);
+      }
+    }
     const reference = referenceIdentity(references(template));
     if (reference && template.has_image) {
       photosByReference.set(reference, photosByReference.has(reference) ? null : template);
@@ -66,11 +77,30 @@ export function createEquipmentPhotoLookup(templates: EquipmentTemplate[]) {
     // An explicitly linked photograph wins. Otherwise reuse the exact physical
     // reference even when NetBox created a separate template for an accepted alias.
     const actual = references(asset);
-    const fallback = template?.kind === asset.kind && !key ? references(template) : {};
+    const matchesLinked = template?.kind === asset.kind &&
+      (!normalize(asset.vendor) || normalize(asset.vendor) === normalize(template.vendor)) &&
+      (!normalize(asset.model) || normalize(asset.model) === normalize(template.model));
+    const fallback = template && matchesLinked && !key ? references(template) : {};
     const panel = actual.panel ?? fallback.panel;
     const networkPanel = actual.networkPanel ?? fallback.networkPanel;
     const auxiliaryPanel = actual.auxiliaryPanel ?? fallback.auxiliaryPanel;
     if (template?.has_image && template.kind === asset.kind) return { id: template.id, has_image: true, panel, networkPanel, auxiliaryPanel };
+    // NetBox can link a unit to its own photo-less template even when the same
+    // exact equipment already has a photo in the local catalog. Don't copy bytes
+    // or change the link, and don't choose between multiple candidate photos.
+    const sharedPhoto = asset.template_id != null && matchesLinked && key
+      ? photosByIdentity.get(key) : undefined;
+    if (sharedPhoto) return { id: sharedPhoto.id, has_image: true, panel, networkPanel, auxiliaryPanel };
+    // A generic NetBox role must not hide an exact photo already in the
+    // catalog under a real hardware category. Never change the asset kind.
+    const hwKey = identity(asset, false);
+    const hwPhoto = hwKey && photosByHardware.get(hwKey);
+    if (hwPhoto && ['equipment', 'switch', 'router', 'server', 'olt', 'dio', 'odf'].includes(asset.kind)
+      && ['equipment', 'switch', 'router', 'server', 'olt', 'dio', 'odf'].includes(hwPhoto.kind)
+      && hwPhoto.kind !== asset.kind && (asset.kind === 'equipment' || hwPhoto.kind === 'equipment')
+      && !auxiliaryPanel?.familyOnly && !references(hwPhoto).auxiliaryPanel?.familyOnly) {
+      return { id: hwPhoto.id, has_image: true, panel, networkPanel, auxiliaryPanel };
+    }
     const reference = referenceIdentity(actual);
     const aliasPhoto = reference && (asset.template_id != null || !key || byIdentity.get(key) !== null)
       ? photosByReference.get(reference) : undefined;

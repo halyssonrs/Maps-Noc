@@ -1053,3 +1053,9 @@ transições de/para cobre em portas ocupadas exigem remoção prévia do víncu
 A conexão continua no registro de cabeamento do rack, não no orçamento
 óptico nem em uma fibra ou posição adicional. Selecionar o módulo não
 muda os campos de telemetria ou a configuração dos equipamentos.
+
+### Preparação de DIO e foto em racks sincronizados
+
+A lupa e o cabeamento encaminham para **Portas** com o ID do DIO selecionado, independentemente do rack. A capacidade do modelo/vínculo explícito prevalece; um número inequívoco marcado como FO ou fibras no nome do modelo é apenas sugestão. A rota local de preparação mantém o bloqueio de topologia e usa a mesma transação para completar os pares. Uma porta óptica sem direção só adota frente/traseira quando o rótulo numerado declara a face e a porta não está ocupada na topologia; portas ambíguas ou em conflito abortam a operação. Portas Ethernet de equipamentos mistos não são transformadas em fibras. Nenhum dado é escrito no NetBox.
+
+A foto local pode ser compartilhada em leitura entre um modelo já vinculado sem foto e a única foto disponível da mesma identidade completa. Se uma das categorias for genérica, uma única foto com fabricante/modelo exatos pode ser usada sem reclassificar o item; referências apenas de família não participam desse cruzamento. Não se copiam imagens nem se altera o vínculo do ativo. Identidades diferentes ou ambíguas não escolhem foto por semelhança. Não há mudança de schema.

@@ -14,7 +14,8 @@ const connectorLabel = (port: Port) => hasCopperModule(port) ? 'Ethernet · RJ45
 type Link = ReturnType<ReturnType<typeof rackInspection>['linksFor']>[number];
 
 export function RackPortLens({ asset, face, ports, selected, selectedLink, links, leds, animate,
-  visual, rackForPeer, onOtherRack, onPort, onLink, onPeer, onClose, onConfigureModule }: {
+  visual, rackForPeer, onOtherRack, onPort, onLink, onPeer, onClose, onConfigureModule, onDioPorts }: {
+  onDioPorts?: () => void;
   visual?: EquipmentVisual; rackForPeer: (id: number) => { rack: Asset; face: RackFace } | null | undefined;
   onOtherRack: (target: RackFocus) => void;
   asset: Asset; face: RackFace; ports: Port[]; selected: Port | undefined; selectedLink: number | null;
@@ -42,6 +43,7 @@ export function RackPortLens({ asset, face, ports, selected, selectedLink, links
       <div><small><PanelTop size={14} aria-hidden="true" /> {rackFaceLabel(face)} · Somente inspeção</small>
         <h3>{asset.code} <span>· {ports.length} {ports.length === 1 ? 'porta' : 'portas'}</span></h3></div>
       <div className="rack-port-lens-actions">
+        {onDioPorts && <button type="button" className="inv-secondary" onClick={onDioPorts}>Abrir posições do DIO</button>}
         <button type="button" className="inv-secondary" aria-pressed={large} onClick={() => setLarge(value => !value)}>
           <ZoomIn size={15} aria-hidden="true" /> Ampliar portas
         </button>

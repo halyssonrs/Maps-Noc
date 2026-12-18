@@ -77,7 +77,15 @@ for (const profile of auxiliaryPanelCatalog) {
 }
 
 export function findAuxiliaryPanel(equipment: {kind: string; vendor?: string | null; model?: string | null}) {
-  const profile = index.get(maker(equipment.vendor) + '\0' + normalizeEquipmentName(equipment.model));
+  const vendor = maker(equipment.vendor);
+  const name = normalizeEquipmentName(equipment.model);
+  if (!vendor || !name) return undefined;
+  const makerPrefix = normalizeEquipmentName(equipment.vendor) + ' ';
+  const direct = index.get(vendor + '\0' + name);
+  // Only remove the explicit leading manufacturer; technical suffixes still
+  // need a catalog alias. An ambiguous entry must not fall through.
+  const profile = direct !== undefined || !name.startsWith(makerPrefix)
+    ? direct : index.get(vendor + '\0' + name.slice(makerPrefix.length));
   return profile?.kinds.includes(equipment.kind) ? profile : undefined;
 }
 

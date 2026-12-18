@@ -8,13 +8,15 @@ import { RackWiring } from './RackWiring';
 import { RackCabinet } from './RackCabinet';
 import { PortLedLegend, type PortLeds } from './PortLed';
 import { RackPortLens } from './RackPortLens';
+import { isOpticalDio } from './dioTopology';
 import { rackFaceLabel, rackInspection, type RackFace } from './rackInspection';
 
 import { inRack, rackDimensions, type Mounted } from './rackMounts';
 
 export type RackFocus = { rackId: number; assetId: number; portId: number; linkId: number; face: RackFace };
 
-export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds, onConfigureModule, mounts, racks, initialFocus, onOpenRack }: {
+export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds, onConfigureModule, mounts, racks, initialFocus, onOpenRack, onDioPorts }: {
+  onDioPorts: (id: number) => void;
   mounts: Map<number, Mounted[]>; racks: Asset[]; initialFocus?: RackFocus; onOpenRack: (target: RackFocus) => void;
   data: Inventory; rack: Asset; layout?: RackLayout; leds: PortLeds; onConfigureModule?: (id: number) => void; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
@@ -107,7 +109,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
     <PortLedLegend mode={leds.mode} />
     <FlowLegend enabled={animate} onChange={setAnimate}/>
     {selectedFlow&&<FlowDetail flow={selectedFlow} onClose={()=>setFlowLinkId(null)}/>}
-    {mode === 'wiring' ? <RackWiring flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} onConfigureModule={onConfigureModule} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
+    {mode === 'wiring' ? <RackWiring onDioPorts={onDioPorts} flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} onConfigureModule={onConfigureModule} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
       devices={active.filter(p => p.face === face).sort((a, b) => descending ? a.unit! - b.unit! : b.unit! - a.unit!)} /> :
       <>
         <div className="rack-cabinet-controls">
@@ -121,7 +123,8 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
           rackForPeer={id => otherRackByAsset.get(id)} onOtherRack={onOpenRack}
           ports={ports} selected={port} selectedLink={activeLink?.id ?? null} links={links} leds={leds} animate={animate}
           onPort={choosePort} onLink={id => { setLinkId(current => current === id ? null : id); setShowCords(true); }}
-          onPeer={followPeer} onClose={closeLens} onConfigureModule={onConfigureModule} />}
+          onPeer={followPeer} onClose={closeLens} onConfigureModule={onConfigureModule}
+          onDioPorts={isOpticalDio(inspected.asset, ports) ? () => onDioPorts(inspected.asset_id) : undefined} />}
         {!closed && inspected && inspected.face && inspected.face !== face && <p className="rack-lens-opposite inv-muted">
           {inspected.asset.code} ocupa U nesta face por profundidade total. Portas na face de montagem.
           <button type="button" className="inv-secondary" onClick={() => setFace(inspected.face!)}>Abrir {rackFaceLabel(inspected.face).toLocaleLowerCase('pt-BR')} para inspecionar</button>

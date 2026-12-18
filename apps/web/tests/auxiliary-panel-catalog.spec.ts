@@ -75,6 +75,7 @@ test('reconhece os modelos enviados sem trocar variantes do NetBox por aproxima√
     const visual = lookup({kind:'equipment',vendor,model} as Asset);
     expect((visual?.panel ?? visual?.networkPanel ?? visual?.auxiliaryPanel)?.model,model).toBe(expected);
   }
+  expect(lookup({kind:'server',vendor:'Dell',model:'Dell PowerEdge R440'} as Asset)?.auxiliaryPanel?.model).toBe('PowerEdge R440');
   expect(lookup({kind:'equipment',vendor:'Positivo',model:'A10 Thunder CFW BM 6000 v2'} as Asset)).toBeUndefined();
   expect(lookup({kind:'server',vendor:'Dell',model:'PowerEdge R740xd'} as Asset)).toBeUndefined();
   expect(lookup({kind:'switch',vendor:'Grandstream',model:'GWN7802P Pro'} as Asset)).toBeUndefined();
