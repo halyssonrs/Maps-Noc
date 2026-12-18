@@ -324,7 +324,7 @@ test('recupera cabo sem fibras diretamente no editor e salva ligação após ren
   await expect(dialog.getByRole('button', { name: /Tubo 2/ })).toHaveAttribute('aria-expanded', 'true');
   await dialog.screenshot({ path: testInfo.outputPath('cabo-recuperado.png') });
   await dialog.getByRole('button', { name: 'Fechar diagrama do cabo' }).click();
-  await expect(node.getByRole('button', { name: /Tubo 1/ })).toBeVisible();
+  await expect(node.getByRole('button', { name: /^Tubo 1\b/ })).toBeVisible();
   await editor.locator('[data-id="c:8"]').getByRole('button', { name: 'CABO-A · FO 1 · Origem' }).click();
   await node.getByRole('button', { name: 'CABO-VAZIO · FO 1 · Destino' }).click();
   await editor.getByRole('button', { name: 'Conectar terminais' }).click();

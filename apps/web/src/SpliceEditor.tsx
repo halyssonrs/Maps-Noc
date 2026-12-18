@@ -10,8 +10,9 @@ import { FiberSwatch } from './CableInterior';
 import { fiberStatuses } from './cableLayout';
 import { requestInventory, portLabel, type Asset, type EquipmentTemplate, type Inventory, type SplitterProfile, type TraceStep } from './inventory';
 import { SpliceInspection } from './SpliceInspection';
-import { documentedFiberPath, opticalLayoutLimit, opticalTerminal, organizeOpticalNodes } from './opticalDiagramView';
+import { diagramFiberIndex, opticalLayoutLimit, opticalTerminal, organizeOpticalNodes } from './opticalDiagramView';
 import './opticalDiagramView.css';
+import { LocalFiberSummary } from './LocalFiberSummary';
 import { handleId, isDioFusionPanel, spliceDiagram, type Action, type BoxNode, type Draft, type End, type Side } from './spliceDiagram';
 
 interface Layout { revision: string; positions: Draft['positions'] }
@@ -57,12 +58,19 @@ function OpticalNode({ id, data, selected }: NodeProps<BoxNode>) {
           <h4><FiberSwatch {...group.mark} />{group.title}{group.mark?.mark && ` · ${group.mark.mark}`}</h4>)}
         {open && group.terminals.map(terminal => <div className="splice-terminal" data-focused={(terminal.end.kind === 'fiber' && terminal.end.fiber_id === data.focusFiberId) ||
           data.spotlightTerminals?.has(opticalTerminal(handleId(terminal.end, 'source')))}
+          data-route-gap={data.spotlightGaps?.has(opticalTerminal(handleId(terminal.end, 'source')))}
           key={handleId(terminal.end, 'source')}>
           {terminal.sides.map(side => <Handle key={side} id={handleId(terminal.end, side)} type={side}
             position={side === 'source' ? Position.Right : Position.Left}
             isConnectable={terminal.status !== 'reserved' && terminal.status !== 'maintenance'}
             style={{ backgroundColor: terminal.color }} title={`${side === 'source' ? 'Origem' : 'Destino'} · ${terminal.label}`} />)}
-          <span><FiberSwatch {...terminal} />{terminal.label}</span>
+          {terminal.end.kind === 'fiber' && data.onFocusFiber ? <button type="button" className="splice-fiber-focus nodrag nopan"
+            aria-pressed={data.spotlightFiberId === terminal.end.fiber_id}
+            aria-label={`Destacar ${data.label} · ${group.title?.startsWith('Tubo ') ? group.title : 'Tubo não cadastrado'} · ${terminal.label}`}
+            onClick={event => {
+              event.stopPropagation();
+              if (terminal.end.kind === 'fiber') data.onFocusFiber?.(terminal.end.fiber_id);
+            }}><FiberSwatch {...terminal} />{terminal.label}</button> : <span><FiberSwatch {...terminal} />{terminal.label}</span>}
           {terminal.status && <small className="fiber-status" data-status={terminal.status} title={terminal.note}>{fiberStatuses[terminal.status]}</small>}
           {isCable && data.onSelectTerminal && terminal.sides.map(side => <button key={side} className="splice-fiber-select nodrag nopan" type="button"
             aria-label={`${data.label} · ${terminal.label} · ${side === 'source' ? 'Origem' : 'Destino'}`}
@@ -211,24 +219,15 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const dirty = history.past.length > 0;
   const diagram = useMemo(() => spliceDiagram(data, box, history.current), [data, box, history.current]);
   const savedDiagram = useMemo(() => dirty ? spliceDiagram(data, box, empty) : diagram, [data, box, dirty, diagram]);
-  const spotlight = useMemo(() => {
-    const removed = new Set(history.current.actions.flatMap(action => action.op === 'remove' ? [action.edge_id] : []));
-    const local = new Map([...diagram.handles].map(([key, value]) => [opticalTerminal(key), value.nodeId]));
-    const splitLinks = data.links.flatMap(link => {
-      const from = `p:${link.upstream_port_id}`, to = `p:${link.downstream_port_id}`;
-      return link.kind === 'split' && !removed.has(link.id) && local.has(from) && local.get(from) === local.get(to)
-        ? [{ from, to }] : [];
-    });
-    return documentedFiberPath(diagram.edges, splitLinks, spotlightFiber);
-  }, [data.links, diagram, history.current.actions, spotlightFiber]);
-  const spotlightOptions = useMemo(() => {
-    const options = new Map<number, string>();
-    for (const node of diagram.nodes) for (const group of node.data.groups) for (const terminal of group.terminals) {
-      if (terminal.end.kind === 'fiber') options.set(terminal.end.fiber_id, `${node.data.label} · ${terminal.label}`);
-    }
-    return options;
-  }, [diagram.nodes]);
-  const focusedPath = spotlightFiber !== undefined && spotlightOptions.has(spotlightFiber);
+  const localFiberIndex = useMemo(() => diagramFiberIndex(diagram, data,
+    new Set(history.current.actions.flatMap(action => action.op === 'remove' ? [action.edge_id] : []))),
+  [diagram, data, history.current.actions]);
+  const spotlight = useMemo(() => localFiberIndex.trace(spotlightFiber), [localFiberIndex, spotlightFiber]);
+  const focusedPath = spotlightFiber !== undefined && localFiberIndex.fibers.has(spotlightFiber);
+  function focusFiber(id?: number) {
+    setSpotlightFiber(id);
+    setAnimateContinuity(false);
+  }
   const occupied = useMemo(() => new Set(diagram.edges.flatMap(edge =>
     [edge.sourceHandle, edge.targetHandle].filter((key): key is string => Boolean(key)))), [diagram.edges]);
   const active = diagram.nodes.find(node => node.id === nodeId)?.data;
@@ -236,7 +235,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
   const activeDraft = history.current.actions.find(action => action.op === 'add' && action.client_id === active?.draftId);
   const activeSplitterInputs = active?.groups.flatMap(group => group.terminals).filter(port => port.sides.includes('target')).length;
   const activeCable = active?.category === 'cable' ? data.cables.find(cable => nodeId === `c:${cable.id}`) : undefined;
-  const focusedFiber = data.fibers.find(fiber => fiber.id === initialFiberId && fiber.cable_id === activeCable?.id);
+  const focusedFiber = data.fibers.find(fiber => fiber.id === spotlightFiber);
+  const activeFiber = focusedFiber?.cable_id === activeCable?.id ? focusedFiber : undefined;
   const selectedRemotes = new Set([box.id, ...data.assets.filter(asset => asset.mount_id === box.id).map(asset => asset.id)]);
   const outputPorts = data.ports.filter(port => selectedRemotes.has(port.asset_id) && port.direction === 'out' && port.kind === 'optical');
 
@@ -470,23 +470,25 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
         </>}
       </div>
     </header>
-    {view === 'sheet' ? <CtoSchematic box={box} data={data} diagram={savedDiagram} dirty={dirty} /> :
+    {view === 'sheet' ? <CtoSchematic box={box} data={data} diagram={savedDiagram} dirty={dirty} fiberId={spotlightFiber} onFiber={focusFiber} onTraceFiber={onTraceFiber} /> :
     <div className="splice-layout">
       <div className="splice-canvas">
         {layout && <ReactFlow nodes={placedNodes.map(node => {
           const position = previewPositions?.[node.id] ?? drag[node.id];
           const focus = [end, start].map(key => diagram.handles.get(key)).find(entry => entry?.nodeId === node.id && entry.terminal.end.kind === 'fiber');
           const nextFocus = focus?.terminal.end.kind === 'fiber' ? focus.terminal.end.fiber_id :
-            node.id === `c:${focusedFiber?.cable_id}` ? initialFiberId : undefined;
+            node.id === `c:${focusedFiber?.cable_id}` ? spotlightFiber : undefined;
           // React Flow's MiniMap reads the controlled user-node dimensions,
           // rather than the measured internal position-only node. Keep the
           // documented visual width and actual measured height in that model.
           return { ...node, position: position ?? node.position,
             initialWidth: 252, initialHeight: nodeHeights[node.id] ?? 160,
-            data: { ...node.data, focusFiberId: nextFocus, openTerminals: [...occupied],
+            data: { ...node.data, focusFiberId: nextFocus, spotlightFiberId: focusedPath ? spotlightFiber : undefined, openTerminals: [...occupied],
               spotlight: focusedPath ? node.data.groups.some(group => group.terminals.some(terminal =>
                 spotlight.terminals.has(opticalTerminal(handleId(terminal.end, 'source'))))) : undefined,
               spotlightTerminals: focusedPath ? spotlight.terminals : undefined,
+              spotlightGaps: focusedPath ? spotlight.gaps : undefined,
+              onFocusFiber: focusFiber,
               onSelectTerminal: layout && !busy && !previewPositions ? selectTerminal : undefined,
               onInitialize: layout && !busy && !dirty && !previewPositions && node.data.cableId != null ? () => onOpenCable(node.data.cableId!) : undefined } };
         })} edges={diagram.edges.map(edge => {
@@ -533,15 +535,19 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
           <label><input type="checkbox" checked={minimap} onChange={event => setMinimap(event.target.checked)} /> Mostrar minimapa</label>
           <label>Destacar caminho da fibra
             <select value={focusedPath ? spotlightFiber : ''} onChange={event => {
-              setSpotlightFiber(event.target.value ? Number(event.target.value) : undefined);
-              setAnimateContinuity(false);
+              focusFiber(event.target.value ? Number(event.target.value) : undefined);
             }}>
               <option value="">Sem destaque</option>
-              {[...spotlightOptions].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {[...localFiberIndex.fibers].map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label>
           {focusedPath && <p role="status">{spotlight.selected.size ? `${spotlight.selected.size} ligação(ões) documentada(s) nesta caixa.` :
             'Nenhuma continuidade cadastrada aparece nesta caixa para a fibra selecionada.'}</p>}
+          {focusedPath && spotlightFiber != null && <><LocalFiberSummary index={localFiberIndex} fiberId={spotlightFiber} trace={spotlight} />
+            <button type="button" className="inv-secondary" disabled={dirty || busy} onClick={() => {
+              const fiber = localFiberIndex.fibers.get(spotlightFiber);
+              if (fiber) onTraceFiber(fiber.cableId, spotlightFiber);
+            }}>Abrir rastreio desta fibra</button></>}
           <label><input type="checkbox" checked={animateContinuity} disabled={!focusedPath || !spotlight.selected.size}
             onChange={event => setAnimateContinuity(event.target.checked)} /> Animar continuidade cadastrada</label>
           <small>O destaque não mede potência, não verifica sinal e ignora conexões pendentes do rascunho.</small>
@@ -565,8 +571,8 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
             setEdit(null);
           }} />}
         {activeCable && <div className="inv-record">
-          <strong>{activeCable.code}{focusedFiber ? ` · Fibra ${focusedFiber.strand}` : ''}</strong>
-          <button type="button" className="inv-secondary" disabled={dirty || busy} onClick={() => onOpenCable(activeCable.id, focusedFiber?.id)}>
+          <strong>{activeCable.code}{activeFiber ? ` · Fibra ${activeFiber.strand}` : ''}</strong>
+          <button type="button" className="inv-secondary" disabled={dirty || busy} onClick={() => onOpenCable(activeCable.id, activeFiber?.id)}>
             Abrir diagrama do cabo
           </button>
           {dirty && <small>Salve ou desfaça o rascunho para abrir o cabo.</small>}
@@ -622,7 +628,7 @@ export function SpliceEditor({ data, box, initialFiberId, initialView = 'editor'
           <button className="inv-secondary" type="button" onClick={() => setPendingConnection(null)}>Cancelar</button>
         </form>}
         {layout && <SpliceInspection dio={dio} diagram={diagram} occupied={occupied} selected={[start, end]} allowSelection={!busy}
-          onSelect={selectTerminal} onEdge={selectEdge} allowCable={!dirty && !busy} onCable={id => onOpenCable(id)} onTraceFiber={onTraceFiber} />}
+          onSelect={selectTerminal} onFocusFiber={focusFiber} focusedFiberId={spotlightFiber} onEdge={selectEdge} allowCable={!dirty && !busy} onCable={id => onOpenCable(id)} onTraceFiber={onTraceFiber} />}
         <section className="inv-form" aria-label="Orçamento óptico da saída">
           <h3>Orçamento óptico da saída</h3>
           <label>Saída para rastrear<select value={tracePort} onChange={event => void calculatePath(event.target.value)}>

@@ -113,7 +113,7 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
     await board.getByRole('button', { name: 'Confirmar ligação' }).click();
     await expect(board.locator(`path[data-wire-link="${78 + index}"]`)).toBeVisible();
   }
-  await expect(board.getByText('MIKROTIK-TESTE · Ether 1 · Cabo Ethernet')).toBeVisible();
+  await expect(board.getByRole('group', {name:'Pontas do cordão'})).toContainText('MIKROTIK-TESTE · Ether 1');
   // Same-kind switches with generated "out" ports remain bidirectional.
   await board.getByLabel('Tipo de cabo').selectOption('optical');
   await board.getByLabel('Buscar modelo').fill('LC-UPC');
@@ -136,7 +136,7 @@ test('mostra a prévia no rack, salva só sob confirmação e desenha o cordão 
   await board.getByRole('button',{name:'Confirmar ligação'}).click();
   await expect(board.locator('path[data-wire-link="83"]')).toBeVisible();
   expect(links).toHaveLength(7);
-  await expect(board.getByText('SW-TESTE · RJ45 2 · Cabo Ethernet')).toBeVisible();
+  await expect(board.getByRole('group', {name:'Pontas do cordão'})).toContainText('SW-TESTE · RJ45 2');
   const additional = [
     ['optical','MIKROTIK-TESTE · SFP 2','SERVIDOR-TESTE · SFP 1'],
     ['ethernet','SERVIDOR-TESTE · Ether 1','EQUIPAMENTO-TESTE · LAN 1'],

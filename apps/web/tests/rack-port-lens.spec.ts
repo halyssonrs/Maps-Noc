@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { indexCableTrace } from '../src/cableTrace';
 import { occupiedRackUnits, rackMounts } from '../src/rackMounts';
 import { rackInspection } from '../src/rackInspection';
 import { center } from '../src/data';
@@ -143,8 +144,13 @@ test('vê seis racks, amplia a referência e segue um duplex até outro rack sem
   const lens = rack.getByRole('region', { name: 'Lupa de portas de SW-FRENTE' });
   await expect(lens.locator('img[data-network-panel]')).toBeVisible();
   await lens.getByRole('button', { name: 'Inspecionar QSFP 1' }).click();
-  await expect(lens.getByText('TX · DIO 21')).toBeVisible();
-  await expect(lens.getByText('RX · DIO 22')).toBeVisible();
+  const endpoints = lens.getByRole('group', { name: 'Pontas do cordão' });
+  await expect(endpoints).toContainText('TX');
+  await expect(endpoints).toContainText('RX');
+  await expect(endpoints).toContainText('DIO-DUPLEX · DIO 21');
+  await expect(endpoints).toContainText('DIO-DUPLEX · DIO 22');
+  await expect(endpoints).toContainText('RACK-ÓPTICO · U5 · Traseira');
+  await expect(endpoints).toContainText('RACK-LUPA · U4 · Frente');
   await expect(rack.locator('[data-rack-device-id="3"]')).toHaveAttribute('data-rack-muted', 'true');
   await expect(rack.locator('[data-rack-device-id="4"]')).toHaveAttribute('data-rack-muted', 'false');
   if (process.env.SOUL_RACK_LENS_SCREENSHOT) await lens.screenshot({ path: testInfo.outputPath('foco-duplex.png') });
@@ -202,4 +208,97 @@ test('prepara posições de um DIO já importado a partir do rack selecionado', 
   await expect(panel.locator('.dio-position')).toHaveCount(12);
   await expect(panel.locator('.dio-position').last()).toContainText('OUT-12');
   expect(rackView.writes()).toBe(1);
+});
+
+const routeFixture: Inventory = {
+  ...inventory,
+  sites: [...inventory.sites, { ...inventory.sites[0], id: 2, code: 'POP-IMPORTADO-2', name: 'Segundo POP de teste' }],
+  assets: [
+    ...inventory.assets,
+    { ...asset(20, 'RACK-POP-2', 'rack'), site_id: 2, slot_count: 12 },
+    { ...asset(21, 'SW-POP-2', 'switch'), site_id: 2, vendor: 'Huawei', model: 'Switch Huawei CloudEngine S6730-H24X6C 100GB' },
+    { ...asset(22, 'DIO-POP-2', 'odf'), site_id: 2, vendor: 'Fibracem', model: 'DIO 12fo', capacity: 12,
+      geometry:{type:'Point',coordinates:center} },
+    { ...asset(23, 'CTO-POP-2', 'cto'), site_id: 2, geometry:{type:'Point',coordinates:[center[0]+.01,center[1]]} },
+    { ...asset(24, 'ONU-FICTICIA', 'ont'), site_id: 2, mount_id: 23, geometry:{type:'Point',coordinates:[center[0]+.011,center[1]]} },
+  ],
+  rack_layouts: [...inventory.rack_layouts!, {rack_id:20,start_unit:1,descending:false}],
+  rack_placements: [...inventory.rack_placements!,
+    {rack_id:20,asset_id:21,unit:5,height:1,face:'front',full_depth:false},
+    {rack_id:20,asset_id:22,unit:4,height:1,face:'front',full_depth:false}],
+  ports: [...inventory.ports, {...port(201,21,'QSFP 01'),direction:'out'},
+    {...port(202,22,'IN-01'), direction:'in'}, {...port(203,22,'IN-02'),direction:'in'},
+    {...port(204,22,'OUT-01'), direction:'out'}, {...port(205,23,'IN-01'),direction:'in'},
+    {...port(206,24,'PON'),direction:'in'}, {...port(207,22,'OUT-02'),direction:'out'}],
+  links: [...inventory.links, {id:201, upstream_port_id:201,downstream_port_id:202,secondary_dio_port_id:203,kind:'patch',fiber_id:null,notes:'',cord_model_name:'Duplex de teste'},
+    {id:202,upstream_port_id:202,downstream_port_id:204,kind:'patch',fiber_id:null,notes:''},
+    {id:203,upstream_port_id:204,downstream_port_id:205,kind:'fiber',fiber_id:501,notes:''},
+    {id:204,upstream_port_id:205,downstream_port_id:206,kind:'patch',fiber_id:null,notes:''},
+    {id:205,upstream_port_id:203,downstream_port_id:207,kind:'patch',fiber_id:null,notes:''}],
+  fibers: Array.from({length:12},(_,i)=>({id:501+i,cable_id:601,strand:i+1})),
+  cables: [{id:601,code:'CABO-RACK-CTO',name:'Cabo fictício',geometry:{type:'LineString',coordinates:[center,[center[0]+.01,center[1]]]},
+    pole_ids:[],template_id:null,reserve_m:30,route_m:1000,measured_m:1100,notes:'',origin_asset_id:22,destination_asset_id:23}],
+  services: [{id:1,code:'SERVICO-FICTICIO',customer_id:1,ont_port_id:206,active:true}],
+  customers: [{id:1,code:'CLIENTE-FICTICIO',name:'Cliente Sintético',geometry:{type:'Point',coordinates:[center[0]+.011,center[1]]},notes:''}],
+};
+
+test('rastreia do segundo POP importado por porta, cordão, DIO, fibra e mapa sem gravar', async ({page},testInfo) => {
+  const mutations: string[]=[];
+  page.on('request',request=>{if (request.method() !== 'GET' && request.url().includes('/api/v1/inventory')) mutations.push(request.url());});
+  await page.route('**/api/v1/inventory',route=>route.fulfill({json:routeFixture}));
+  await page.routeWebSocket('**/api/v1/noc/stream',socket=>socket.close());
+  await page.goto('/');
+  await page.getByRole('textbox',{name:'Buscar endereço ou ativo'}).fill('POP-IMPORTADO-2');
+  await page.getByRole('button',{name:/^POP-IMPORTADO-2/}).click();
+  await page.getByRole('button',{name:'Abrir ambiente do POP'}).click();
+  const rack=page.getByRole('region',{name:'Elevação do rack NetBox'});
+  await rack.getByRole('button',{name:'Cabeamento',exact:true}).click();
+  const switchChassis = rack.getByRole('listitem').filter({has:page.getByText('SW-POP-2',{exact:true})});
+  await expect(switchChassis.locator('img[data-network-panel="S6730-H24X6C"]')).toBeVisible();
+  await switchChassis.getByRole('button',{name:/QSFP 01.*vinculada/}).click();
+  const ends = rack.getByRole('group',{name:'Pontas do cordão'});
+  await expect(ends).toContainText('SW-POP-2 · QSFP 01');
+  await expect(ends).toContainText('DIO-POP-2 · IN-02');
+  await expect(rack.locator('[data-wire-link="201"][data-active="true"]')).toHaveCount(1);
+  await expect(rack.locator('[data-duplex-rx="201"][data-active="true"]')).toHaveCount(1);
+  await rack.getByRole('button',{name:'Abrir posições do DIO'}).click();
+  await page.getByRole('button',{name:'Rastrear fibra da posição 1'}).click();
+  const path = page.getByRole('region',{name:'Caminho registrado'});
+  await expect(path.getByText('Cliente Sintético')).toBeHidden();
+  await path.getByText('1 CTO(s) e 1 cliente(s) conhecidos a jusante').click();
+  await expect(path.getByText('Cliente Sintético')).toBeVisible();
+  await path.getByText('Investigar distância de OTDR').click();
+  await path.getByLabel('Origem da medição').selectOption('204');
+  await path.getByLabel('Sentido da medição').selectOption('downstream');
+  await path.getByLabel('Distância OTDR (m)').fill('500');
+  await expect(path.getByRole('status')).toContainText('Trecho provável: CABO-RACK-CTO');
+  await path.getByLabel('Distância OTDR (m)').fill('1500');
+  await expect(path.getByRole('status')).toContainText('ultrapassa o caminho documentado');
+  await path.getByRole('button',{name:'Mostrar caminho no mapa'}).click();
+  const result = page.getByRole('region',{name:'Resultado do rastreio no mapa'});
+  await expect(result).toContainText('CABO-RACK-CTO · FO 1');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__soulMap.getLayer('noc-trace-outline')?.id)).toBe('noc-trace-outline');
+  if (process.env.SOUL_RACK_LENS_SCREENSHOT) await page.screenshot({path:testInfo.outputPath('rastreio-mapa.png')});
+  await result.getByRole('button',{name:'Limpar caminho óptico'}).click();
+  await page.getByRole('textbox',{name:'Buscar endereço ou ativo'}).fill('POP-IMPORTADO-2');
+  await page.getByRole('button',{name:/^POP-IMPORTADO-2/}).click();
+  await page.getByRole('button',{name:'Abrir ambiente do POP'}).click();
+  await rack.getByRole('button',{name:'Elevação 2D'}).click();
+  await rack.getByRole('button',{name:/SW-POP-2 · NetBox/}).click();
+  const lens = rack.getByRole('region',{name:'Lupa de portas de SW-POP-2'});
+  await lens.getByRole('button',{name:'Inspecionar QSFP 01'}).click();
+  await lens.getByRole('button',{name:'Rastrear porta no mapa'}).click();
+  await expect(result).toContainText('1 CTO(s) e 1 cliente(s) conhecidos a jusante');
+  expect(mutations).toEqual([]);
+});
+
+test('não confunde falta de vínculo ou metragem com um rompimento medido', () => {
+  const index = indexCableTrace(routeFixture);
+  expect(index.fromPort(207)?.map.features.some(f=>f.properties?.kind === 'trace-gap')).toBe(true);
+  const hit = index.measureSegment(204,'downstream',500);
+  expect(hit.cable?.code).toBe('CABO-RACK-CTO');
+  const incomplete = indexCableTrace({...routeFixture,cables:[{...routeFixture.cables[0],measured_m:null}]});
+  expect(incomplete.measureSegment(204,'downstream',500).error).toContain('Metragem física não cadastrada');
+  expect(index.fromPort(201)?.map.features.some(f=>f.properties?.asset === 'ONU-FICTICIA')).toBe(false);
+  expect(index.fromPort(201)?.map.features.find(f=>f.properties?.cable === 'CABO-RACK-CTO')?.properties?.trace_capacity_color).toBe('#22c55e');
 });

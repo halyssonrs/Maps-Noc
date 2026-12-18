@@ -1,8 +1,10 @@
 import './opticalDiagramView.css';
+import { ManualTraceOtdr } from './ManualTraceOtdr';
 import { ArrowLeft, Crosshair, GitFork, Pencil, Route, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { FiberPower } from './OpticalPowerPanel';
+import { RouteOpticalPower } from './RouteOpticalPower';
 import { SangriaPanel } from './SangriaPanel';
 import { FiberSwatch } from './CableInterior';
 import { cableFiberLayout, fiberStatus, fiberStatuses, type LaidFiber } from './cableLayout';
@@ -11,7 +13,7 @@ import { requestInventory, type CableRecord, type Inventory } from './inventory'
 
 export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, onBox, onMap, onEdit, onInitialized, onSangria }: {
   data: Inventory; cable: CableRecord; initialFiberId?: number; autoTrace?: boolean; onClose: () => void;
-  onInitialized?: () => Promise<void>; onSangria?: (boxId: number) => Promise<void>; onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId?: number) => void; onMap: (features: FeatureCollection) => void;
+  onInitialized?: () => Promise<void>; onSangria?: (boxId: number) => Promise<void>; onEdit?: (mode: 'edit' | 'ends') => void; onBox: (boxId: number, fiberId?: number) => void; onMap: (features: FeatureCollection, downstream?: ReturnType<ReturnType<typeof indexCableTrace>['knownDownstream']>) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
@@ -226,12 +228,15 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
           </>}
           {path && <section ref={routePanel} className="cable-trace" aria-label="Caminho registrado">
             <h3>Caminho registrado</h3>
+            <RouteOpticalPower key={path.segment.id} data={data} seedPortId={path.segment.downstream_port_id}
+              portIds={[path.segment.upstream_port_id, ...visibleDirections.flatMap(direction => [...path[direction].ids])]}
+              edgeIds={[path.segment.id, ...visibleDirections.flatMap(direction => path[direction].steps.map(step => step.link.id))]} />
             <p className="inv-muted">Usa as conexões salvas, não mede sinal. Uma lacuna indica falta de vínculo no cadastro, não rompimento.</p>
             <div className="inv-actions cable-trace-controls">
               <label>Sentido do rastreio<select aria-label="Sentido do rastreio" value={scope} onChange={event => setScope(event.target.value as TraceScope)}>
                 {Object.entries(traceScopes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select></label>
-              <button className="inv-secondary" type="button" onClick={() => onMap(index.geometry(cable, path, scope))}>
+              <button className="inv-secondary" type="button" onClick={() => onMap(index.geometry(cable, path, scope), scope === 'upstream' ? undefined : index.knownDownstream(path.downstream.ids))}>
                 <Crosshair size={16} /> Mostrar caminho no mapa
               </button>
               <label className="optical-cable-animation">
@@ -239,6 +244,9 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
                   onChange={event => setAnimateTrace(event.target.checked)} /> Animar continuidade cadastrada
               </label>
             </div>
+            {scope !== 'upstream' && <TraceDownstream index={index} ports={path.downstream.ids} />}
+            <ManualTraceOtdr key={path.segment.id} index={index}
+              origins={[path.segment.upstream_port_id, path.segment.downstream_port_id]} onMap={onMap} />
             {visibleDirections.map(direction => <section key={direction}>
               <h4>{direction === 'upstream' ? 'Em direção à OLT' : 'Em direção às saídas e ONUs'}</h4>
               {path[direction].ends.length > 1 && <p className="inv-muted">{path[direction].ends.length} pontos finais neste sentido.</p>}
@@ -258,4 +266,14 @@ export function CableDiagram({ data, cable, initialFiberId, autoTrace, onClose, 
       <footer><button type="button" className="inv-secondary" onClick={onClose}><ArrowLeft size={16} /> Voltar</button></footer>
     </div>
   </dialog>;
+}
+
+function TraceDownstream({ index, ports }: { index: ReturnType<typeof indexCableTrace>; ports: ReadonlySet<number> }) {
+  const { ctos, customers } = index.knownDownstream(ports);
+  return <details>
+    <summary>{ctos.length} CTO(s) e {customers.length} cliente(s) conhecidos a jusante</summary>
+    <p className="inv-muted">Só vínculos cadastrados. A seleção não indica que o cliente está fora e não exibe sua localização no mapa.</p>
+    <ul aria-label="CTOs conhecidas">{ctos.map(cto => <li key={cto.id}>{cto.code}</li>)}</ul>
+    <ul aria-label="Clientes conhecidos">{customers.map(customer => <li key={customer.id}>{customer.name || customer.code}</li>)}</ul>
+  </details>;
 }

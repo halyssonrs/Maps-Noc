@@ -2,6 +2,8 @@ import { propagateOptical, type OpticalLevel } from './opticalPropagation';
 import { opticalDbm, EnclosurePower } from './OpticalPowerPanel';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Asset, Inventory, LocationRecord } from './inventory';
+import { diagramFiberIndex, opticalTerminal } from './opticalDiagramView';
+import { LocalFiberSummary } from './LocalFiberSummary';
 import { handleId, type BoxNode, type Group, type Terminal, type spliceDiagram } from './spliceDiagram';
 
 type SavedDiagram = Pick<ReturnType<typeof spliceDiagram>, 'nodes' | 'edges' | 'handles'>;
@@ -31,7 +33,7 @@ function profileDetails(node: BoxNode['data']) {
   return `1:${profile.outputs} · ${profile.mode === 'unbalanced' ? 'desbalanceado' : 'personalizado'}`;
 }
 
-function drawLayout(diagram: SavedDiagram, showAll: boolean, station: boolean) {
+function drawLayout(diagram: SavedDiagram, showAll: boolean, station: boolean, focused?: number) {
   const used = new Set(diagram.edges.flatMap(edge => [edge.sourceHandle, edge.targetHandle]));
   const isUsed = (terminal: Terminal) => terminal.sides.some(side => used.has(handleId(terminal.end, side)));
   const jacks = new Map<string, Jack>();
@@ -50,7 +52,7 @@ function drawLayout(diagram: SavedDiagram, showAll: boolean, station: boolean) {
     const hasRelevant = compact && all.some(relevant);
     for (const group of node.groups) {
       const visible = !compact ? group.terminals :
-        group.terminals.filter(terminal => hasRelevant ? relevant(terminal) : freeShown++ < 12);
+        group.terminals.filter(terminal => (terminal.end.kind === 'fiber' && terminal.end.fiber_id === focused) || (hasRelevant ? relevant(terminal) : freeShown++ < 12));
       hidden += group.terminals.length - visible.length;
       if (group.title && visible.length) {
         rows.push({ kind: 'group', y: position + 14, label: groupLabel(group), color: group.mark?.color });
@@ -136,27 +138,34 @@ function wirePaths(diagram: SavedDiagram, jacks: ReadonlyMap<string, Jack>) {
   return paths;
 }
 
-export function CtoSchematic({ box, data, diagram, dirty }: {
-  box: Asset; data: Inventory; diagram: SavedDiagram; dirty: boolean;
+export function CtoSchematic({ box, data, diagram, dirty, fiberId, onFiber, onTraceFiber }: {
+  box: Asset; data: Inventory; diagram: SavedDiagram; dirty: boolean; fiberId?: number;
+  onFiber: (id?: number) => void; onTraceFiber: (cableId: number, fiberId: number) => void;
 }) {
   const power = useMemo(() => propagateOptical(data), [data]);
+  const fiberIndex = useMemo(() => diagramFiberIndex(diagram, data), [diagram, data]);
+  const fiberPath = useMemo(() => fiberIndex.trace(fiberId), [fiberIndex, fiberId]);
+  const selectedFiber = fiberId == null ? undefined : fiberIndex.fibers.get(fiberId);
   const pole = data.assets.find(item => item.id === box.mount_id && item.kind === 'pole');
   const pop = data.sites.find(item => item.id === box.site_id);
   return <OpticalSchematic subject={box} diagram={diagram} dirty={dirty} powerPanel={<EnclosurePower data={data} box={box} />} powerLevels={power.levels}
+    fiberFocus={{ id: selectedFiber && fiberId, select: onFiber, index: fiberIndex, path: fiberPath, trace: onTraceFiber }}
     heading={box.kind === 'cto' ? 'Terminal de atendimento · CTO' : 'Caixa de emenda'}
     metadata={[
       ['Poste', pole?.code ?? 'Não informado'], ['Modelo', box.model ?? 'Não informado'], ['POP', pop?.code ?? 'Não informado'],
     ]} />;
 }
 
-export function OpticalSchematic({ subject, diagram, heading, metadata, station = false, dirty = false, stationPanel, powerPanel, powerLevels }: {
+export function OpticalSchematic({ subject, diagram, heading, metadata, station = false, dirty = false, stationPanel, powerPanel, powerLevels, fiberFocus }: {
+  fiberFocus?: { id?: number; select: (id?: number) => void; index: ReturnType<typeof diagramFiberIndex>;
+    path: ReturnType<ReturnType<typeof diagramFiberIndex>['trace']>; trace: (cableId: number, fiberId: number) => void };
   subject: LocationRecord; diagram: SavedDiagram; heading: string; metadata: [string, string][];
   station?: boolean; dirty?: boolean; powerPanel?: ReactNode; powerLevels?: ReadonlyMap<number, OpticalLevel>;
   stationPanel?: (highlight: (id: string) => void) => ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [highlight, setHighlight] = useState('');
-  const { cards, jacks, used, height, hidden } = useMemo(() => drawLayout(diagram, showAll, station), [diagram, showAll, station]);
+  const { cards, jacks, used, height, hidden } = useMemo(() => drawLayout(diagram, showAll, station, fiberFocus?.id), [diagram, showAll, station, fiberFocus?.id]);
   const paths = useMemo(() => wirePaths(diagram, jacks), [diagram, jacks]);
   const nodes = useMemo(() => new Map(diagram.nodes.map(node => [node.id, node.data.label])), [diagram.nodes]);
   const options = diagram.edges.map(edge => ({
@@ -189,7 +198,14 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
           <span><i data-wire="fusion" /> Fusão</span><span><i data-wire="termination" /> Fibra terminada</span>
           <span><i data-wire="jumper" /> Jumper</span><span><i data-wire="continuity" /> Passagem sem corte</span>{station && <span><i data-wire="pon" /> Jumper PON</span>}
           <span><b /> Sem ligação desenhada</span><span>← → Sentido</span></div>
-        {options.length > 0 && <label>Realçar ligação<select aria-label="Realçar ligação" value={active?.id ?? ''} onChange={event => setHighlight(event.target.value)}>
+        {fiberFocus && fiberFocus.index.fibers.size > 0 && <label>Destacar caminho da fibra
+          <select value={fiberFocus.id ?? ''} onChange={event => {
+            setHighlight('');
+            fiberFocus.select(event.target.value ? Number(event.target.value) : undefined);
+          }}><option value="">Sem destaque</option>
+            {[...fiberFocus.index.fibers].map(([id, fiber]) => <option key={id} value={id}>{fiber.label}</option>)}
+          </select></label>}
+        {options.length > 0 && <label>Realçar ligação<select aria-label="Realçar ligação" value={active?.id ?? ''} onChange={event => { fiberFocus?.select(); setHighlight(event.target.value); }}>
           <option value="">Todas as ligações</option>
           {options.map(edge => <option key={edge.id} value={edge.id}>{edge.kind}: {edge.from} → {edge.to}</option>)}
         </select></label>}
@@ -197,6 +213,12 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
           {showAll ? 'Recolher fibras livres' : `Mostrar todas as fibras (+${hidden})`}
         </button>}
       </div>
+      {fiberFocus?.id != null && <><LocalFiberSummary index={fiberFocus.index} fiberId={fiberFocus.id} trace={fiberFocus.path} />
+        <button type="button" className="inv-secondary" disabled={dirty} onClick={() => {
+          const id = fiberFocus.id!;
+          const fiber = fiberFocus.index.fibers.get(id);
+          if (fiber) fiberFocus.trace(fiber.cableId, id);
+        }}>Abrir rastreio desta fibra</button></>}
       {dirty && <p className="cto-sheet-notice">O esquema mostra só as ligações salvas. As alterações continuam no rascunho do editor.</p>}
       {!options.length && <p className="cto-sheet-notice">
         {station ? 'Nenhuma ligação desenhável neste POP. Cadastre as portas e as ligações em Conexões. Só as ligações salvas aparecem aqui.' : cableCount ? 'Cabos vinculados. Ainda não há ligações ópticas salvas nesta caixa.' :
@@ -213,9 +235,10 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
             const d = paths.get(edge.id);
             if (!d) return null;
             const option = options[index];
+            const selected = fiberFocus?.id != null ? fiberFocus.path.selected.has(edge.id) : active?.id === edge.id;
             return <path key={edge.id} className="cto-sheet-wire" data-edge={edge.id} data-wire={wireType(option.kind)}
-              data-highlight={active?.id === edge.id} data-muted={Boolean(active && active.id !== edge.id)}
-              onClick={() => setHighlight(value => value === edge.id ? '' : edge.id)} d={d}>
+              data-highlight={selected} data-muted={Boolean((active || fiberFocus?.id != null) && !selected)}
+              onClick={() => { fiberFocus?.select(); setHighlight(value => value === edge.id ? '' : edge.id); }} d={d}>
               <title>{option.from} → {option.to}{option.note ? ` · ${option.note}` : ''}</title>
             </path>;
           })}
@@ -248,8 +271,12 @@ export function OpticalSchematic({ subject, diagram, heading, metadata, station 
                 const directed = terminal.sides.length === 1 ? terminal.sides[0] === 'source' : undefined;
                 const arrow = directed === undefined ? terminal.sides.length ? '↔' : '·' :
                   directed === (col === 0) ? '→' : '←';
-                const activePort = terminal.sides.some(side => activeHandles.has(handleId(terminal.end, side)));
-                return <g key={terminalKey(terminal)} data-terminal={terminal.label} data-status={status} data-active-port={activePort}>
+                const fiberKey = terminal.end.kind === 'fiber' ? terminal.end.fiber_id : undefined;
+                const activePort = fiberFocus?.id != null ? fiberFocus.path.terminals.has(opticalTerminal(terminalKey(terminal))) :
+                  terminal.sides.some(side => activeHandles.has(handleId(terminal.end, side)));
+                const atGap = fiberFocus?.path.gaps.has(opticalTerminal(terminalKey(terminal)));
+                return <g key={terminalKey(terminal)} data-terminal={terminal.label} data-status={status} data-active-port={activePort} data-route-gap={atGap} className={fiberFocus && fiberKey != null ? 'cto-sheet-fiber-select' : undefined}
+                  onClick={fiberFocus && fiberKey != null ? () => { setHighlight(''); fiberFocus.select(fiberKey); } : undefined}>
                   <title>{terminal.label} · {status}{share ? ` · ${share}` : ''}{terminal.note ? ` · ${terminal.note}` : ''}{level?.dbm != null ? ` · ${opticalDbm(level)} estimados` : ''}</title>
                   <line x1={x + 9} x2={x + width - 9} y1={row.y + 11} y2={row.y + 11} stroke="#e1e9ed" />
                   <text className="port-label" x={labelX} y={row.y + 4}>{truncate([terminal.label, share].filter(Boolean).join(' · '), 23)}</text>

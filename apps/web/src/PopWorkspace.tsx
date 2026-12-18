@@ -34,6 +34,8 @@ interface Props {
   canConfigurePorts?: boolean;
   canEditEquipment?: boolean;
   onDioFusions?: (id: number) => void;
+  onTraceFiber?: (cableId: number, fiberId: number) => void;
+  onTracePort?: (portId: number) => void;
   onClose: () => void;
   onReload: () => Promise<void>;
 }
@@ -122,7 +124,7 @@ function portAsset(data: Inventory, portId: number): Asset | undefined {
   return port ? data.assets.find(({ id }) => id === port.asset_id) : undefined;
 }
 
-export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, explore, canConfigurePorts = true, canEditEquipment = true, onDioFusions, onClose, onReload }: Props) {
+export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, explore, canConfigurePorts = true, canEditEquipment = true, onDioFusions, onTraceFiber, onTracePort, onClose, onReload }: Props) {
   const leds = usePortLeds(data, siteId);
   const [detailPort, setDetailPort] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>(initialAssetId && !initialRackId ? 'equipamentos' : 'visao');
@@ -555,7 +557,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
               onPorts={id => { setSelectedAssetId(id); setTab('portas'); }}
               onConnect={id => { setFailure(''); setLinkForm({ upstream_port_id: String(id),
                 downstream_port_id: '', kind: 'cord', fiber_id: '', notes: '' }); setTab('conexoes'); }}
-              canHighlight={id => opticalSheet.edges.some(edge => edge.id === id)} onHighlight={highlight} /><DioPanel data={data} siteId={siteId} onReload={onReload} onFusions={onDioFusions} canEdit={canEditEquipment} /></>} />}
+              canHighlight={id => opticalSheet.edges.some(edge => edge.id === id)} onHighlight={highlight} /><DioPanel data={data} siteId={siteId} onReload={onReload} onFusions={onDioFusions} onTraceFiber={onTraceFiber} canEdit={canEditEquipment} /></>} />}
 
           {tab === 'visao' && <div className="pop-overview">
             {racks.length > 0 && <PopRackOverview racks={racks} layouts={data.rack_layouts} mounts={mounts}
@@ -578,7 +580,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
                   <Pencil size={14} /> Editar equipamento · {selectedAsset.code}</button>}
               {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} leds={leds} onConfigureModule={canConfigurePorts ? setDetailPort : undefined}
                 key={activeRack.id} mounts={mounts} racks={racks} initialFocus={rackFocus?.rackId === activeRack.id ? rackFocus : undefined}
-                onOpenRack={openRackConnection} onSelect={setSelectedAssetId} onDioPorts={openDioPorts} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
+                onOpenRack={openRackConnection} onSelect={setSelectedAssetId} onDioPorts={openDioPorts} onTracePort={onTracePort} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
 
             <section className="pop-equipment-grid">
@@ -644,7 +646,7 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
             {selectedAsset && canEditEquipment && <button type="button" className="inv-secondary"
               onClick={() => editEquipmentIdentity(selectedAsset)}><Pencil size={14} /> Editar equipamento</button>}
             {selectedAsset && <DioPanel data={data} siteId={siteId} assetId={selectedAsset.id}
-              onReload={onReload} onFusions={onDioFusions} canEdit={canEditEquipment} />}
+              onReload={onReload} onFusions={onDioFusions} onTraceFiber={onTraceFiber} canEdit={canEditEquipment} />}
             {selectedAsset && <EquipmentPhoto template={photoFor(selectedAsset)}
               className="pop-equipment-photo-detail" alt={`Foto frontal · ${selectedAsset.vendor ?? ''} ${selectedAsset.model ?? selectedAsset.code}`} />}
             {selectedAsset && findNetworkPanel(selectedAsset) && <p className="pop-muted">Imagem frontal de referência. <NetworkPhotoReference panel={findNetworkPanel(selectedAsset)!} /></p>}

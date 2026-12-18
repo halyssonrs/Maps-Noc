@@ -1,9 +1,31 @@
 import { cableEndpoint } from './cabling';
 import { externalLinks } from './dioTopology';
-import type { Inventory, Port, RackPlacement } from './inventory';
+import type { RackCableEndsData } from './RackCableEnds';
+import type { Inventory, InventoryLink, Port, RackPlacement } from './inventory';
 
 export type RackFace = 'front' | 'rear';
 export const rackFaceLabel = (face: RackFace) => face === 'front' ? 'Frente' : 'Traseira';
+
+export function describeRackCable(
+  link: InventoryLink,
+  ports: ReadonlyMap<number,Port>,
+  assets: ReadonlyMap<number,Inventory['assets'][number]>,
+): RackCableEndsData {
+  const end = (id: number) => {
+    const port = ports.get(id);
+    return { port, device: port && assets.get(port.asset_id) };
+  };
+  const first = end(link.upstream_port_id), last = end(link.downstream_port_id);
+  const rx = link.secondary_dio_port_id == null ? undefined : end(link.secondary_dio_port_id);
+  const atFirst = rx?.port?.asset_id === first.port?.asset_id;
+  const tx = atFirst ? first : last, active = atFirst ? last : first;
+  const duplex = rx?.port && tx.port && active.port && rx.port.id !== tx.port.id &&
+    rx.port.id !== active.port.id && rx.port.asset_id === tx.port.asset_id &&
+    active.port.asset_id !== tx.port.asset_id && ['dio','odf'].includes(tx.device?.kind ?? '') &&
+    rx.port.editor_fiber_id == null && tx.port.editor_fiber_id == null
+    ? { active, tx, rx } : undefined;
+  return { first, last, duplex };
+}
 
 export function rackInspection(data: Inventory, placements: RackPlacement[]) {
   const assets = new Map(data.assets.map(asset => [asset.id, asset]));
@@ -54,7 +76,7 @@ export function rackInspection(data: Inventory, placements: RackPlacement[]) {
         && rx.id !== link.upstream_port_id && rx.id !== link.downstream_port_id
         ? { tx, rx } : undefined;
       if (duplex) endpointIds.push(duplex.rx.id);
-      return { id: link.id, peer, device, face, endpointIds, duplex, medium };
+      return { id: link.id, peer, device, face, endpointIds, duplex, medium, ends: describeRackCable(link, ports, assets) };
     });
   }
   return { byAsset, linksFor };

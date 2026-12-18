@@ -16,14 +16,16 @@ function Fold({ title, children }: { title: ReactNode; children: () => ReactNode
 
 const roleLabel: Record<Side, string> = { source: 'Origem', target: 'Destino' };
 
-function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect, onTrace }: {
-  terminal: Terminal; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void; onTrace?: () => void;
+function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect, onTrace, onFocus, focused }: {
+  terminal: Terminal; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void; onTrace?: () => void; onFocus?: () => void; focused?: boolean;
 }) {
   const blocked = terminal.status === 'reserved' ? 'Reservada' : terminal.status === 'maintenance' ? 'Em manutenção' : null;
   return <li>
-    <span><FiberSwatch {...terminal} />{terminal.label}
-      {terminal.direction && <small> · {terminal.direction === 'in' ? 'Entrada' : 'Saída'}</small>}
-    </span>
+    {onFocus ? <button type="button" className="splice-fiber-focus" onClick={onFocus}
+      aria-pressed={Boolean(focused)} aria-label={`Destacar ${terminal.label} nesta caixa`}><FiberSwatch {...terminal} />{terminal.label}</button>
+      : <span><FiberSwatch {...terminal} />{terminal.label}
+        {terminal.direction && <small> · {terminal.direction === 'in' ? 'Entrada' : 'Saída'}</small>}
+      </span>}
     {!terminal.sides.length && <small> {terminal.note ?? 'Sem ponta local identificada'}</small>}
     <div className="splice-terminal-choices">
       {terminal.sides.map(side => {
@@ -43,7 +45,8 @@ function TerminalRow({ terminal, occupied, selected, allowSelection, onSelect, o
   </li>;
 }
 
-export function SpliceInspection({ diagram, occupied, selected, allowSelection, onSelect, onEdge, onCable, allowCable, onTraceFiber, dio = false }: {
+export function SpliceInspection({ diagram, occupied, selected, allowSelection, onSelect, onEdge, onCable, allowCable, onTraceFiber, onFocusFiber, focusedFiberId, dio = false }: {
+  focusedFiberId?: number; onFocusFiber?: (id: number) => void;
   dio?: boolean; diagram: Diagram; occupied: Occupied; selected: readonly string[]; allowSelection: boolean; onSelect: (side: Side, key: string) => void;
   onEdge: (id: string) => void; onCable: (id: number) => void; allowCable: boolean; onTraceFiber: (cableId: number, fiberId: number) => void;
 }) {
@@ -59,7 +62,8 @@ export function SpliceInspection({ diagram, occupied, selected, allowSelection, 
     return <ul className="splice-inspection-list">{group.terminals.map(terminal => {
       const fiber = terminal.end.kind === 'fiber' ? terminal.end.fiber_id : null;
       return <TerminalRow key={handleId(terminal.end, 'source')} terminal={terminal} occupied={occupied}
-        selected={selected} allowSelection={allowSelection} onSelect={onSelect}
+        selected={selected} allowSelection={allowSelection} onSelect={onSelect} focused={fiber != null && fiber === focusedFiberId}
+        onFocus={fiber != null && onFocusFiber ? () => onFocusFiber(fiber) : undefined}
         onTrace={allowCable && cableId != null && fiber != null ? () => onTraceFiber(cableId, fiber) : undefined} />;
     })}</ul>;
   }

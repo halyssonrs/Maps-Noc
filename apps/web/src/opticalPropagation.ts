@@ -12,7 +12,9 @@ export type OpticalLevel = {
   usesDefaults: boolean;
 };
 export type FiberLevel = { input: OpticalLevel; output: OpticalLevel; lossDb: number };
-type Loss = { db: number; meters: number; assumed: boolean };
+type Loss = { db: number; meters: number; pending?: string[]; component: 'fiber' | 'connector' | 'fusion' | 'splitter' | 'passage' };
+type LossResult = Loss | string;
+export type OpticalPathComponent = Loss & { edgeId: number; fromId: number; toId: number };
 const validNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const nonnegative = (value: unknown): value is number => validNumber(value) && value >= 0;
 
@@ -26,6 +28,8 @@ export function propagateOptical(data: Inventory) {
   const outgoing = new Map<number, InventoryLink[]>();
   const levels = new Map<number, OpticalLevel>();
   const fiberLevels = new Map<number, FiberLevel>();
+  const components = new Map<number, OpticalPathComponent>();
+  const problems = new Map<number, string>();
 
   // Count even invalid incoming links before accepting a path: never resolve
   // a conflicting branch by picking the first one.
@@ -36,43 +40,52 @@ export function propagateOptical(data: Inventory) {
     outgoing.set(edge.upstream_port_id, list);
   }
 
-  function lossFor(edge: InventoryLink, from: Port, to: Port): Loss | undefined {
+  function lossFor(edge: InventoryLink, from: Port, to: Port): LossResult {
     const a = assets.get(from.asset_id)!, b = assets.get(to.asset_id)!;
     if (edge.kind === 'fiber') {
       const fiber = edge.fiber_id == null ? undefined : fibers.get(edge.fiber_id);
       const cable = fiber && cables.get(fiber.cable_id);
-      if (!fiber || !cable || fiber.inventory_state === 'maintenance' || fiber.inventory_state === 'reserved') return;
+      if (!fiber || !cable) return 'Falta o cadastro do cabo ou da fibra.';
+      if (fiber.inventory_state === 'maintenance' || fiber.inventory_state === 'reserved') return 'Fibra reservada ou em manutenção.';
       const meters = (cable.measured_m ?? cable.route_m) + cable.reserve_m;
-      if (!nonnegative(meters)) return;
+      if (!nonnegative(meters)) return 'Falta a metragem do cabo ou da reserva técnica.';
       const attenuation = templates.get(cable.template_id ?? -1)?.attenuation_db_km?.['1490'];
-      return { db: meters / 1000 * (nonnegative(attenuation) ? attenuation : 0.25), meters, assumed: !nonnegative(attenuation) || cable.measured_m == null };
+      return { component: 'fiber', db: meters / 1000 * (nonnegative(attenuation) ? attenuation : 0.25), meters, pending: [
+        ...(!nonnegative(attenuation) ? ['Atenuação em 1490 nm não cadastrada (referência: 0,25 dB/km).'] : []),
+        ...(cable.measured_m == null ? ['Comprimento medido não cadastrado (usado o traçado).'] : []),
+      ] };
     }
     if (edge.kind === 'split') {
-      if (a.id !== b.id || from.direction !== 'in' || to.direction !== 'out') return;
+      if (a.id !== b.id || from.direction !== 'in' || to.direction !== 'out') return 'Terminações inválidas na divisão interna.';
       // Legacy DIO split edges are physical one-to-one pass-through, not a divider.
-      if (a.kind === 'dio' && (outgoing.get(from.id)?.length ?? 0) === 1) return { db: 0.3, meters: 0, assumed: true };
+      if (a.kind === 'dio' && (outgoing.get(from.id)?.length ?? 0) === 1) return { component: 'connector', db: 0.3, meters: 0,
+        pending: ['Perda de adaptação de referência (0,30 dB).'] };
       const profile = a.splitter_profile;
       const position = Number(/^OUT-([1-9]\d*)$/.exec(to.label)?.[1]) - 1;
       if (a.kind !== 'splitter' || !profile || !Number.isInteger(position) || position < 0 || position >= profile.outputs
-          || profile.outputs < 2 || !Number.isInteger(profile.outputs)) return;
+          || profile.outputs < 2 || !Number.isInteger(profile.outputs)) return 'Falta um perfil de splitter ou uma saída numerada válida.';
       const shares = profile.mode === 'balanced' ? Array(profile.outputs).fill(100 / profile.outputs) : profile.shares;
       if (shares.length !== profile.outputs || shares.some(share => !validNumber(share) || share <= 0 || share >= 100)
-          || Math.abs(shares.reduce((sum, share) => sum + share, 0) - 100) > .001) return;
+          || Math.abs(shares.reduce((sum, share) => sum + share, 0) - 100) > .001) return 'Divisão de potência do splitter ausente ou inválida.';
       const share = shares[position];
       const insertion = profile.insertion_db?.[position];
-      if (nonnegative(insertion)) return { db: insertion, meters: 0, assumed: false };
-      return { db: -10 * Math.log10(share / 100) + (nonnegative(profile.excess_db) ? profile.excess_db : .5),
-        meters: 0, assumed: true };
+      if (nonnegative(insertion)) return { component: 'splitter', db: insertion, meters: 0 };
+      return { component: 'splitter', db: -10 * Math.log10(share / 100) + (nonnegative(profile.excess_db) ? profile.excess_db : .5),
+        meters: 0, pending: [
+          'Perda de inserção da saída não cadastrada (usada a divisão teórica).',
+          ...(!nonnegative(profile.excess_db) ? ['Perda excedente não cadastrada (referência: 0,50 dB).'] : []),
+        ] };
     }
-    if (edge.kind !== 'patch') return;
-    if (edge.continuous) return { db: 0, meters: 0, assumed: false };
+    if (edge.kind !== 'patch') return 'Tipo de ligação sem modelo de perda GPON.';
+    if (edge.continuous) return { component: 'passage', db: 0, meters: 0 };
     // A documented fusion costs 0.10 dB; a connector/jumper or internal
     // adapter uses the 0.30 dB reference. Local passive links without
     // connector type are assumed fusion; both assumptions are labeled.
     const fusion = edge.splice_in_edge_id != null || edge.splice_out_edge_id != null ||
       (!edge.cord_template_id && (a.kind === 'splice' || a.kind === 'splitter' || b.kind === 'splice' || b.kind === 'splitter') &&
         !['dio', 'odf', 'olt'].includes(a.kind) && !['dio', 'odf'].includes(b.kind));
-    return { db: fusion ? .1 : .3, meters: 0, assumed: true };
+    return { component: fusion ? 'fusion' : 'connector', db: fusion ? .1 : .3, meters: 0,
+      pending: [fusion ? 'Perda de fusão de referência (0,10 dB).' : 'Perda de conector/jumper de referência (0,30 dB).'] };
   }
 
   const queue: number[] = [];
@@ -95,16 +108,17 @@ export function propagateOptical(data: Inventory) {
       const to = ports.get(edge.downstream_port_id);
       if (!to || incoming.get(to.id) !== 1 || levels.has(to.id) || assets.get(to.asset_id)?.kind === 'olt') continue;
       const loss = lossFor(edge, from, to);
-      if (!loss) continue;
+      if (typeof loss === 'string') { problems.set(edge.id, loss); continue; }
+      components.set(to.id, { ...loss, edgeId: edge.id, fromId: from.id, toId: to.id });
       const lossDb = input.lossDb + loss.db;
       const output: OpticalLevel = { ...input, lossDb, dbm: input.txDbm === null ? null : input.txDbm - lossDb,
-        distanceM: input.distanceM + loss.meters, usesDefaults: input.usesDefaults || loss.assumed };
+        distanceM: input.distanceM + loss.meters, usesDefaults: input.usesDefaults || Boolean(loss.pending?.length) };
       levels.set(to.id, output);
       if (edge.kind === 'fiber' && edge.fiber_id != null) fiberLevels.set(edge.fiber_id, { input, output, lossDb: loss.db });
       queue.push(to.id);
     }
   }
-  return { levels, fiberLevels };
+  return { levels, fiberLevels, components, problems };
 }
 
 // A single RX sample can show a discrepancy, never a trend or a rupture.

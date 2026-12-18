@@ -3,9 +3,9 @@ import { dioPosition, externalLinks, isOpticalDio, suggestedDioCapacity } from '
 import { requestInventory, portLabel, type Asset, type Inventory, type Port } from './inventory';
 import './dioPanel.css';
 
-export function DioPanel({ data, siteId, assetId, onReload, onFusions, canEdit = true }: {
+export function DioPanel({ data, siteId, assetId, onReload, onFusions, onTraceFiber, canEdit = true }: {
   data: Inventory; siteId: number; assetId?: number; onReload: () => Promise<void>;
-  onFusions?: (id: number) => void; canEdit?: boolean;
+  onFusions?: (id: number) => void; onTraceFiber?: (cableId: number, fiberId: number) => void; canEdit?: boolean;
 }) {
   const ports = useMemo(() => {
     const byAsset = new Map<number, Port[]>();
@@ -21,12 +21,12 @@ export function DioPanel({ data, siteId, assetId, onReload, onFusions, canEdit =
   const [chosen, setChosen] = useState<number | null>(null);
   const dio = devices.find(a => a.id === chosen) ?? devices[0];
   if (!dio) return null;
-  return <DioDevice key={dio.id} data={data} dio={dio} devices={devices} onDevice={setChosen} onReload={onReload} onFusions={onFusions} canEdit={canEdit} />;
+  return <DioDevice key={dio.id} data={data} dio={dio} devices={devices} onDevice={setChosen} onReload={onReload} onFusions={onFusions} onTraceFiber={onTraceFiber} canEdit={canEdit} />;
 }
 
-function DioDevice({ data, dio, devices, onDevice, onReload, onFusions, canEdit }: {
+function DioDevice({ data, dio, devices, onDevice, onReload, onFusions, onTraceFiber, canEdit }: {
   data: Inventory; dio: Asset; devices: Asset[]; onDevice: (id: number) => void;
-  onReload: () => Promise<void>; onFusions?: (id: number) => void; canEdit: boolean;
+  onReload: () => Promise<void>; onFusions?: (id: number) => void; onTraceFiber?: (cableId: number, fiberId: number) => void; canEdit: boolean;
 }) {
   const model = data.equipment_templates.find(t => t.id === dio.template_id);
   const ports = data.ports.filter(p => p.asset_id === dio.id && p.editor_fiber_id == null);
@@ -108,10 +108,14 @@ function DioDevice({ data, dio, devices, onDevice, onReload, onFusions, canEdit 
     {registeredCapacity == null && suggested == null && <p>Informe a capacidade física do DIO. Não use a altura do rack nem a quantidade de portas importadas.</p>}
     <p>Os pares reaproveitam portas numeradas existentes. Confira se as posições correspondem ao DIO instalado.</p>
     {rows.length > 0 && <div className="dio-position-list" role="group" aria-label="Posições do DIO">
-      {rows.map(n=>{const pair=pairs.get(n);const linked=Boolean(pair?.in&&pair?.out&&through.has(`${pair.in.id}:${pair.out.id}`));return <div className="dio-position" key={n}>
+      {rows.map(n=>{const pair=pairs.get(n);const linked=Boolean(pair?.in&&pair?.out&&through.has(`${pair.in.id}:${pair.out.id}`));const rearFiberId = pair?.out && rear.get(pair.out.id)?.fiber_id;
+        const fiber = rearFiberId == null ? undefined : fiberById.get(rearFiberId);
+        return <div className="dio-position" key={n}>
         <b>{String(n).padStart(2,'0')}</b><span><strong>Frente · {pair?.in?.label ?? '—'}</strong><small>{describe(pair?.in,'in')}</small></span>
         <span data-linked={linked} className="dio-continuity">{linked ? '↔ Contínua' : '○ Sem vínculo'}</span>
-        <span><strong>Traseira · {pair?.out?.label ?? '—'}</strong><small>{describe(pair?.out,'out')}</small></span>
+        <span><strong>Traseira · {pair?.out?.label ?? '—'}</strong><small>{describe(pair?.out,'out')}</small>
+          {fiber && onTraceFiber && <button type="button" className="inv-secondary"
+            onClick={()=>onTraceFiber(fiber.cable_id, fiber.id)}>Rastrear fibra da posição {n}</button>}</span>
       </div>;})}
     </div>}
     {onFusions && <div className="dio-actions">

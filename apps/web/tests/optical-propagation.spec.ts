@@ -212,3 +212,69 @@ test('compares the same ONU endpoint, distinguishes stale, simulator and mismatc
   await expect(compare).toContainText('A PON da leitura não corresponde');
   await expect(compare).not.toContainText('-19,45 dB');
 });
+
+test('records the exact loss components and missing parameters along the selected branch', async () => {
+  const { opticalPathLosses } = await import('../src/RouteOpticalPower');
+  const data = inventory();
+  Object.assign(data.links[1], { splice_in_edge_id: 999 });
+  const graph = propagateOptical(data);
+  const components = opticalPathLosses(graph, 11);
+  expect(components.map(row=>row.component)).toEqual(['connector','fusion','fiber','splitter','fiber','passage','fiber','splitter','fiber']);
+  expect(components.reduce((sum,part)=>sum+part.db,0)).toBeCloseTo(graph.levels.get(11)!.lossDb);
+  expect(components.filter(row => row.component === 'splitter').map(row=>Boolean(row.pending?.length))).toEqual([false,true]);
+  expect(components.at(-2)?.pending?.join(' ')).toMatch(/inserção.*não cadastrada/);
+  data.assets.find(a=>a.id===6)!.splitter_profile = null;
+  const incomplete = propagateOptical(data);
+  expect(incomplete.levels.has(11)).toBe(false);
+  expect(incomplete.problems.get(10)).toMatch(/perfil de splitter/);
+  expect(opticalPathLosses(incomplete,11)).toEqual([]);
+});
+
+test('separates calculated dBm from timestamped Zabbix RX on the selected route', async ({page}) => {
+  const data = inventory();
+  const onu = asset(90,'ONU-DE-TESTE','ont');
+  const target = port(91,90,'RX GPON','in');
+  (data.assets as unknown[]).push(onu);
+  (data.ports as unknown[]).push(target);
+  (data.links as unknown[]).push(link(92,10,91,'patch'));
+  await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
+  await page.route('**/api/v1/monitoring/status', route => route.fulfill({status:503,json:{}}));
+  await page.route('**/api/v1/inventory', route => route.fulfill({json:data}));
+  const now = Math.floor(Date.now()/1000);
+  let pon = 1;
+  let quality: 'fresh' | 'stale' = 'fresh';
+  await page.route('**/api/v1/ports/*/detail', route => {
+    const id = Number(route.request().url().match(/ports\/(\d+)\/detail/)?.[1]);
+    return route.fulfill({json:{
+      port:data.ports.find(item=>item.id===id),
+      onu_rx:id===91 ? { quality,mode:'live',origin:'olt',pon_port_id:pon,expires_at:now+300,
+        sample_at:now,dbm:-17.25,host:'OLT-FONTE-TESTE' } : null,
+    }});
+  });
+  await page.goto('/');
+  await page.getByRole('button', {name:'Inventário',exact:true}).click();
+  const panel = page.getByRole('complementary',{name:'Inventário georreferenciado'});
+  await panel.getByRole('combobox',{name:'Categoria'}).selectOption('cable');
+  await panel.getByRole('button',{name:'Abrir diagrama · RAMAL-CTO-1'}).click();
+  const diagram = page.getByRole('dialog',{name:/RAMAL-CTO-1/});
+  await diagram.getByRole('button',{name:/^Fibra 1/}).click();
+  await diagram.getByRole('button',{name:'Rastrear fibra',exact:true}).click();
+  const power = diagram.getByRole('region',{name:'Potência no caminho selecionado'});
+  await expect(power.getByText('Potência estimada',{exact:true})).toBeVisible();
+  await expect(power.getByText('-6,75 dBm',{exact:true})).toBeVisible();
+  await expect(power.getByText('Indisponível',{exact:true})).toBeVisible();
+  await power.getByLabel('Ponto de avaliação').selectOption('91');
+  await expect(power.getByText('-7,05 dBm',{exact:true})).toBeVisible();
+  await expect(power.getByText('-17,25 dBm',{exact:true})).toBeVisible();
+  await expect(power.getByText(/Fonte: Zabbix · Coletado pela OLT · OLT-FONTE-TESTE · \d/)).toBeVisible();
+  await power.getByText('Perdas por componente (6)',{exact:true}).click();
+  await expect(power.getByRole('rowheader',{name:'Splitter'})).toBeVisible();
+  quality = 'stale';
+  await power.getByRole('button',{name:'Atualizar medição do ponto'}).click();
+  await expect(power.getByText(/Leitura histórica/)).toBeVisible();
+  await expect(power.getByText('-17,25 dBm',{exact:true})).toBeVisible();
+  pon = 999;
+  await power.getByRole('button',{name:'Atualizar medição do ponto'}).click();
+  await expect(power.getByText(/sem correspondência confirmada/)).toBeVisible();
+  await expect(power.getByText('-17,25 dBm',{exact:true})).toHaveCount(0);
+});
