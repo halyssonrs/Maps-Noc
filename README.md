@@ -1275,3 +1275,15 @@ destacar suas extremidades e o cordão registrado. A lupa identifica TX/RX
 do duplex e abre o rack de destino quando a montagem está registrada no
 mesmo POP; não desenha um trajeto entre gabinetes. A foto é referência
 visual; na ausência de imagem, a vista usa um esquema. Sem migração.
+
+### Módulo SFP RJ45 para RBs, roteadores e dispositivos de energia (migração 058)
+
+Em **POP → Visão do rack → Cabeamento**, inspecione a porta SFP/SFP+ do
+switch e abra **Selecionar módulo óptico**. Escolha o perfil **SFP RJ45
+cobre 10/100/1000** ou **SFP+ RJ45 cobre multigig**, de acordo com a etiqueta
+do módulo e a compatibilidade da gaiola. Salve. Ao clicar na porta
+com módulo RJ45, o editor usa **Cabo Ethernet**: escolha a interface RJ45
+real da RB, do roteador ou do dispositivo de energia, revise o cabo e
+confirme. O módulo não converte fibra, não fornece PoE e não ativa
+telemetria. Configure o vínculo e os itens do Zabbix separadamente.
+Atualize primeiro a VM (migração 058), depois o frontend Windows.

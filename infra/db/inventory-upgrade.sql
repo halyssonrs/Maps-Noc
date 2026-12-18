@@ -359,6 +359,12 @@ SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 57) AS transceiv
     \ir /opt/soul/migrations/057_transceiver_reach.sql
 \endif
 
+SELECT EXISTS (SELECT FROM noc.schema_migration WHERE version = 58) AS copper_transceivers_upgraded \gset
+\if :copper_transceivers_upgraded
+\else
+    \ir /opt/soul/migrations/058_copper_transceivers.sql
+\endif
+
 SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'soul_api') AS api_exists \gset
 \if :api_exists
     ALTER ROLE soul_api PASSWORD :'api_password';

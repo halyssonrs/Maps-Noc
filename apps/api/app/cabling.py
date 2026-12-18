@@ -6,6 +6,11 @@ import re
 CONNECTOR = r"(?:SC|LC|FC|ST|E2000|CS|SN|MDC|MPO)-(?:UPC|APC)"
 CORD = re.compile(rf"COR-(OS2|OM[1-5])-(SIMPLEX|DUPLEX|MPO-(?:8|12|24)F-TIPO-[ABC])-({CONNECTOR})-({CONNECTOR})\Z")
 COPPER = {"COR-ETH-CAT5E": 1, "COR-ETH-CAT6": 5, "COR-ETH-CAT6A": 10}
+# Rates in Gb/s for these explicit capability profiles, not negotiated rates.
+COPPER_MODULE_RATES = {
+    "ETH-SFP-RJ45": (.01, .1, 1),
+    "ETH-SFPPLUS-RJ45": (.01, .1, 1, 2.5, 5, 10),
+}
 SPEEDS = {"SFP": 1, "SFPPLUS": 10, "SFP28": 25, "QSFPPLUS": 40, "QSFP28": 100, "QSFP56": 200, "QSFPDD": 400}
 # Only documented conventional variants. Generic profiles require confirmation.
 LC_SM = {"LX","EX","ZX","LR","ER","ZR","LR4","ER4","ZR4","CWDM4","DR","FR1","LR1","FR4","CWDM","DWDM"}
@@ -18,7 +23,7 @@ def connector(value):
 
 def copper_speed(technology):
     value = (technology or "").lower().replace(" ", "")
-    return {"100base-tx": .1, "1000base-t": 1, "1gbase-t": 1, "2.5gbase-t": 2.5,
+    return {"10base-t": .01, "100base-tx": .1, "100base-t": .1, "1000base-t": 1, "1gbase-t": 1, "2.5gbase-t": 2.5,
             "5gbase-t": 5, "10gbase-t": 10, "25gbase-t": 25, "40gbase-t": 40}.get(value)
 
 
@@ -27,7 +32,13 @@ def endpoint(port):
     actual_connector = connector(port.get("connector"))
     result = dict(medium="ethernet" if port.get("kind")=="ethernet" else "optical",
                   mode=None, form=None, connector=actual_connector, speed=None, module=bool(profile), issue=None)
+    if port.get("kind") == "optical" and profile in COPPER_MODULE_RATES:
+        rates = COPPER_MODULE_RATES[profile]
+        # The selected module defines the external jack, not host/cage metadata.
+        result.update(medium="ethernet", connector="RJ45", speed=max(rates), rates=rates)
+        return result
     if result["medium"] == "ethernet":
+        result["connector"] = "RJ45"
         result["speed"] = copper_speed(port.get("technology"))
         if port.get("connector") and port["connector"].upper().replace("-", "").strip() not in ("RJ45", "8P8C"):
             result["issue"] = "Confirme o conector RJ45 da interface."
@@ -81,13 +92,25 @@ def model_profile(model):
     return None
 
 
+def copper_cable_speed(a, b):
+    a_rates, b_rates = a.get("rates"), b.get("rates")
+    if a_rates or b_rates:
+        a_set = set(a_rates or ([a["speed"]] if a["speed"] else ()))
+        b_set = set(b_rates or ([b["speed"]] if b["speed"] else ()))
+        common = a_set & b_set if a_set and b_set else a_set or b_set
+        return max(common) if common else None
+    return max(a["speed"] or 0, b["speed"] or 0)
+
+
 def compatible(a, b, model):
     """a/b endpoint descriptors. A legacy unknown optical pair remains
     documentable, but a selected module requires a typed model and both ends."""
     if a["issue"] or b["issue"] or a["medium"] != b["medium"]:
         return False
     if a["medium"] == "ethernet":
-        speed = max(a["speed"] or 0, b["speed"] or 0)
+        speed = copper_cable_speed(a, b)
+        if speed is None:
+            return False
         return (model is None and not speed) or bool(model and model["medium"]=="ethernet" and model["speed"] >= speed)
     configured = a["module"] or b["module"]
     if configured and (not a["connector"] or not b["connector"]):

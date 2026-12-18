@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 
 from .port_compatibility import rack_media
-from .cabling import endpoint, model_profile, compatible
+from .cabling import COPPER_MODULE_RATES, endpoint, model_profile, compatible
 
 
 def lock_topology(db):
@@ -51,6 +51,9 @@ def validate_link(db, data, enclosure_id=None, *, rack_patch=False):
             or (up_root and down_root and direction == ("out", "out") and down["editor_fiber_id"] is not None)
             or (up_root and down_root and direction == ("in", "in") and up["editor_fiber_id"] is not None)
         )
+    if (not rack_patch and (up.get("module_profile_code") in COPPER_MODULE_RATES
+                           or down.get("module_profile_code") in COPPER_MODULE_RATES)):
+        raise HTTPException(422, "Módulo RJ45 requer um cabo Ethernet no editor de cabeamento do rack.")
     if rack_patch:
         medium = rack_patch_media(up, down)
         valid = data.kind == "patch" and medium is not None

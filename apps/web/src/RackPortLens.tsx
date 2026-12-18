@@ -3,11 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { ledLabels, PortLed, portLedState, portHasTraffic, type PortLeds } from './PortLed';
 import { inventoryTitles, type Asset, type Port } from './inventory';
 import { EquipmentPhoto, type EquipmentVisual } from './EquipmentPhoto';
+import { hasCopperModule } from './cabling';
 import type { RackFocus } from './RackElevation';
 import { rackFaceLabel, type RackFace, type rackInspection } from './rackInspection';
 import './rackPortLens.css';
 
 const kinds = { pon: 'PON', optical: 'Óptica', ethernet: 'Ethernet' };
+const connectorLabel = (port: Port) => hasCopperModule(port) ? 'Ethernet · RJ45 (módulo de cobre)' :
+  kinds[port.kind] + (port.connector ? ' · ' + port.connector : '');
 type Link = ReturnType<ReturnType<typeof rackInspection>['linksFor']>[number];
 
 export function RackPortLens({ asset, face, ports, selected, selectedLink, links, leds, animate,
@@ -68,16 +71,16 @@ export function RackPortLens({ asset, face, ports, selected, selectedLink, links
           aria-label={`Inspecionar ${port.label}`} onClick={() => onPort(port)}>
           <span aria-hidden="true" className="rack-port-lens-jack" data-kind={port.kind} />
           <strong>{port.label}</strong>{state && <PortLed state={state} label={port.label} portId={port.id} activity={animate && portHasTraffic(leds, port)} />}
-          <small>{kinds[port.kind]}{port.connector ? ` · ${port.connector}` : ''}</small>
+          <small>{connectorLabel(port)}</small>
         </button>;
       })}
     </div>}
     {selected && <div className="rack-port-lens-details" aria-label={`Detalhes de ${selected.label}`}>
-      <h4>{selected.label} · {kinds[selected.kind]}</h4>
+      <h4>{selected.label} · {connectorLabel(selected)}</h4>
       {led && <p>Estado Zabbix: {ledLabels[led]}{leds.mode === 'demo' ? ' (simulado)' : ''}.</p>}
       {selected.kind !== 'ethernet' && <div className="rack-port-lens-module">
         <Cpu size={17} aria-hidden="true" />
-        <span><strong>Módulo óptico registrado</strong><br />
+        <span><strong>{hasCopperModule(selected) ? 'Módulo RJ45 registrado' : 'Módulo óptico registrado'}</strong><br />
           {module ? [selected.module_profile_label || selected.module_profile_code, selected.module_form_factor, selected.module_part_number]
             .filter((part, index, values) => Boolean(part) && values.indexOf(part) === index).join(' · ') : 'Não informado'}</span>
         {onConfigureModule && ['olt', 'switch', 'router', 'server', 'equipment'].includes(asset.kind) &&

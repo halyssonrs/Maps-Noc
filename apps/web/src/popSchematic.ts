@@ -1,3 +1,4 @@
+import { cableEndpoint } from './cabling';
 import { externalLinks } from './dioTopology';
 import { cableFiberLayout } from './cableLayout';
 import { inventoryTitles, type Inventory } from './inventory';
@@ -128,7 +129,9 @@ export function popSchematic(data: Inventory, siteId: number): SheetDiagram {
       if (localIds.has(up)) edge(`edge:${id}:out`, portEnd(up), cableEnd(f, 'A'), 'Terminação de fibra', link.notes);
       if (localIds.has(down)) edge(`edge:${id}:in`, cableEnd(f, 'Z'), portEnd(down), 'Terminação de fibra', link.notes);
     } else if (localIds.has(up) && localIds.has(down)) {
-      const label = link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' :
+      const a = ports.get(up), z = ports.get(down);
+      const ethernet = a && z && cableEndpoint(a).medium === 'ethernet' && cableEndpoint(z).medium === 'ethernet';
+      const label = ethernet ? 'Cabo Ethernet' : link.splice_in_edge_id != null && link.splice_out_edge_id != null ? 'Fusão' :
         [up, down].some(p => ports.get(p)?.kind === 'pon') ? 'Jumper PON' : 'Emenda ou jumper';
       edge(`edge:${id}`, portEnd(up), portEnd(down), label, [link.cord_model_name, link.notes].filter(Boolean).join(' · '));
     }

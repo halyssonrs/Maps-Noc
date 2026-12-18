@@ -1,3 +1,4 @@
+import { cableEndpoint } from './cabling';
 // Downstream engineering estimate over saved, directed inventory links.
 // Never interprets a cable, a module class or an estimate as live telemetry.
 import type { Inventory, InventoryLink, Port, OnuRxSample } from './inventory';
@@ -17,7 +18,7 @@ const nonnegative = (value: unknown): value is number => validNumber(value) && v
 
 export function propagateOptical(data: Inventory) {
   const assets = new Map(data.assets.map(asset => [asset.id, asset]));
-  const ports = new Map(data.ports.filter(port => assets.has(port.asset_id) && port.kind !== 'ethernet').map(port => [port.id, port]));
+  const ports = new Map(data.ports.filter(port => assets.has(port.asset_id) && cableEndpoint(port).medium === 'optical').map(port => [port.id, port]));
   const cables = new Map(data.cables.map(cable => [cable.id, cable]));
   const fibers = new Map(data.fibers.map(fiber => [fiber.id, fiber]));
   const templates = new Map(data.cable_templates.map(template => [template.id, template]));
