@@ -1264,3 +1264,14 @@ de energia, DIO e DWDM. Diferencie **foto de referência**, **ilustração de
 modelo** e **ilustração de família**: nenhuma delas indica as placas ou
 portas instaladas. Quando disponíveis, fotos próprias do catálogo mantêm
 prioridade. Sem atualização na API ou migração de banco.
+
+### Visão geral, foco e lupa dos racks do POP
+
+Em **Ambiente do POP → Visão do rack**, os cartões mostram todos os racks,
+inclusive vazios, com ocupação em U e equipamentos. Abra um cartão para ir
+à elevação. Clique num equipamento da face montada para ampliar seu painel
+e inspecionar as portas realmente cadastradas. Selecione uma porta para
+destacar suas extremidades e o cordão registrado. A lupa identifica TX/RX
+do duplex e abre o rack de destino quando a montagem está registrada no
+mesmo POP; não desenha um trajeto entre gabinetes. A foto é referência
+visual; na ausência de imagem, a vista usa um esquema. Sem migração.

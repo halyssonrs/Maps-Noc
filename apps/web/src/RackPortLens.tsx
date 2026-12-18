@@ -1,7 +1,9 @@
-import { Cable, Cpu, PanelTop, X, ZoomIn } from 'lucide-react';
+import { Cable, Cpu, Network, PanelTop, Radio, Server, X, Zap, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ledLabels, PortLed, portLedState, portHasTraffic, type PortLeds } from './PortLed';
-import type { Asset, Port } from './inventory';
+import { inventoryTitles, type Asset, type Port } from './inventory';
+import { EquipmentPhoto, type EquipmentVisual } from './EquipmentPhoto';
+import type { RackFocus } from './RackElevation';
 import { rackFaceLabel, type RackFace, type rackInspection } from './rackInspection';
 import './rackPortLens.css';
 
@@ -9,12 +11,16 @@ const kinds = { pon: 'PON', optical: 'Óptica', ethernet: 'Ethernet' };
 type Link = ReturnType<ReturnType<typeof rackInspection>['linksFor']>[number];
 
 export function RackPortLens({ asset, face, ports, selected, selectedLink, links, leds, animate,
-  onPort, onLink, onPeer, onClose, onConfigureModule }: {
+  visual, rackForPeer, onOtherRack, onPort, onLink, onPeer, onClose, onConfigureModule }: {
+  visual?: EquipmentVisual; rackForPeer: (id: number) => { rack: Asset; face: RackFace } | null | undefined;
+  onOtherRack: (target: RackFocus) => void;
   asset: Asset; face: RackFace; ports: Port[]; selected: Port | undefined; selectedLink: number | null;
   links: Link[]; leds: PortLeds; animate: boolean; onPort: (port: Port) => void; onLink: (id: number) => void;
-  onPeer: (port: Port, face: RackFace) => void; onClose: () => void; onConfigureModule?: (id: number) => void;
+  onPeer: (port: Port, face: RackFace, linkId: number) => void; onClose: () => void; onConfigureModule?: (id: number) => void;
 }) {
   const [large, setLarge] = useState(false);
+  const DeviceIcon = asset.kind === 'olt' ? Radio : asset.kind === 'switch' || asset.kind === 'router' ? Network
+    : asset.kind === 'server' ? Server : asset.kind === 'equipment' ? Zap : PanelTop;
   const [filter, setFilter] = useState('');
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -39,6 +45,18 @@ export function RackPortLens({ asset, face, ports, selected, selectedLink, links
         <button type="button" className="plain-button" aria-label="Fechar lupa de portas" onClick={onClose}><X size={18} /></button>
       </div>
     </header>
+    <figure className="rack-lens-panel-preview">
+      <div className="rack-lens-panel-frame">
+        <EquipmentPhoto template={visual} className="rack-lens-panel-photo" alt={asset.model ?? asset.code}>
+          <div className="rack-lens-panel-schematic" data-kind={asset.kind}>
+            <DeviceIcon size={28} aria-hidden="true" /><strong>{inventoryTitles[asset.kind]}</strong><span aria-hidden="true" />
+          </div>
+        </EquipmentPhoto>
+      </div>
+      <figcaption><strong>{[asset.vendor, asset.model].filter(Boolean).join(' · ') || 'Marca e modelo não informados'}</strong>
+        <small>{face === 'rear' ? 'Vista traseira esquemática' : 'Vista frontal de referência'} · portas selecionáveis estão na grade abaixo</small>
+      </figcaption>
+    </figure>
     <p className="inv-muted">A face indica a montagem do equipamento, não a localização física de cada porta. O desenho é esquemático.</p>
     {ports.length >= 12 && <label className="rack-port-lens-search">Buscar porta ou módulo<input value={filter} maxLength={120}
       onChange={event => setFilter(event.target.value)} placeholder="Ex.: PON 4, LC, QSFP28" /></label>}
@@ -68,12 +86,21 @@ export function RackPortLens({ asset, face, ports, selected, selectedLink, links
       {links.length ? <ul className="rack-port-lens-links" aria-label="Ligações cadastradas da porta">
         {links.map(link => {
           const label = link.device && link.peer ? `${link.device.code} · ${link.peer.label}` : 'Ponta sem identificação no inventário';
+          const target = !link.face && link.device ? rackForPeer(link.device.id) : undefined;
           return <li key={link.id}>
             <button type="button" className="inv-secondary" aria-pressed={selectedLink === link.id} onClick={() => onLink(link.id)}>
-              <Cable size={15} aria-hidden="true" /><span><strong>{label}</strong><small>{link.medium} · {link.face ? rackFaceLabel(link.face) : 'Fora da vista deste rack'}</small></span>
+              <Cable size={15} aria-hidden="true" /><span><strong>{label}</strong><small>{link.medium} · {link.face ? rackFaceLabel(link.face) : target ? target.rack.code + ' · ' + rackFaceLabel(target.face) : 'Fora da vista deste rack'}</small></span>
             </button>
             {link.face && link.peer && link.device?.id !== asset.id && <button type="button" className="inv-secondary"
-              onClick={() => onPeer(link.peer!, link.face!)}>{link.face === face ? 'Inspecionar outra ponta' : `Ver outra ponta na ${rackFaceLabel(link.face).toLocaleLowerCase('pt-BR')}`}</button>}
+              onClick={() => onPeer(link.peer!, link.face!, link.id)}>{link.face === face ? 'Inspecionar outra ponta' : `Ver outra ponta na ${rackFaceLabel(link.face).toLocaleLowerCase('pt-BR')}`}</button>}
+            {target && link.peer && <button type="button" className="inv-secondary"
+              onClick={() => onOtherRack({ rackId: target.rack.id, assetId: link.peer!.asset_id, portId: link.peer!.id, linkId: link.id, face: target.face })}>
+              Abrir rack de destino · {target.rack.code}
+            </button>}
+            {link.duplex && <span className="rack-lens-duplex">
+              <span><strong>TX</strong> · {link.duplex.tx.label}</span>
+              <span><strong>RX</strong> · {link.duplex.rx.label}</span>
+            </span>}
             {link.face !== face && <small className="inv-muted">Trajeto não desenhado nesta face.</small>}
           </li>;
         })}

@@ -879,3 +879,10 @@ Ampliação por identidade explícita: servidores, equipamentos DWDM, energia,
 DIOs e switches. Arquivos comunitários licenciados quando disponíveis;
 ilustrações próprias para os demais. Informações insuficientes não são
 reclassificadas nem mapeadas para a foto de outro modelo. Sem migração.
+
+## Visão geral e inspeção de racks do POP
+
+Grade de racks com ocupação sem dupla contagem das faces, ampliação do
+painel de equipamento e foco no cabeamento registrado. A lupa distingue as
+duas posições do duplex e navega para a outra ponta em um rack do mesmo POP.
+Não cria portas, cordões ou posições e não exige migração.

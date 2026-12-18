@@ -40,8 +40,8 @@ function panelOffset(element: HTMLElement, panel: HTMLElement): Point | undefine
   return { x, y };
 }
 
-function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, onFlow }: {
-  panel: HTMLDivElement; cords: PanelCord[]; height: number; selectedLinkId?: number; flows?: Map<number,Flow>; animate?: boolean; onFlow?: (id:number)=>void;
+function CabinetCords({ panel, cords, height, selectedLinkId, focus, flows, animate, onFlow }: {
+  panel: HTMLDivElement; cords: PanelCord[]; height: number; selectedLinkId?: number; focus: boolean; flows?: Map<number,Flow>; animate?: boolean; onFlow?: (id:number)=>void;
 }) {
   const [geometry, setGeometry] = useState({ width: 0, sockets: new Map<number, Point>() });
   useLayoutEffect(() => {
@@ -77,7 +77,7 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
 
   const { width, sockets } = geometry;
   if (!width) return null;
-  const hasSelection = cords.some(cord => cord.id === selectedLinkId);
+  const hasSelection = focus || cords.some(cord => cord.id === selectedLinkId);
   return <svg className="rack-cabinet-cords" data-highlight-active={hasSelection} viewBox={`0 0 ${width} ${height}`} aria-hidden={onFlow?undefined:true}>
     {cords.map(({ id, a, b, rx, active }, index) => {
       const flow = flows?.get(id);
@@ -109,11 +109,11 @@ function CabinetCords({ panel, cords, height, selectedLinkId, flows, animate, on
   </svg>;
 }
 
-export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect, leds, selectedAssetId, selectedPortId, selectedLinkId, peerAssetId, flows, animate, onFlow }: {
+export function RackCabinet({ data, rack, placements, units, start, descending, face, angled, turn, closed, showCords, photoFor, onSelect, leds, selectedAssetId, selectedPortId, selectedLinkId, peerAssetId, focusedPorts, flows, animate, onFlow }: {
   data: Inventory; rack: Asset; leds: PortLeds; placements: CabinetPlacement[]; units: number[]; start: number; descending: boolean;
   face: Face; angled: boolean; turn: number; closed: boolean; showCords: boolean;
   photoFor: EquipmentPhotoLookup; onSelect: (id: number) => void;
-  selectedAssetId?: number | null; selectedPortId?: number; selectedLinkId?: number; peerAssetId?: number;
+  selectedAssetId?: number | null; selectedPortId?: number; selectedLinkId?: number; peerAssetId?: number; focusedPorts?: number[];
   flows?: Map<number,Flow>; animate?: boolean; onFlow?: (id:number)=>void;
 }) {
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
@@ -147,6 +147,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
     for (const list of ports.values()) list.sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true }));
     return ports;
   }, [data.ports]);
+  const focus = new Set(focusedPorts);
   const mountedHere = placements.filter(p => p.face === face);
   const portAssets = new Map(mountedHere.flatMap(p => (portsByAsset.get(p.asset_id) ?? []).map(port => [port.id, p.asset_id])));
   const cords: PanelCord[] = data.links.flatMap(link => {
@@ -194,11 +195,12 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
               const description = !sameFace ? (p.face ? 'Ocupado pela outra face' : 'Face de montagem não informada') : p.local ? 'Local' : 'NetBox';
               const ports = portsByAsset.get(p.asset_id) ?? [];
               const visual = sameFace && front ? photoFor(p.asset) : undefined;
-              const connectedPorts = sameFace ? ports.filter(port => leds.connected.has(port.id) || (showCords && cordPorts.has(port.id))) : [];
+              const connectedPorts = sameFace ? ports.filter(port => focus.has(port.id) || leds.connected.has(port.id) || (showCords && cordPorts.has(port.id))) : [];
               const panelPorts = rackPanelPorts(visual, ports);
               const calibratedIds = new Set(panelPorts.map(({ port }) => port.id));
               return <button type="button" key={p.asset_id} className="rack-cabinet-device"
                 data-rack-device-id={p.asset_id} aria-pressed={selectedAssetId === p.asset_id}
+                data-rack-muted={focus.size > 0 && (!sameFace || !ports.some(port => focus.has(port.id)))}
                 data-rack-peer={sameFace && peerAssetId === p.asset_id} data-opposite={!sameFace} data-half={p.height < 1} data-olt-reference={Boolean(visual?.panel && !visual.has_image)}
                 style={{ top: topFor(unit, p.height), height: p.height * unitHeight, '--rack-device-height': `${p.height * unitHeight}px` } as CSSProperties}
                 title={`${p.asset.code} · ${description}${(visual?.panel || visual?.networkPanel || visual?.auxiliaryPanel) && !visual.has_image ? ' · imagem de referência' : ''}`} onClick={() => onSelect(p.asset_id)}
@@ -212,7 +214,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                       const label = rackModuleLabel(port);
                       const led = portLedState(leds, port);
                       return <span key={port.id} className="rack-calibrated-port" data-calibrated-port={port.id}
-                        data-socket-selected={port.id === selectedPortId}
+                        data-socket-selected={port.id === selectedPortId} data-socket-focused={focus.has(port.id)} data-socket-muted={focus.size > 0 && !focus.has(port.id)}
                         title={label ? `${port.label} · módulo cadastrado: ${label}` : port.label}
                         aria-label={label ? `${port.label} · módulo cadastrado: ${label}` : port.label}
                         style={{ left: `${x}%`, top: `${y - 12}%` }}>
@@ -231,7 +233,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                   {connectedPorts.map(port => {
                     const led = portLedState(leds, port);
                     return <span key={port.id} className="rack-cabinet-port-chip" title={port.label}
-                      data-photo-fallback={calibratedIds.has(port.id) || undefined} data-socket-selected={port.id === selectedPortId}>
+                      data-photo-fallback={calibratedIds.has(port.id) || undefined} data-socket-selected={port.id === selectedPortId} data-socket-focused={focus.has(port.id)} data-socket-muted={focus.size > 0 && !focus.has(port.id)}>
                       <i className="rack-cabinet-jack" data-cabinet-socket={port.id} aria-hidden="true" />
                       <b>{port.label}</b>{led && <PortLed state={led} label={port.label} portId={port.id}
                         activity={Boolean(animate) && portHasTraffic(leds, port)} />}
@@ -246,7 +248,7 @@ export function RackCabinet({ data, rack, placements, units, start, descending, 
                 </span>
               </button>;
             })}
-            {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} selectedLinkId={selectedLinkId} flows={flows} animate={animate} onFlow={onFlow} />}
+            {panel && showCords && cords.length > 0 && <CabinetCords panel={panel} cords={cords} height={pixels} selectedLinkId={selectedLinkId} focus={focus.size > 0} flows={flows} animate={animate} onFlow={onFlow} />}
           </div>
           <div className="rack-cabinet-organizer rack-cabinet-rail rack-cabinet-rail-right" aria-hidden="true">
             {units.map(unit => <span key={unit}>U{u(unit)}</span>)}

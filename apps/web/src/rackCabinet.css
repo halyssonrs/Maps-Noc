@@ -241,3 +241,6 @@
 .rack-qsfp-module:not([data-duplex-lc="true"])::after { content: ""; width: 56%; height: 35%; background: #172833; }
 .rack-calibrated-jack { position: absolute; width: 2px; height: 2px; left: calc(50% - 1px); top: calc(50% - 1px); }
 .rack-calibrated-port .port-live-led { position: absolute; left: 100%; top: calc(50% - 2px); width: 4px; height: 4px; }
+.rack-cabinet-device[data-rack-muted="true"]:not(:hover, :focus-visible) { opacity: .32; }
+.rack-cabinet-device [data-socket-muted="true"] { opacity: .44; }
+.rack-cabinet-device [data-socket-focused="true"] { outline: 1px solid #ffe39d; outline-offset: 1px; }

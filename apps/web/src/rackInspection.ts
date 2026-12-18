@@ -43,7 +43,16 @@ export function rackInspection(data: Inventory, placements: RackPlacement[]) {
       const medium = link.cord_model_name || (link.kind === 'fiber'
         ? cable && fiber ? `${cable.code} · fibra ${fiber.strand}` : 'Fibra cadastrada'
         : ports.get(portId)?.kind === 'ethernet' ? 'Cabo Ethernet cadastrado' : 'Jumper cadastrado');
-      return { id: link.id, peer, device, face, medium: rx ? `${medium} · RX ${rx.label}` : medium };
+      const tx = ports.get(upstreamIsPanel ? link.upstream_port_id : link.downstream_port_id);
+      const endpointIds = [link.upstream_port_id, link.downstream_port_id];
+      // Show and highlight both duplex positions only when they belong to the
+      // same destination panel; never turn malformed data into a drawn branch.
+      const duplex = rx && tx && rx.id !== tx.id && rx.asset_id === tx.asset_id
+        && rx.editor_fiber_id == null && tx.editor_fiber_id == null
+        && rx.id !== link.upstream_port_id && rx.id !== link.downstream_port_id
+        ? { tx, rx } : undefined;
+      if (duplex) endpointIds.push(duplex.rx.id);
+      return { id: link.id, peer, device, face, endpointIds, duplex, medium };
     });
   }
   return { byAsset, linksFor };

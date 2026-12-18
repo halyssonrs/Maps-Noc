@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { occupiedRackUnits, rackMounts } from '../src/rackMounts';
 import { rackInspection } from '../src/rackInspection';
 import { center } from '../src/data';
 import type { Asset, Inventory, Port } from '../src/inventory';
@@ -46,10 +47,10 @@ test('modelo filtra passagens internas e conhece faces das duas pontas por ID', 
   expect(view.linksFor(18).map(row => [row.id, row.face, row.peer?.id])).toEqual([[34, null, 15]]);
 });
 
-async function openRack(page: Page) {
+async function openRack(page: Page, fixture = inventory) {
   let mutations = 0;
   page.on('request', request => { if (/\/api\/v1\/inventory/.test(request.url()) && request.method() !== 'GET') mutations++; });
-  await page.route('**/api/v1/inventory', route => route.fulfill({ json: inventory }));
+  await page.route('**/api/v1/inventory', route => route.fulfill({ json: fixture }));
   await page.route('**/api/v1/monitoring/port-states?*', route => route.fulfill({ json: { mode: null, ports: [] } }));
   await page.routeWebSocket('**/api/v1/noc/stream', socket => socket.close());
   await page.goto('/');
@@ -98,5 +99,68 @@ test('usa a montagem traseira documentada para inspecionar outra ponta no celula
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(391);
   await rear.getByRole('button', { name: 'Ver outra ponta na frente' }).click();
   await expect(front.getByRole('button', { name: 'Inspecionar PON 02' })).toHaveAttribute('aria-pressed', 'true');
+  expect(writes()).toBe(0);
+});
+
+
+test('ocupação une intervalos das duas faces e ignora posições inválidas', () => {
+  const rack = inventory.assets[0];
+  const original = inventory.rack_placements![0];
+  const rows = rackMounts(inventory, [rack]).get(rack.id)!;
+  expect(occupiedRackUnits(rows, 8, 1)).toBe(3);
+  expect(occupiedRackUnits([...rows,
+    { ...original, unit: 6, face: 'rear' },
+    { ...original, unit: 6.5, height: 1, face: 'rear' },
+    { ...original, unit: 7, height: 0 },
+    { ...original, unit: 9, height: 2 },
+    { ...original, unit: null },
+  ], 8, 1)).toBe(3.5);
+});
+
+test('vê seis racks, amplia a referência e segue um duplex até outro rack sem escrever', async ({ page }, testInfo) => {
+  const racks = Array.from({ length: 5 }, (_, i) => ({
+    ...asset(20 + i, ['RACK-ÓPTICO', 'RACK-B', 'RACK-C', 'RACK-D', 'RACK-VAZIO'][i], 'rack'), slot_count: 12,
+  }));
+  const fixture: Inventory = {
+    ...inventory,
+    assets: [...inventory.assets.map(a => a.id === 4 ? { ...a, vendor: 'Huawei', model: 'S6730-H24X6C' } : a),
+      ...racks, asset(25, 'DIO-DUPLEX', 'dio'), { ...asset(26, 'MÓDULO-LOCAL', 'equipment'), mount_id: 21, slot: 2 }],
+    ports: [...inventory.ports, port(50, 4, 'QSFP 1'), port(51, 25, 'DIO 21'), port(52, 25, 'DIO 22')],
+    links: [...inventory.links, { id: 55, upstream_port_id: 50, downstream_port_id: 51, secondary_dio_port_id: 52,
+      kind: 'patch', fiber_id: null, notes: '', cord_model_name: 'Cordão duplex fictício' }],
+    rack_layouts: [...inventory.rack_layouts!, ...racks.map(r => ({ rack_id: r.id, start_unit: 1, descending: false }))],
+    rack_placements: [...inventory.rack_placements!,
+      { rack_id: 20, asset_id: 25, unit: 5, height: 1, face: 'rear', full_depth: true }],
+  };
+  const { rack, writes } = await openRack(page, fixture);
+  const overview = page.getByRole('region', { name: 'Visão geral dos racks' });
+  await expect(overview.getByRole('button')).toHaveCount(6);
+  await expect(overview.getByRole('button', { name: /Abrir rack RACK-LUPA/ })).toContainText('3 / 8 U ocupadas');
+  await expect(overview.getByRole('button', { name: /Abrir rack RACK-B$/ })).toContainText('1 / 12 U ocupadas');
+  await expect(overview.getByRole('button', { name: /Abrir rack RACK-VAZIO/ })).toContainText('Sem equipamentos montados');
+  if (process.env.SOUL_RACK_LENS_SCREENSHOT) await overview.screenshot({ path: testInfo.outputPath('racks-do-pop.png') });
+  await rack.getByRole('button', { name: /SW-FRENTE · NetBox/ }).click();
+  const lens = rack.getByRole('region', { name: 'Lupa de portas de SW-FRENTE' });
+  await expect(lens.locator('img[data-network-panel]')).toBeVisible();
+  await lens.getByRole('button', { name: 'Inspecionar QSFP 1' }).click();
+  await expect(lens.getByText('TX · DIO 21')).toBeVisible();
+  await expect(lens.getByText('RX · DIO 22')).toBeVisible();
+  await expect(rack.locator('[data-rack-device-id="3"]')).toHaveAttribute('data-rack-muted', 'true');
+  await expect(rack.locator('[data-rack-device-id="4"]')).toHaveAttribute('data-rack-muted', 'false');
+  if (process.env.SOUL_RACK_LENS_SCREENSHOT) await lens.screenshot({ path: testInfo.outputPath('foco-duplex.png') });
+  await lens.getByRole('button', { name: 'Abrir rack de destino · RACK-ÓPTICO' }).click();
+  const dest = rack.getByRole('region', { name: 'Lupa de portas de DIO-DUPLEX' });
+  await expect(dest.getByRole('button', { name: 'Inspecionar DIO 21' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dest.getByText('Vista traseira esquemática', { exact: false })).toBeVisible();
+  await expect(rack.locator('[data-cabinet-duplex-rx="55"]')).toHaveCount(0);
+  await expect(rack.locator('[data-rack-device-id="25"] [data-socket-focused="true"]')).toHaveCount(2);
+  await dest.getByRole('button', { name: 'Abrir rack de destino · RACK-LUPA' }).click();
+  await expect(lens.getByRole('button', { name: 'Inspecionar QSFP 1' })).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(overview.getByRole('button', { name: /Abrir rack RACK-VAZIO/ })).toBeVisible();
+  const tile = await overview.getByRole('button', { name: /Abrir rack RACK-VAZIO/ }).boundingBox();
+  expect(tile!.x + tile!.width).toBeLessThanOrEqual(391);
+  await overview.getByRole('button', { name: /Abrir rack RACK-VAZIO/ }).click();
+  await expect(rack.getByRole('region', { name: 'Vista frontal do rack' })).toBeVisible();
   expect(writes()).toBe(0);
 });

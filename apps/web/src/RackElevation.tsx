@@ -3,22 +3,22 @@ import {FlowLegend,FlowDetail} from './RackFlow';
 import { useMemo, useRef, useState } from 'react';
 import { DoorClosed, DoorOpen, RotateCcw, Server } from 'lucide-react';
 import type { EquipmentPhotoLookup } from './EquipmentPhoto';
-import type { Asset, Inventory, Port, RackLayout, RackPlacement } from './inventory';
+import type { Asset, Inventory, Port, RackLayout } from './inventory';
 import { RackWiring } from './RackWiring';
 import { RackCabinet } from './RackCabinet';
 import { PortLedLegend, type PortLeds } from './PortLed';
 import { RackPortLens } from './RackPortLens';
 import { rackFaceLabel, rackInspection, type RackFace } from './rackInspection';
 
-interface Mounted extends RackPlacement {
-  asset: Asset;
-  local?: boolean;
-}
+import { inRack, rackDimensions, type Mounted } from './rackMounts';
 
-export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds, onConfigureModule }: {
+export type RackFocus = { rackId: number; assetId: number; portId: number; linkId: number; face: RackFace };
+
+export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds, onConfigureModule, mounts, racks, initialFocus, onOpenRack }: {
+  mounts: Map<number, Mounted[]>; racks: Asset[]; initialFocus?: RackFocus; onOpenRack: (target: RackFocus) => void;
   data: Inventory; rack: Asset; layout?: RackLayout; leds: PortLeds; onConfigureModule?: (id: number) => void; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
-  const [face, setFace] = useState<RackFace>('front');
+  const [face, setFace] = useState<RackFace>(initialFocus?.face ?? 'front');
   const [mode, setMode] = useState<'3d' | '2d' | 'wiring'>('3d');
   const [turn, setTurn] = useState(-16);
   const [closed, setClosed] = useState(false);
@@ -27,32 +27,31 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
   const [flowLinkId,setFlowLinkId]=useState<number|null>(null);
   const flows=useMemo(()=>cableFlows(data,leds),[data,leds]);
   const selectedFlow=flowLinkId!==null?flows.get(flowLinkId):undefined;
-  const [lensId, setLensId] = useState<number | null>(null);
-  const [portId, setPortId] = useState<number | null>(null);
-  const [linkId, setLinkId] = useState<number | null>(null);
+  const [lensId, setLensId] = useState<number | null>(initialFocus?.assetId ?? null);
+  const [portId, setPortId] = useState<number | null>(initialFocus?.portId ?? null);
+  const [linkId, setLinkId] = useState<number | null>(initialFocus?.linkId ?? null);
   const elevation = useRef<HTMLElement>(null);
-  const height = rack.slot_count ?? rack.capacity ?? 24;
-  const start = layout?.start_unit ?? 1;
-  const descending = layout?.descending ?? false;
+  const { height, start, descending } = rackDimensions(rack, layout);
   const units = Array.from({ length: height }, (_, index) => start + (descending ? index : height - 1 - index));
-  const mounted = useMemo(() => {
-    const assets = new Map(data.assets.map(asset => [asset.id, asset]));
-    const imported = (data.rack_placements ?? []).filter(p => p.rack_id === rack.id).flatMap((p): Mounted[] => {
-      const asset = assets.get(p.asset_id);
-      return asset?.site_id === rack.site_id ? [{ ...p, asset }] : [];
-    });
-    const importedIds = new Set(imported.map(p => p.asset_id));
-    const manual = data.assets.filter(a => a.mount_id === rack.id && a.slot != null && !importedIds.has(a.id))
-      .map((asset): Mounted => ({ asset, asset_id: asset.id, rack_id: rack.id, unit: asset.slot,
-        height: asset.rack_height_u ?? 1, face: 'front', full_depth: true, local: true }));
-    return [...imported, ...manual];
-  }, [data, rack.id, rack.site_id]);
-
-  const positioned = useMemo(() => mounted.filter(p => p.unit !== null && p.height > 0 &&
-    p.unit >= start && p.unit + p.height <= start + height), [mounted, start, height]);
+  const mounted = mounts.get(rack.id);
+  const positioned = useMemo(() => (mounted ?? []).filter(p => inRack(p, height, start)), [mounted, height, start]);
+  const otherRackByAsset = useMemo(() => {
+    const layouts = new Map(data.rack_layouts?.map(row => [row.rack_id, row]));
+    const found = new Map<number, { rack: Asset; face: RackFace } | null>();
+    for (const other of racks) {
+      if (other.id === rack.id || other.site_id !== rack.site_id) continue;
+      const dims = rackDimensions(other, layouts.get(other.id));
+      for (const p of mounts.get(other.id) ?? []) {
+        if (!p.face || !inRack(p, dims.height, dims.start)) continue;
+        found.set(p.asset_id, found.has(p.asset_id) ? null : { rack: other, face: p.face });
+      }
+    }
+    for (const p of positioned) found.delete(p.asset_id);
+    return found;
+  }, [data.rack_layouts, mounts, rack.id, rack.site_id, racks, positioned]);
   const active = positioned.filter(p => p.face === face || p.full_depth);
   const positionedIds = new Set(positioned.map(p => p.asset_id));
-  const withoutSlot = mounted.filter(p => !positionedIds.has(p.asset_id));
+  const withoutSlot = (mounted ?? []).filter(p => !positionedIds.has(p.asset_id));
   const inspection = useMemo(() => rackInspection(data, positioned), [data, positioned]);
   const inspected = active.find(row => row.asset_id === lensId);
   const ports = inspected?.face === face ? inspection.byAsset.get(inspected.asset_id) ?? [] : [];
@@ -69,12 +68,12 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
   }
   function choosePort(row: Port) {
     const matches = inspection.linksFor(row.id);
-    setPortId(row.id);
+    setPortId(row.id); setShowCords(true);
     setLinkId(matches.length === 1 ? matches[0].id : null);
   }
-  function followPeer(peer: Port, next: RackFace) {
+  function followPeer(peer: Port, next: RackFace, linkId: number) {
     setFace(next); setClosed(false); setShowCords(true);
-    onSelect(peer.asset_id); setLensId(peer.asset_id); setPortId(peer.id);
+    onSelect(peer.asset_id); setLensId(peer.asset_id); setPortId(peer.id); setLinkId(linkId);
   }
   function closeLens() {
     setLensId(null); setPortId(null); setLinkId(null);
@@ -118,6 +117,8 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
           <label><input type="checkbox" checked={showCords} onChange={e => setShowCords(e.target.checked)} /> Mostrar ligações</label>
         </div>
         {!closed && inspected && inspected.face === face && <RackPortLens asset={inspected.asset} face={face}
+          visual={face === 'front' ? photoFor(inspected.asset) : undefined}
+          rackForPeer={id => otherRackByAsset.get(id)} onOtherRack={onOpenRack}
           ports={ports} selected={port} selectedLink={activeLink?.id ?? null} links={links} leds={leds} animate={animate}
           onPort={choosePort} onLink={id => { setLinkId(current => current === id ? null : id); setShowCords(true); }}
           onPeer={followPeer} onClose={closeLens} onConfigureModule={onConfigureModule} />}
@@ -127,7 +128,8 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
         </p>}
         <RackCabinet flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} data={data} rack={rack} placements={active} units={units} start={start} descending={descending}
           face={face} angled={mode === '3d'} turn={turn} closed={closed} showCords={showCords} photoFor={photoFor} onSelect={openLens} selectedAssetId={lensId}
-          selectedPortId={port?.id} selectedLinkId={activeLink?.id} peerAssetId={peerId} />
+          selectedPortId={port?.id} selectedLinkId={activeLink?.id} peerAssetId={peerId}
+          focusedPorts={port ? activeLink?.endpointIds ?? [port.id] : undefined} />
         <p className="inv-muted rack-schematic-note">Clique em um equipamento da face de montagem para inspecionar portas e cordões. Elevação proporcional ao padrão 19″ (1U = 44,45 mm). Profundidade e trajeto são ilustrativos. Em painéis calibrados, os cordões terminam nos encaixes da foto e os módulos cadastrados são ilustrados. Nos demais, as pontas seguem as portas rotuladas do esquema. Se a vista não comportar todas as pontas, abra Cabeamento para ver o trajeto completo.</p>
       </>}
     {withoutSlot.length > 0 && <div className="rack-unpositioned">

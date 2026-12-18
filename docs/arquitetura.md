@@ -1030,3 +1030,15 @@ Uma referência de família não transmite a foto de outra unidade.
 Aliases não reclassificam equipamento nem registram portas, dimensões,
 baias, placas, módulos ou telemetria. O modelo ambíguo Positivo/A10
 permanece sem correspondência até identificação na fonte.
+
+### Visão geral e inspeção de racks do POP
+
+A grade e a elevação usam a mesma resolução de montagens importadas e
+locais por ID. A ocupação usa a união dos intervalos em U já registrados,
+sem contar duas vezes intervalos coincidentes nas faces; não inclui 0U,
+posições inválidas nem equipamentos sem posição. A miniatura mostra a frente.
+O foco usa os IDs das portas e ligações persistidas, inclusive as duas
+posições de um duplex. A lupa navega para outra montagem inequívoca no mesmo
+POP, preservando porta, face e ligação selecionadas sem simular um trajeto
+entre gabinetes. A imagem da lupa é independente da grade de portas e não
+transforma conectores desenhados em portas cadastradas.

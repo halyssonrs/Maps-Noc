@@ -10,7 +10,9 @@ import { OpticalSchematic } from './CtoSchematic';
 import { popSchematic } from './popSchematic';
 import { DioPanel } from './DioPanel';
 import { externalLinks } from './dioTopology';
-import { RackElevation } from './RackElevation';
+import { RackElevation, type RackFocus } from './RackElevation';
+import { PopRackOverview } from './PopRackOverview';
+import { occupiedRackUnits, rackDimensions, rackMounts } from './rackMounts';
 import { usePortLeds, PortLed, portLedState } from './PortLed';
 import { PortDetail } from './PortDetail';
 import { createEquipmentPhotoLookup, EquipmentPhoto, NetworkPhotoReference, AuxiliaryPhotoReference } from './EquipmentPhoto';
@@ -196,9 +198,19 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
   const popAssets = useMemo(() => data.assets.filter((asset) => asset.site_id === siteId), [data, siteId]);
   const photoFor = useMemo(() => createEquipmentPhotoLookup(data.equipment_templates), [data.equipment_templates]);
   const racks = useMemo(() => popAssets.filter((asset) => asset.kind === 'rack'), [popAssets]);
+  const mounts = useMemo(() => rackMounts(data, racks), [data, racks]);
+  const rackHeading = useRef<HTMLHeadingElement>(null);
+  const [rackFocus, setRackFocus] = useState<RackFocus | undefined>();
   const activeRack = racks.find(({ id }) => id === activeRackId) ?? racks[0] ?? null;
   function selectRack(rackId: number) {
-    setActiveRackId(rackId); setSelectedAssetId(rackId); setTab('visao');
+    setRackFocus(undefined); setActiveRackId(rackId); setSelectedAssetId(rackId); setTab('visao');
+  }
+  function openRackCard(rackId: number) {
+    selectRack(rackId);
+    rackHeading.current?.focus();
+  }
+  function openRackConnection(target: RackFocus) {
+    setRackFocus(target); setActiveRackId(target.rackId); setSelectedAssetId(target.assetId); setTab('visao');
   }
   const rackText = (rack: Asset) => rack.name && rack.name !== rack.code ? `${rack.name} · ${rack.code}` : rack.code;
   const selectedAsset = popAssets.find(({ id }) => id === selectedAssetId) ?? popAssets[0] ?? null;
@@ -266,8 +278,8 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
   const path = useMemo(() => (traceStart ? findPath(data, Number(traceStart)) : null), [data, traceStart]);
   const opticalSheet = useMemo(() => tab === 'esquema' ? popSchematic(data, siteId) : null, [tab, data, siteId]);
   const netboxLayout = data.rack_layouts?.find(layout => layout.rack_id === activeRack?.id);
-  const occupiedUnits = data.assets.filter(asset => asset.mount_id === activeRack?.id && asset.slot != null)
-    .reduce((total, asset) => total + (asset.rack_height_u ?? 1), 0);
+  const dims = activeRack && rackDimensions(activeRack, netboxLayout);
+  const occupiedUnits = activeRack && dims ? occupiedRackUnits(mounts.get(activeRack.id) ?? [], dims.height, dims.start) : 0;
 
   if (!pop) {
     return <section className="pop-workspace"><div className="pop-panel"><p>POP não encontrado.</p><button type="button" onClick={onClose}>Fechar</button></div></section>;
@@ -541,9 +553,11 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
               canHighlight={id => opticalSheet.edges.some(edge => edge.id === id)} onHighlight={highlight} /><DioPanel data={data} siteId={siteId} onReload={onReload} onFusions={onDioFusions} /></>} />}
 
           {tab === 'visao' && <div className="pop-overview">
+            {racks.length > 0 && <PopRackOverview racks={racks} layouts={data.rack_layouts} mounts={mounts}
+              selected={activeRack?.id} onOpen={openRackCard} />}
             <section className="pop-rack-panel">
               <div className="pop-section-head">
-                <div><h2>{activeRack ? activeRack.code : 'Rack'}</h2><p>{activeRack ? `${activeRack.slot_count ?? activeRack.capacity ?? 0} posições${netboxLayout ? ' · elevação NetBox' : ` · ${occupiedUnits} U ocupadas`}` : 'Cadastre um rack para visualizar as posições.'}</p></div>
+                <div><h2 ref={rackHeading} tabIndex={-1}>{activeRack ? activeRack.code : 'Rack'}</h2><p>{activeRack ? `${activeRack.slot_count ?? activeRack.capacity ?? 0} posições${netboxLayout ? ' · elevação NetBox' : ` · ${occupiedUnits} U ocupadas`}` : 'Cadastre um rack para visualizar as posições.'}</p></div>
                 {activeRack && (netboxLayout ? <small className="inv-muted">Edite a montagem no NetBox</small> :
                   <button type="button" className="inv-secondary" onClick={() => openEquipment('olt', activeRack.id)}><Plus size={15} /> Equipamento no rack</button>)}
               </div>
@@ -558,7 +572,8 @@ export function PopWorkspace({ data, siteId, initialRackId, initialAssetId, expl
                 <button type="button" className="inv-secondary" onClick={() => editEquipmentIdentity(selectedAsset)}>
                   <Pencil size={14} /> Editar equipamento · {selectedAsset.code}</button>}
               {activeRack ? <RackElevation data={data} rack={activeRack} layout={netboxLayout} leds={leds} onConfigureModule={canConfigurePorts ? setDetailPort : undefined}
-                key={activeRack.id} onSelect={setSelectedAssetId} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
+                key={activeRack.id} mounts={mounts} racks={racks} initialFocus={rackFocus?.rackId === activeRack.id ? rackFocus : undefined}
+                onOpenRack={openRackConnection} onSelect={setSelectedAssetId} photoFor={photoFor} onReload={reload} /> : <div className="pop-empty"><strong>Nenhum rack neste POP</strong><p>Crie um rack para receber OLTs, switches, roteadores, servidores, DIOs, patch cords e módulos ópticos.</p><button type="button" className="inv-primary" onClick={() => openEquipment('rack')}><Plus size={16} /> Criar rack</button></div>}
             </section>
 
             <section className="pop-equipment-grid">
