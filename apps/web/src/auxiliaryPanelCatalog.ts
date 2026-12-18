@@ -1,8 +1,9 @@
 // Visual references only. No profile creates ports, changes a device role,
 // dimensions, or rack placement. Model-family-only descriptions are illustrations.
+import { extendedEquipmentPanels } from './extendedEquipmentPanels';
 import { normalizeEquipmentName } from './equipmentModelIdentity';
 
-export type AuxiliaryFace = 'converter' | 'battery' | 'camera' | 'dio' | 'equalizer' | 'rectifier' | 'organizer' | 'poe' | 'drawer' | 'wifi';
+export type AuxiliaryFace = 'converter' | 'battery' | 'camera' | 'dio' | 'equalizer' | 'rectifier' | 'organizer' | 'poe' | 'drawer' | 'wifi' | 'server' | 'modular' | 'distribution' | 'opticalShelf' | 'dvr' | 'ups' | 'patchPanel' | 'powerShelf';
 export interface AuxiliaryPanelProfile {
   vendor: string;
   model: string;
@@ -12,10 +13,18 @@ export interface AuxiliaryPanelProfile {
   aliases?: string[];
   familyOnly?: boolean;
   rating?: string;
+  /** Visual proportions only, never a source of mounted height or ports. */
+  heightHint?: number;
+  panelColor?: string;
+  caption?: string;
+  sectionCount?: number;
+  file?: string;
+  communityPath?: string;
 }
 
 const converter = 'https://algcom.com.br/produtos/conversor-dcdc-isolado-48v';
 export const auxiliaryPanelCatalog: AuxiliaryPanelProfile[] = [
+  ...extendedEquipmentPanels,
   { vendor: 'ALGcom', model: 'FC-48-12-10-ST', kinds: ['equipment'], face: 'converter', rating: '12 V / 10 A', reference: converter,
     aliases: ['FC-4812-10-ST', 'FC 48 12 10 ST', 'Conversor DC/DC Isolado ±48V para 12V/10A ALGcom FC 48 12 10 ST'] },
   { vendor: 'ALGcom', model: 'FC-48-24-05-ST', kinds: ['equipment'], face: 'converter', rating: '24 V / 5 A', reference: converter,
@@ -50,7 +59,8 @@ export const auxiliaryPanelCatalog: AuxiliaryPanelProfile[] = [
 
 const maker = (value?: string | null) => {
   const key = normalizeEquipmentName(value);
-  return key === "tp'link" ? 'tp-link' : key;
+  if (key === "tp'link") return 'tp-link';
+  return key === 'zte/ multilaser' ? 'zte/multilaser' : key;
 };
 const index = new Map<string, AuxiliaryPanelProfile | null>();
 for (const profile of auxiliaryPanelCatalog) {
@@ -69,4 +79,8 @@ for (const profile of auxiliaryPanelCatalog) {
 export function findAuxiliaryPanel(equipment: {kind: string; vendor?: string | null; model?: string | null}) {
   const profile = index.get(maker(equipment.vendor) + '\0' + normalizeEquipmentName(equipment.model));
   return profile?.kinds.includes(equipment.kind) ? profile : undefined;
+}
+
+export function auxiliaryPanelSource(profile: AuxiliaryPanelProfile) {
+  return profile.communityPath ? 'https://github.com/netbox-community/devicetype-library/blob/37ca340eaf5e14df408e64ed6e60e5a43db89e68/' + profile.communityPath : undefined;
 }

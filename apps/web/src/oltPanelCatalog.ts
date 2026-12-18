@@ -31,13 +31,14 @@ export const oltPanelCatalog: OltPanelProfile[] = [
     [2, 2, 'huawei-horizontal'], [7, 6, 'huawei-horizontal'], [15, 11, 'huawei-vertical'], [17, 11, 'huawei-vertical'],
   ] as const).map(([serviceSlots, units, style]): OltPanelProfile => ({
     vendor: 'Huawei', model: family + '-X' + serviceSlots, units, serviceSlots, style,
-    reference: family === 'MA5800' ? huawei : ea, aliases: [family + ' X' + serviceSlots],
+    reference: family === 'MA5800' ? huawei : ea, aliases: [family + ' X' + serviceSlots, ...(family === 'MA5800' && serviceSlots === 15 ?
+      ['MA5800 – X15', 'MA5800 â X15', 'MA5800 - X15'] : [])],
   }))),
   ...([['GP08', 8], ['GP16', 16], ['FL04', 4], ['FL16', 16]] as const).map(([suffix, pon]): OltPanelProfile => ({
     vendor: 'Huawei', model: 'MA5801-' + suffix, units: 1, style: 'huawei-compact', pon, reference: compact,
   })),
   { vendor: 'Huawei', model: 'MA5603T', units: 6, style: 'huawei-horizontal', serviceSlots: 6, reference: legacyHuawei },
-  { vendor: 'Huawei', model: 'MA5608T', units: 2, style: 'huawei-horizontal', serviceSlots: 2, reference: legacyHuawei },
+  { vendor: 'Huawei', model: 'MA5608T', aliases: ['Smart AX MA5608T', 'SmartAX MA5608T'], units: 2, style: 'huawei-horizontal', serviceSlots: 2, reference: legacyHuawei },
   { vendor: 'ZTE', model: 'ZXA10 C320', units: 2, style: 'zte-horizontal', serviceSlots: 2, aliases: ['C320','ZXA10-C320'], reference: 'https://www.zte.com.cn/china/about/magazine/zte-technologies/2020/4-cn/7/2.html' },
   { vendor: 'ZTE', model: 'ZXA10 C610', units: 1, style: 'zte-compact', pon: 16, aliases: ['C610','ZXA10-C610'], reference: 'https://www.zte.com.cn/global/about/news/20190624e2.html' },
   { vendor: 'ZTE', model: 'ZXA10 C620', units: 2, style: 'zte-horizontal', serviceSlots: 2, aliases: ['C620','ZXA10-C620'], reference: zte + 'c620.html', photoReference: 'https://www.zte.com.cn/content/dam/zte-site/res-www-zte-com-cn/index-resource/global/enterprise/d2/c620/ZXA10%20C620%202.png' },

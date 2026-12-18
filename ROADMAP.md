@@ -872,3 +872,10 @@ sem transformá-las em portas físicas do DIO. Sem migração.
 Preservar os vínculos por ID, importar racks vazios e homônimos de diferentes
 locais e mostrar o seletor completo no POP. A adoção automática não escolhe
 um rack local ambíguo. Sem migração.
+
+## Referências de imagem para equipamentos importados
+
+Ampliação por identidade explícita: servidores, equipamentos DWDM, energia,
+DIOs e switches. Arquivos comunitários licenciados quando disponíveis;
+ilustrações próprias para os demais. Informações insuficientes não são
+reclassificadas nem mapeadas para a foto de outro modelo. Sem migração.

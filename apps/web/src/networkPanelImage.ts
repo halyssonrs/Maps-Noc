@@ -11,12 +11,12 @@ const cache=new Map<string,string>();
 export function networkPanelImage(profile:NetworkPanelProfile){
   const old=cache.get(profile.model);if(old)return old;
   const layout=profile.layout;if(!layout)return '';
-  const compact=Boolean(layout.compact), hw=profile.vendor==='Huawei', W=compact?570:1000,H=92;
-  const color=compact?'#cbd5df':'#253039',caseFill=compact?'url(#dark)':'url(#metal)';
+  const compact=Boolean(layout.compact), hw=profile.vendor==='Huawei', dark=compact || profile.vendor==='Grandstream', W=compact?570:1000,H=92;
+  const color=dark?'#cbd5df':'#253039',caseFill=dark?'url(#dark)':'url(#metal)';
   const start=compact?18:hw?38:36,end=compact?W-18:W-(layout.lcd?190:125);
   const groups:Group[]=[
-    {name:layout.poe?'ETH / PoE':'ETH',count:layout.copper,copper:true,rows:layout.copper>16?2:1,preferred:30},
-    {name:'SFP / SFP+',count:layout.sfp,copper:false,rows:layout.sfp>16?2:1,preferred:29},
+    {name:layout.poe?'ETH / PoE':'ETH',count:layout.copper,copper:true,rows:layout.copper>16||profile.vendor==='Grandstream'?2:1,preferred:30},
+    {name:profile.vendor==='Grandstream'?'SFP 1G':'SFP / SFP+',count:layout.sfp,copper:false,rows:layout.sfp>16?2:1,preferred:29},
     {name:'SFP28',count:layout.sfp28??0,copper:false,rows:(layout.sfp28??0)>16?2:1,preferred:29},
     {name:'QSFP',count:layout.qsfp,copper:false,rows:layout.qsfp>4?2:1,preferred:48},
   ].filter(g=>g.count>0);

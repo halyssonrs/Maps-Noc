@@ -6,7 +6,7 @@ import { calibratedRackImage } from './rackPanelGeometry';
 import { fitRackPhoto } from './rackPhotoBounds';
 import { findNetworkPanel, networkPanelSource, type NetworkPanelProfile } from './networkPanelCatalog';
 import { networkPanelImage } from './networkPanelImage';
-import { findAuxiliaryPanel, type AuxiliaryPanelProfile } from './auxiliaryPanelCatalog';
+import { auxiliaryPanelSource, findAuxiliaryPanel, type AuxiliaryPanelProfile } from './auxiliaryPanelCatalog';
 import { auxiliaryPanelImage } from './auxiliaryPanelImage';
 
 const normalize = (value: string | null) => (value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
@@ -92,13 +92,8 @@ export function EquipmentPhoto({ template, className, alt = '', children, fitRac
       <NetworkFrontImage key={template.networkPanel.model} profile={template.networkPanel} className={className} alt={alt} fitRack={fitRack}>
         {children}
       </NetworkFrontImage> : template?.auxiliaryPanel ?
-      <img className={className} src={auxiliaryPanelImage(template.auxiliaryPanel)}
-        data-auxiliary-panel={template.auxiliaryPanel.model} data-panel-origin="illustration"
-        alt={alt ? alt + ' (ilustração de referência)' : ''}
-        title={template.auxiliaryPanel.vendor + ' ' + template.auxiliaryPanel.model +
-          (template.auxiliaryPanel.familyOnly ? ' · família, modelo exato não informado' : '') +
-          ' · ilustração de referência, não é o painel instalado'}
-        loading="lazy" decoding="async" draggable={false} /> : children;
+      <AuxFrontImage key={template.auxiliaryPanel.model} profile={template.auxiliaryPanel}
+        className={className} alt={alt} fitRack={fitRack} /> : children;
   return template?.has_image && template.id != null ? <CatalogImage key={template.id} templateId={template.id} className={className} alt={alt} fitRack={fitRack}>
     {fallback}
   </CatalogImage> : fallback;
@@ -139,7 +134,22 @@ export function NetworkPhotoReference({panel}:{panel:NetworkPanelProfile}){
     <a href={panel.reference} target="_blank" rel="noopener noreferrer">Ficha do fabricante</a></>;
 }
 
+function AuxFrontImage({profile,className,alt,fitRack}:{profile:AuxiliaryPanelProfile;className:string;alt:string;fitRack:boolean}) {
+  const [failed,setFailed]=useState(false);
+  const file = failed ? undefined : profile.file;
+  return <img className={className} src={file ? import.meta.env.BASE_URL+'equipment-panels/auxiliary/'+file : auxiliaryPanelImage(profile)}
+    data-auxiliary-panel={profile.model} data-panel-origin={file ? 'community' : 'illustration'}
+    alt={alt ? alt + ' (referência visual)' : ''}
+    title={profile.vendor + ' ' + profile.model + (profile.familyOnly ?
+      ' · família, revisão exata não informada' : ' · referência visual, a configuração instalada pode variar')}
+    loading="lazy" decoding="async" draggable={false}
+    onLoad={fitRack && file ? e => fitRackPhoto(e.currentTarget) : undefined}
+    onError={file ? () => setFailed(true) : undefined} />;
+}
+
 export function AuxiliaryPhotoReference({panel}: {panel: AuxiliaryPanelProfile}) {
+  const upstream=auxiliaryPanelSource(panel);
   return <>{panel.familyOnly ? 'Família de equipamento, versão não especificada. ' : ''}
+    {upstream && <><a href={upstream} target="_blank" rel="noopener noreferrer">Imagem NetBox Community (CC0)</a> · </>}
     <a href={panel.reference} target="_blank" rel="noopener noreferrer">Imagem e referência técnica</a></>;
 }

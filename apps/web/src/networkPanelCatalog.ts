@@ -2,7 +2,7 @@ import { visualModelKeys } from './equipmentModelIdentity';
 // Device front elevations: exact identities, bundled CC0 community images
 // when available; original reference artwork for the remaining models.
 export interface NetworkPanelProfile {
-  vendor: 'Huawei' | 'MikroTik';
+  vendor: 'Huawei' | 'MikroTik' | 'Grandstream';
   model: string;
   kind: 'switch' | 'router';
   units: number | null; // null: desktop/chassis mounting kit not assumed
@@ -35,6 +35,10 @@ const hw=(model:string,slug:string,url:string,aliases:string[]=[])=>actual('Huaw
 const hd=(model:string,reference:string,sfp:number,qsfp:number,sfp28=0)=>drawing('Huawei',model,'switch',reference,{copper:0,sfp,qsfp,sfp28},1,['CloudEngine '+model,'Huawei '+model]);
 const md=(model:string,reference:string,copper:number,sfp:number,qsfp:number,lcd=false,kind:NetworkPanelProfile['kind']='router',units:number|null=1,extra:Partial<Layout>={})=>drawing('MikroTik',model,kind,reference,{copper,sfp,qsfp,lcd,...extra},units);
 export const networkPanelCatalog:NetworkPanelProfile[]=[
+  drawing('Grandstream','GWN7802P','switch','https://documentation.grandstream.com/knowledge-base/gwn780x-series-technical-specifications',
+    {copper:16,sfp:2,qsfp:0,poe:true},1,
+    ['Switch Gerenciável Grandstream Layer, 2 Portas Plus + POE 40Gbps, 16 Portas, preto - GWN7802P',
+      'Switch GerenciÃ¡vel Grandstream Layer, 2 Portas Plus + POE 40Gbps, 16 Portas, preto - GWN7802P']),
   // Confirmed descriptive NetBox alias for this exact chassis. Do not strip
   // arbitrary speed/revision suffixes from other models.
   hw('S6730-H24X6C','s6730-h24x6c',hwH,['Switch Huawei CloudEngine S6730-H24X6C 100GB']),
@@ -71,11 +75,13 @@ export const networkPanelCatalog:NetworkPanelProfile[]=[
   md('CCR1016-12G',mtRouter,12,0,0,true),
   md('CCR1036-12G-4S','https://mikrotik.com/product/CCR1036-12G-4S-149',12,4,0,true),
   md('CCR1036-12G-4S-EM','https://mikrotik.com/product/CCR1036-12G-4S-EM',12,4,0,true),
-  md('CCR1036-8G-2S+',mtRouter,8,2,0,true),
+  md('CCR1036-8G-2S+','https://mikrotik.com/product/CCR1036-8G-2Splus',8,2,0,true),
   md('CCR1036-8G-2S+EM',mtRouter,8,2,0,true),
   md('CCR1072-1G-8S+',mtRouter,1,8,0,true),
   md('CRS326-24S+2Q+RM','https://mikrotik.com/product/crs326_24s_2q_rm',1,24,2,false,'switch'),
-  md('CRS354-48G-4S+2Q+RM','https://mikrotik.com/product/crs354_48g_4splus2qplusrm',48,4,2,false,'switch'),
+  md('CRS226-24G-2S+RM','https://mikrotik.com/product/CRS226-24G-2SplusRM',24,2,0,true,'switch'),
+  drawing('MikroTik','CRS354-48G-4S+2Q+RM','switch','https://mikrotik.com/product/crs354_48g_4splus2qplusrm',
+    {copper:48,sfp:4,qsfp:2},1,['CRS354-48G-4S+2Q-RM']),
   md('CRS354-48P-4S+2Q+RM',mtSwitch,48,4,2,false,'switch',1,{poe:true}),
   drawing('MikroTik','CRS518-16XS-2XQ-RM','switch','https://mikrotik.com/product/crs518_16xs_2xq',{copper:1,sfp:0,qsfp:2,sfp28:16},1,['CRS518-16XS-2XQ']),
   md('RB3011UiAS-RM',mtRouter,10,1,0,true),

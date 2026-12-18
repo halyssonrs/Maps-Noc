@@ -60,7 +60,7 @@ export function auxiliaryPanelImage(p: AuxiliaryPanelProfile) {
       w=410; h=248;
       body=r(30,35,350,205,'#20282f','#59636b',10)+r(19,20,372,40,'url(#silver)','#454e54',7)+
         r(48,8,32,23,'#8f3434','#883030',4)+r(330,8,32,23,'#434e54','#838d91',4)+
-        r(61,83,288,106,'#18364e','#73848d',6)+t(84,119,'MOURA',29)+t(84,150,'NOBREAK · 12MN105',18)+t(84,178,p.rating!,18);
+        r(61,83,288,106,p.panelColor ?? '#18364e','#73848d',6)+t(84,119,p.vendor.toUpperCase(),29)+t(84,150,p.model,18)+t(84,178,p.rating ?? '',18);
       break;
     case 'camera':
       w=460;h=242;
@@ -75,6 +75,69 @@ export function auxiliaryPanelImage(p: AuxiliaryPanelProfile) {
         [60,277].map(x=>Array.from({length:6},(_,i)=>c(x+i*18,119,5,'#59636a','#a4a9ad')).join('')).join('')+
         r(63,145,314,31,'#242c32','#6c777e',4)+t(143,165,'BALANCEADOR',13);
       break;
+    case 'server': {
+      h=92*(p.heightHint ?? 1);
+      // A bezel illustration avoids indicating the installed drive count.
+      body=frame(h)+r(37,10,926,h-20,'#181f26','#67727d',4)+
+        r(49,15,902,h-30,'url(#mesh)','#6a7178',2)+
+        r(82,h/2-18,230,36,'#222930','#687681',2)+c(100,h/2,7,'#a3afb9')+
+        t(117,h/2+5,p.model,17)+r(918,16,25,h-32,'#212c35','#73808b',2);
+      break;
+    }
+    case 'modular': {
+      h=92*(p.heightHint ?? 2);
+      const count=p.sectionCount ?? 3, panelW=880/count;
+      body=frame(h)+r(39,15,922,h-30,'url(#silver)','#66747e',2)+r(49,23,902,h-46,'#222930','#4e5c64',2)+
+        Array.from({length:count},(_,i)=>{
+          const x=60+i*panelW;
+          return r(x,30,panelW-5,h-60,'url(#metal)','#667581',2)+
+            r(x+8,34,panelW-21,h-68,'url(#mesh)')+r(x+10,h-45,panelW-25,5,'#798994', '#2b333b',2);
+        }).join('')+r(62,38,Math.min(565,60+p.model.length*10),46,'#1b252d','#687888',2)+
+        t(76,60,p.model,17)+t(76,76,p.caption ?? p.vendor,11,'#a8bfce');
+      break;
+    }
+    case 'distribution':
+    case 'powerShelf': {
+      h=92*(p.heightHint ?? 2);
+      body=frame(h)+r(39,12,922,h-24,p.face==='distribution'?'url(#silver)':'url(#metal)','#67737d',3)+
+        r(57,24,875,h-48,'#2d343b','#909ba4',3)+r(66,33,413,h-66,'#1e262c','#63737e',2)+
+        t(88,60,p.model,19)+t(88,78,p.caption ?? '',11,'#b5c9d8')+
+        r(505,34,403,h-68,p.face==='distribution'?'#414e57':'url(#mesh)','#667681',3)+
+        r(857,43,32,h-87,'#7a848b','#30383e',3);
+      break;
+    }
+    case 'opticalShelf': {
+      h=92*(p.heightHint ?? 1);
+      const count=p.sectionCount ?? 1, H=(h-18)/count;
+      body=frame(h)+Array.from({length:count},(_,i)=>{
+        const y=9+i*H;
+        return r(40,y,920,H-2,'#242d35','#697785',2)+r(60,y+8,880,H-18,'#1b242b','#4e5c63',2)+
+          r(72,y+13,34,H-29,'#66717a','#333d44',2)+r(894,y+13,34,H-29,'#66717a','#333d44',2)+
+          t(124,y+H/2+6,i===0?p.model:p.caption ?? '',16,'#cee0e8');
+      }).join('');
+      break;
+    }
+    case 'dvr':
+      w=650;h=118;
+      body=r(12,16,626,88,'url(#metal)','#65747c',6)+r(37,40,567,37,'#20282e','#515d65',4)+
+        t(55,63,p.vendor,17)+t(264,62,p.model,14)+r(544,47,43,19,'#101719','#58666e',3);
+      break;
+    case 'ups':
+      h=92*(p.heightHint ?? 2);
+      body=frame(h)+r(41,12,918,h-24,'#263139','#626d78',4)+
+        r(58,24,601,h-48,'url(#mesh)','#697782',5)+
+        r(678,24,249,h-48,'#323e49','#697987',5)+
+        r(696,38,132,47,'#182429','#82939d',3)+c(864,60,12,'#526470','#8396a4')+
+        t(701,h-41,p.caption ?? p.model,12);
+      break;
+    case 'patchPanel': {
+      const count=p.sectionCount ?? 12;
+      const rows=p.familyOnly ? 1 : 2;
+      body=frame(h)+r(39,9,922,74,'#303941','#717f89',3)+t(55,27,p.caption ?? p.model,13)+
+        Array.from({length:rows},(_,row)=>Array.from({length:count},(_,i)=>socket(53+i*66,34+row*22,48,17)).join('')).join('')+
+        (rows===2 ? t(862,46,'LAN',10)+t(862,68,'PoE',10) : '');
+      break;
+    }
     case 'wifi':
       w=450;h=164;
       body=r(46,9,14,100,'url(#white)','#a0aeb7',7)+r(390,9,14,100,'url(#white)','#a0aeb7',7)+
@@ -85,7 +148,7 @@ export function auxiliaryPanelImage(p: AuxiliaryPanelProfile) {
   const footer = p.familyOnly ? 'FAMÍLIA · REF. VISUAL' : 'REF. VISUAL';
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
     <title>${esc(p.vendor+' '+p.model)} · ${esc(footer)}; sem estado operacional</title>
-    <defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#59636b"/><stop offset=".3" stop-color="#303942"/><stop offset="1" stop-color="#1a222a"/></linearGradient>
+    <defs><pattern id="mesh" width="10" height="8" patternUnits="userSpaceOnUse"><rect width="10" height="8" fill="#39424b"/><circle cx="3" cy="3" r="1.8" fill="#171f26"/><circle cx="8" cy="7" r="1.8" fill="#171f26"/></pattern><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#59636b"/><stop offset=".3" stop-color="#303942"/><stop offset="1" stop-color="#1a222a"/></linearGradient>
     <linearGradient id="silver" x2="0" y2="1"><stop stop-color="#e0e4e6"/><stop offset="1" stop-color="#8a969e"/></linearGradient>
     <linearGradient id="white" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#c3cbd0"/></linearGradient></defs>
     ${body}</svg>`;

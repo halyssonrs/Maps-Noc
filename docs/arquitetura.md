@@ -1018,3 +1018,15 @@ diferente. A adoção por nome/código só ocorre com uma correspondência local
 livre e exclusiva no POP; ambiguidades permanecem na prévia. Racks não
 dependem da presença de equipamentos para compor a importação. A interface
 lista toda a coleção do POP, mas renderiza apenas o rack selecionado.
+
+### Referências visuais de servidores, energia e transporte
+
+`extendedEquipmentPanels.ts` amplia o catálogo auxiliar com aliases exatos.
+`EquipmentPhoto` continua priorizando foto cadastrada; em seguida usa a
+foto comunitária local, quando houver, ou a ilustração original. Os WebP
+Dell R440/R540 vêm da edição CC0 da NetBox Community, com hashes em
+[auxiliary-front-images.json](third-party/auxiliary-front-images.json).
+Uma referência de família não transmite a foto de outra unidade.
+Aliases não reclassificam equipamento nem registram portas, dimensões,
+baias, placas, módulos ou telemetria. O modelo ambíguo Positivo/A10
+permanece sem correspondência até identificação na fonte.

@@ -1,0 +1,28 @@
+{
+  "project": "https://github.com/netbox-community/devicetype-library",
+  "commit": "37ca340eaf5e14df408e64ed6e60e5a43db89e68",
+  "license": "CC0-1.0",
+  "preparation": "Converted to WebP quality 90; no added ports or live indicators. Front views are examples, not installed bay configurations.",
+  "images": [
+    {
+      "file": "dell-poweredge-r440.webp",
+      "source": "elevation-images/Dell/dell-poweredge-r440.front.png",
+      "upstream_sha256": "9171107ab5ad9a69554f55e4428397fdb7f6c9c84df6f469422781d0192b285b",
+      "derived_sha256": "733c2f9e48ea68887b6d95e8beeaf0f6385baf4c71af61244bfac44cad08227d",
+      "size": [
+        850,
+        71
+      ]
+    },
+    {
+      "file": "dell-poweredge-r540.webp",
+      "source": "elevation-images/Dell/dell-poweredge-r540.front.jpg",
+      "upstream_sha256": "7ea94ff5d2f8f257cc450aac4cfbb91fd9e44814ca95ef39c8ece2fea714b675",
+      "derived_sha256": "deb581f9dfb7538edd96c96be7d76d5802215df42ce2fa3e4cd052b23b3f1cda",
+      "size": [
+        1056,
+        193
+      ]
+    }
+  ]
+}

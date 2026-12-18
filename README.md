@@ -1256,3 +1256,11 @@ NetBox, e o código local distingue os registros. Em **Visão do rack**, use
 aplique uma nova prévia com **Racks** habilitado; não é necessário excluir
 o rack existente. Alturas incompatíveis ou vínculos locais ambíguos
 continuam na prévia para revisão.
+
+Os modelos importados com fabricante e identificação reconhecidos ganham
+painel automaticamente, sem reimportar. As referências incluem Dell
+PowerEdge, Huawei NetEngine e OptiXtrans, Grandstream GWN7802P e equipamentos
+de energia, DIO e DWDM. Diferencie **foto de referência**, **ilustração de
+modelo** e **ilustração de família**: nenhuma delas indica as placas ou
+portas instaladas. Quando disponíveis, fotos próprias do catálogo mantêm
+prioridade. Sem atualização na API ou migração de banco.
