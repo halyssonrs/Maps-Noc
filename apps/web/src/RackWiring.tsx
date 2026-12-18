@@ -5,6 +5,8 @@ import { Cable, Check, Server, X } from 'lucide-react';
 import { EquipmentPhoto, type EquipmentPhotoLookup } from './EquipmentPhoto';
 import { inventoryTitles, matchesModel, requestInventory, type Asset, type Inventory, type Port } from './inventory';
 import { PortLed, portLedState, portHasTraffic, ledLabels, type PortLeds } from './PortLed';
+import { RackCableEnds, type RackEndpointPosition } from './RackCableEnds';
+import { describeRackCable } from './rackInspection';
 import { dioPosition, isOpticalDio } from './dioTopology';
 import { cableEndpoint, cordCompatible, hasCopperModule, isCableModel } from './cabling';
 import { rackPortPair, isRackInternalPassThrough, type RackMedium } from './rackPortCompatibility';
@@ -13,7 +15,9 @@ type Device = { asset: Asset; unit: number | null; height: number };
 type Anchor = { x: number; y: number };
 type Medium = RackMedium;
 
-export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule, flows, animate, onFlow, onDioPorts }: {
+export function RackWiring({ data, devices, front, photoFor, onReload, leds, onConfigureModule, flows, animate, onFlow, onDioPorts, placement, onTracePort }: {
+  onTracePort?: (portId: number) => void;
+  placement?: (id: number) => RackEndpointPosition | null | undefined;
   onDioPorts?: (id: number) => void;
   data: Inventory; devices: Device[]; leds: PortLeds; flows?:Map<number,Flow>; animate?:boolean; onFlow?:(id:number)=>void; onConfigureModule?: (id: number) => void; front: boolean; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
 }) {
@@ -256,9 +260,10 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
         {palette.filter(entry => entry.path).map(({ link, path, rxPath, activeId }) => {
           const flow=flows?.get(link.id);
           const branches = link.secondary_dio_port_id == null ? undefined : duplexBranches(flow, activeId === link.upstream_port_id);
+          const selectedLink = [link.upstream_port_id, link.downstream_port_id, link.secondary_dio_port_id].includes(inspectedId);
           return <g key={link.id}><path d={path} data-wire-link={link.id} data-flow-state={flow?.state}
-            data-active={link.upstream_port_id === inspectedId || link.downstream_port_id === inspectedId}/>
-            {rxPath && <path d={rxPath} data-duplex-rx={link.id} data-flow-state={flow?.state} data-active={link.secondary_dio_port_id === inspectedId}/>}
+            data-active={selectedLink}/>
+            {rxPath && <path d={rxPath} data-duplex-rx={link.id} data-flow-state={flow?.state} data-active={selectedLink}/>}
             <FlowPulses flow={branches?.tx ?? flow} d={path} enabled={Boolean(animate)}/>
             {rxPath && <FlowPulses flow={branches?.rx} d={rxPath} enabled={Boolean(animate)}/>}
             {flow&&onFlow&&<path d={path} data-flow-hit={link.id} role="button" tabIndex={0}
@@ -271,6 +276,8 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
     </div> : <p className="rack-wire-note">Nenhum equipamento com posição nesta face do rack.</p>}
     {rackLinks.length > drawable.length && <p className="rack-wire-note">Ligações para outra face ou outro equipamento aparecem nos detalhes da porta, sem desenhar um trajeto presumido.</p>}
     {inspected && <div className="rack-wire-info">
+      {onTracePort && inspected.kind !== 'ethernet' && !hasCopperModule(inspected) &&
+        <button type="button" className="inv-secondary" onClick={() => onTracePort(inspected.id)}>Rastrear porta no mapa</button>}
       <strong>{label(inspected)}{hasCopperModule(inspected) ? ' · RJ45' : inspected.connector ? ` · ${inspected.connector}` : ''}</strong>
       {(['olt','switch','router','server','equipment'].includes(assetById.get(inspected.asset_id)?.kind ?? '') &&
         (inspected.kind === 'pon' || inspected.kind === 'optical')) && <>
@@ -290,7 +297,8 @@ export function RackWiring({ data, devices, front, photoFor, onReload, leds, onC
         const incomplete = !rx && link.cord_template_id != null &&
           models.some(m => m.id === link.cord_template_id && m.cabling?.form === 'DUPLEX') &&
           Boolean(first && isPanel(first) || last && isPanel(last));
-        return <li key={link.id}>{label(peer)}{rx && ` · RX: ${label(rx)}`}{incomplete && ' · Duplex antigo: RX não documentado'} · {link.cord_model_name ?? (link.kind === 'fiber' ? 'Fibra cadastrada' : inspected.kind === 'ethernet' ? 'Cabo Ethernet' : 'Jumper registrado')}</li>;
+        return <li key={link.id}>{!placement && label(peer)}{incomplete && ' · Duplex antigo: RX não documentado'} {link.cord_model_name ?? (link.kind === 'fiber' ? 'Fibra cadastrada' : inspected.kind === 'ethernet' ? 'Cabo Ethernet' : 'Jumper registrado')}
+          {placement && <RackCableEnds ends={describeRackCable(link, portById, assetById)} placement={placement} />}</li>;
       })}</ul> : <p>Sem ligação registrada.</p>}
     </div>}
     {from && <div className="rack-wire-confirm">

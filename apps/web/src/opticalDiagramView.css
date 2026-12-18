@@ -23,3 +23,14 @@
   .cable-trace li[data-continuity="documented"] { animation: optical-route-focus 1.8s ease-in-out infinite alternate; }
   @keyframes optical-route-focus { to { border-inline-start-color: transparent; } }
 }
+.splice-fiber-focus { display:inline-flex; align-items:center; gap:.3rem; font:inherit; color:inherit; background:transparent; border:1px solid transparent; border-radius:.25rem; padding:.12rem .22rem; text-align:left; cursor:pointer; }
+.splice-fiber-focus:hover,.splice-fiber-focus:focus-visible,.splice-fiber-focus[aria-pressed="true"] { border-color:#73dce4; }
+.local-fiber-summary { font-size:.82rem; border-inline-start:3px solid #278394; padding:.3rem .5rem; }
+.local-fiber-summary p,.local-fiber-summary ul { margin:.25rem 0; }
+.local-fiber-summary li[data-gap="true"] { border-inline-start:2px dashed #bd853b; padding-inline-start:.35rem; }
+.cto-sheet-fiber-select { cursor:pointer; }
+.cto-sheet-fiber-select:hover .port-label { text-decoration:underline; }
+.splice-terminal[data-route-gap="true"] { box-shadow: inset 3px 0 0 #dfa443; }
+.cto-sheet-svg [data-active-port="true"][data-route-gap="true"] .cto-sheet-jack { stroke:#955309; stroke-dasharray:2 1; }
+.cto-sheet-paper > .local-fiber-summary { margin:.55rem 1.1rem; background:#f0f6f6; border-radius:.3rem; }
+.cto-sheet-paper > .local-fiber-summary + button { margin:0 1.1rem .55rem; }

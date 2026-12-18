@@ -2,6 +2,7 @@ import {cableFlows} from './rackFlowModel';
 import {FlowLegend,FlowDetail} from './RackFlow';
 import { useMemo, useRef, useState } from 'react';
 import { DoorClosed, DoorOpen, RotateCcw, Server } from 'lucide-react';
+import type { RackEndpointPosition } from './RackCableEnds';
 import type { EquipmentPhotoLookup } from './EquipmentPhoto';
 import type { Asset, Inventory, Port, RackLayout } from './inventory';
 import { RackWiring } from './RackWiring';
@@ -15,7 +16,8 @@ import { inRack, rackDimensions, type Mounted } from './rackMounts';
 
 export type RackFocus = { rackId: number; assetId: number; portId: number; linkId: number; face: RackFace };
 
-export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds, onConfigureModule, mounts, racks, initialFocus, onOpenRack, onDioPorts }: {
+export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload, leds, onConfigureModule, mounts, racks, initialFocus, onOpenRack, onDioPorts, onTracePort }: {
+  onTracePort?: (portId: number) => void;
   onDioPorts: (id: number) => void;
   mounts: Map<number, Mounted[]>; racks: Asset[]; initialFocus?: RackFocus; onOpenRack: (target: RackFocus) => void;
   data: Inventory; rack: Asset; layout?: RackLayout; leds: PortLeds; onConfigureModule?: (id: number) => void; onSelect: (id: number) => void; photoFor: EquipmentPhotoLookup; onReload: () => Promise<void>;
@@ -51,6 +53,16 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
     for (const p of positioned) found.delete(p.asset_id);
     return found;
   }, [data.rack_layouts, mounts, rack.id, rack.site_id, racks, positioned]);
+  const positions = useMemo(() => {
+    const result = new Map<number, RackEndpointPosition | null>();
+    for (const cabinet of racks) {
+      for (const p of mounts.get(cabinet.id) ?? []) {
+        result.set(p.asset_id, result.has(p.asset_id) ? null : { rack: cabinet, unit: p.unit, face: p.face });
+      }
+    }
+    return result;
+  }, [racks, mounts]);
+  const placement = (id: number) => positions.get(id);
   const active = positioned.filter(p => p.face === face || p.full_depth);
   const positionedIds = new Set(positioned.map(p => p.asset_id));
   const withoutSlot = (mounted ?? []).filter(p => !positionedIds.has(p.asset_id));
@@ -109,7 +121,7 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
     <PortLedLegend mode={leds.mode} />
     <FlowLegend enabled={animate} onChange={setAnimate}/>
     {selectedFlow&&<FlowDetail flow={selectedFlow} onClose={()=>setFlowLinkId(null)}/>}
-    {mode === 'wiring' ? <RackWiring onDioPorts={onDioPorts} flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} onConfigureModule={onConfigureModule} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
+    {mode === 'wiring' ? <RackWiring onTracePort={onTracePort} placement={placement} onDioPorts={onDioPorts} flows={flows} animate={animate} onFlow={setFlowLinkId} leds={leds} onConfigureModule={onConfigureModule} key={face} data={data} front={face === 'front'} photoFor={photoFor} onReload={onReload}
       devices={active.filter(p => p.face === face).sort((a, b) => descending ? a.unit! - b.unit! : b.unit! - a.unit!)} /> :
       <>
         <div className="rack-cabinet-controls">
@@ -120,10 +132,11 @@ export function RackElevation({ data, rack, layout, onSelect, photoFor, onReload
         </div>
         {!closed && inspected && inspected.face === face && <RackPortLens asset={inspected.asset} face={face}
           visual={face === 'front' ? photoFor(inspected.asset) : undefined}
-          rackForPeer={id => otherRackByAsset.get(id)} onOtherRack={onOpenRack}
+          placement={placement} rackForPeer={id => otherRackByAsset.get(id)} onOtherRack={onOpenRack}
           ports={ports} selected={port} selectedLink={activeLink?.id ?? null} links={links} leds={leds} animate={animate}
           onPort={choosePort} onLink={id => { setLinkId(current => current === id ? null : id); setShowCords(true); }}
           onPeer={followPeer} onClose={closeLens} onConfigureModule={onConfigureModule}
+          onTracePort={onTracePort}
           onDioPorts={isOpticalDio(inspected.asset, ports) ? () => onDioPorts(inspected.asset_id) : undefined} />}
         {!closed && inspected && inspected.face && inspected.face !== face && <p className="rack-lens-opposite inv-muted">
           {inspected.asset.code} ocupa U nesta face por profundidade total. Portas na face de montagem.

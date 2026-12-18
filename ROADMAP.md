@@ -898,3 +898,9 @@ existentes. Não configura equipamentos ou monitoração externa.
 
 - Usar as fotos do catálogo por identidade exata, sem depender do POP ou de o tipo importado ter foto própria.
 - Preparar posições ópticas frente/traseira pelo rack, com confirmação da capacidade e reaproveitamento de portas numeradas com face conhecida.
+
+### Diagnóstico óptico a partir do inventário
+
+- Identificação de pontas e fibras duplex no rack; inspeção do DIO existente sem reimportação.
+- Destaque direcionado nas caixas, contorno no mapa por rota e investigação de trecho por OTDR sem preencher lacunas por suposição.
+- Perdas discriminadas no caminho GPON e leitura RX da ONU separada da estimativa. A validação em campo de metragens, ligações e telemetria continua necessária.

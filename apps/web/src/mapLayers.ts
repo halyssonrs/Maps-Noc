@@ -260,7 +260,17 @@ export function installLayers(map: Map, clustering: boolean): void {
       'circle-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', 'potential', '#9faac2', '#ff9350'],
       'circle-opacity': .38, 'circle-stroke-width': 2, 'circle-stroke-color': ['match', ['get', 'geo_status'], 'affected', '#ff9350', 'mixed', '#f9cc74', 'potential', '#9faac2', '#ff9350'] } });
   mountRuptureLayers(map);
-  map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace', filter: ['==', ['geometry-type'], 'LineString'],
+  map.addLayer({ id: 'noc-trace-outline', type: 'line', source: 'noc-trace',
+    filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'capacity_outline'], true]],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],
+      'line-gap-width': 6, 'line-width': ['case', ['has', 'trace_seed'], 3, 2], 'line-opacity': .95 } });
+  map.addLayer({ id: 'noc-trace-color', type: 'line', source: 'noc-trace',
+    filter: ['all', ['==', ['geometry-type'], 'LineString'], ['has', 'trace_capacity_color']],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'trace_capacity_color'], 'line-width': 5 } });
+  map.addLayer({ id: 'noc-trace-line', type: 'line', source: 'noc-trace',
+    filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!', ['has', 'capacity_outline']]],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['case', ['has', 'trace_seed'], '#66eef2', '#ffe791'],
       'line-width': ['case', ['has', 'trace_seed'], 6, 4], 'line-opacity': 0.96 } });

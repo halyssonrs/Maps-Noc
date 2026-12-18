@@ -48,6 +48,7 @@ import { OpticalSandbox } from './OpticalSandbox';
 import { noFilters, sliceNoc, useNocStream, type MapState, type RecordedIncident } from './noc';
 import { InventoryPanel, type MapRegistration } from './InventoryPanel';
 import { PopWorkspace } from './PopWorkspace';
+import { indexCableTrace } from './cableTrace';
 import { inventoryScopeOptions, scopeInventory, wholeInventory } from './inventoryScope';
 import { PortDetail } from './PortDetail';
 import { StateBadge, ZabbixPanel } from './ZabbixPanel';
@@ -199,6 +200,9 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
   const [spliceFiberId, setSpliceFiberId] = useState<number>();
   const [cableView, setCableView] = useState<{ id: number; fiberId?: number; autoTrace?: boolean } | null>(null);
   const [spliceTrace, setSpliceTrace] = useState<FeatureCollection | null>(null);
+  const [tracedDownstream, setTracedDownstream] = useState<{
+    features: FeatureCollection; summary: ReturnType<ReturnType<typeof indexCableTrace>['knownDownstream']>;
+  } | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(false);
   const [radiusOpen, setRadiusOpen] = useState(false);
   const [monitoringOpen, setMonitoringOpen] = useState(false);
@@ -663,6 +667,7 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
     && !sandboxOpen && (!engineeringOpen || engineeringMinimized) && !integrationsOpen && !trashOpen
     && !popWorkspaceId && !spliceEditorId && !cableView && !portDetailId && !archiveTarget);
   const tracedFeatures = useMemo(() => spliceTrace ?? (trace ? traceGeometry(trace) : null), [trace, spliceTrace]);
+  const traceSummary = spliceTrace && tracedDownstream?.features === spliceTrace ? tracedDownstream.summary : null;
   const traceSeed = spliceTrace?.features.find(feature => feature.properties?.trace_seed)?.properties;
   const traceGaps = useMemo(() => spliceTrace?.features.flatMap(feature => feature.geometry.type === 'Point' && feature.properties?.kind === 'trace-gap'
     ? [{ label: String(feature.properties.label), reason: String(feature.properties.reason), id: Number(feature.properties.port_id),
@@ -1517,10 +1522,17 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
             </div>}
             {!ruptureActive && !splitOpen && tracedFeatures?.features.length ? <section className="trace-map-badge" aria-label="Resultado do rastreio no mapa">
               <div className="trace-map-heading">
-                <span><i /> {traceSeed ? `${traceSeed.cable} · FO ${traceSeed.strand}` : 'Caminho óptico'}</span>
+                <span><i /> {traceSeed ? `${traceSeed.cable}${traceSeed.strand != null ? ` · FO ${traceSeed.strand}` : ''}` : 'Caminho óptico'}</span>
                 <button type="button" className="plain-button" onClick={() => { setTrace(null); setSpliceTrace(null); }} aria-label="Limpar caminho óptico"><X size={14} /></button>
               </div>
               {traceSeed && <small>{String(traceSeed.trace_scope)} · caminho cadastrado</small>}
+              {traceSummary && <details className="trace-gap-list">
+                <summary>{traceSummary.ctos.length} CTO(s) e {traceSummary.customers.length} cliente(s) conhecidos a jusante</summary>
+                <ul aria-label="CTOs a jusante">{traceSummary.ctos.map(cto => <li key={cto.id}>
+                  {cto.geometry ? <button className="plain-button" type="button" onClick={() => map.current?.locate(cto.geometry!.coordinates)}>{cto.code}</button> : cto.code}
+                </li>)}</ul>
+                <ul aria-label="Clientes a jusante">{traceSummary.customers.map(customer => <li key={customer.id}>{customer.name || customer.code}</li>)}</ul>
+              </details>}
               {traceGaps.length > 0 && <details className="trace-gap-list">
                 <summary>{traceGaps.length} {traceGaps.length === 1 ? 'lacuna no cadastro' : 'lacunas no cadastro'}</summary>
                 <ul>{traceGaps.map(gap => <li key={gap.id}>
@@ -1706,6 +1718,19 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
         {popWorkspaceId && inventory && <PopWorkspace key={popWorkspaceId} data={inventory} siteId={popWorkspaceId}
           initialRackId={popFocus.rackId} initialAssetId={popFocus.assetId} explore={inspectorOpen} canConfigurePorts={role !== 'operator' && role !== 'viewer'} canEditEquipment={role !== 'viewer'}
           onDioFusions={role !== 'viewer' ? id => { setSpliceFiberId(undefined); setSpliceView('editor'); setSpliceEditorId(id); } : undefined}
+          onTracePort={portId => {
+            const index = indexCableTrace(inventory);
+            const port = index.ports.get(portId);
+            const route = index.fromPort(portId, port?.direction === 'in' ? 'both' : 'downstream');
+            if (!route?.map.features.length) {
+              setNotice({ text: 'A porta não tem um trecho ou ponto documentado para exibir no mapa.' });
+              return;
+            }
+            setTrace(null); setSpliceTrace(route.map); setTracedDownstream({ features: route.map, summary: route.downstream });
+            setPopWorkspaceId(null); setInspectorOpen(false); setInventoryOpen(false); setNocOpen(false);
+            map.current?.fit(route.map);
+          }}
+          onTraceFiber={(id, fiberId) => { setPopWorkspaceId(null); setCableView({ id, fiberId, autoTrace: true }); }}
           onClose={() => setPopWorkspaceId(null)} onReload={reloadInventory} />}
         {spliceBox && inventory && <Suspense fallback={<section className="splice-workspace"><p role="status">Carregando editor de fusões…</p></section>}>
           <SpliceEditor key={`${spliceBox.id}:${spliceFiberId ?? ''}:${spliceReloadKey}`} data={inventory} box={spliceBox} initialFiberId={spliceFiberId} initialView={spliceView}
@@ -1730,7 +1755,8 @@ export function App({ role, adminNavigation }: { role?: 'admin' | 'operator' | '
               setCableView(null); setSelection(null); setInventoryOpen(false); setNocOpen(false);
               setSpliceFiberId(fiberId); setSpliceView('editor'); setSpliceEditorId(id);
             }}
-            onMap={features => {
+            onMap={(features, downstream) => {
+              setTracedDownstream(downstream ? { features, summary: downstream } : null);
               setInspectorOpen(false);
               setCableView(null); setSelection(null); setSpliceEditorId(null); setInventoryOpen(false); setNocOpen(false);
               setTrace(null); setSpliceTrace(features); map.current?.fit(features);

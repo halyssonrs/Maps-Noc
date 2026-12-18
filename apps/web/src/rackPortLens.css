@@ -33,3 +33,10 @@
 .rack-lens-panel-schematic span { flex: 1; align-self: stretch; background: repeating-linear-gradient(90deg,#1a2430 0 3px,#57667b 3px 4px,#2e394b 4px 6px); }
 .rack-lens-duplex { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .35rem; }
 .rack-lens-duplex span { padding: .2rem .45rem; border: 1px solid var(--line); border-radius: .3rem; }
+
+.rack-cable-ends { display:grid; gap:.35rem; margin-block:.45rem; }
+.rack-cable-ends > div { display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); gap:.5rem; align-items:center; border:1px solid var(--border); padding:.4rem; border-radius:.4rem; }
+.rack-cable-ends strong,.rack-cable-ends small { display:block; overflow-wrap:anywhere; }
+.rack-cable-ends small { font-size:.75rem; }
+/* The cable's transparent flow hit area must not steal clicks from hardware controls. */
+.rack-wire-board .rack-wire-ports > button { position:relative; z-index:1; }

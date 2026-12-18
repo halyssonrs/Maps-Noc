@@ -4,6 +4,7 @@ import { ledLabels, PortLed, portLedState, portHasTraffic, type PortLeds } from 
 import { inventoryTitles, type Asset, type Port } from './inventory';
 import { EquipmentPhoto, type EquipmentVisual } from './EquipmentPhoto';
 import { hasCopperModule } from './cabling';
+import { RackCableEnds, type RackEndpointPosition } from './RackCableEnds';
 import type { RackFocus } from './RackElevation';
 import { rackFaceLabel, type RackFace, type rackInspection } from './rackInspection';
 import './rackPortLens.css';
@@ -14,8 +15,10 @@ const connectorLabel = (port: Port) => hasCopperModule(port) ? 'Ethernet · RJ45
 type Link = ReturnType<ReturnType<typeof rackInspection>['linksFor']>[number];
 
 export function RackPortLens({ asset, face, ports, selected, selectedLink, links, leds, animate,
-  visual, rackForPeer, onOtherRack, onPort, onLink, onPeer, onClose, onConfigureModule, onDioPorts }: {
+  visual, placement, rackForPeer, onOtherRack, onPort, onLink, onPeer, onClose, onConfigureModule, onDioPorts, onTracePort }: {
+  onTracePort?: (portId: number) => void;
   onDioPorts?: () => void;
+  placement: (id: number) => RackEndpointPosition | null | undefined;
   visual?: EquipmentVisual; rackForPeer: (id: number) => { rack: Asset; face: RackFace } | null | undefined;
   onOtherRack: (target: RackFocus) => void;
   asset: Asset; face: RackFace; ports: Port[]; selected: Port | undefined; selectedLink: number | null;
@@ -79,6 +82,8 @@ export function RackPortLens({ asset, face, ports, selected, selectedLink, links
     </div>}
     {selected && <div className="rack-port-lens-details" aria-label={`Detalhes de ${selected.label}`}>
       <h4>{selected.label} · {connectorLabel(selected)}</h4>
+      {onTracePort && selected.kind !== 'ethernet' && !hasCopperModule(selected) &&
+        <button type="button" className="inv-secondary" onClick={() => onTracePort(selected.id)}>Rastrear porta no mapa</button>}
       {led && <p>Estado Zabbix: {ledLabels[led]}{leds.mode === 'demo' ? ' (simulado)' : ''}.</p>}
       {selected.kind !== 'ethernet' && <div className="rack-port-lens-module">
         <Cpu size={17} aria-hidden="true" />
@@ -102,10 +107,7 @@ export function RackPortLens({ asset, face, ports, selected, selectedLink, links
               onClick={() => onOtherRack({ rackId: target.rack.id, assetId: link.peer!.asset_id, portId: link.peer!.id, linkId: link.id, face: target.face })}>
               Abrir rack de destino · {target.rack.code}
             </button>}
-            {link.duplex && <span className="rack-lens-duplex">
-              <span><strong>TX</strong> · {link.duplex.tx.label}</span>
-              <span><strong>RX</strong> · {link.duplex.rx.label}</span>
-            </span>}
+            {selectedLink === link.id && <RackCableEnds ends={link.ends} placement={placement} />}
             {link.face !== face && <small className="inv-muted">Trajeto não desenhado nesta face.</small>}
           </li>;
         })}

@@ -178,3 +178,60 @@ def test_reimport_adds_five_homonymous_racks_preserving_the_first_and_mounts():
             mounted = placements[local.objects["device", seed + 200 + i][1]]
             assert mounted["rack_id"] == ids[i] and mounted["unit"] == 7
         assert all(i.action == "skip" for i in apply(dump).items if i.object_type in ("rack", "rack_placement"))
+
+
+@pytest.mark.skipif(os.getenv("SOUL_INVENTORY_TEST_DB") != "1", reason="Requer PostgreSQL descartável.")
+def test_second_imported_pop_prepares_dio_from_catalog_preserving_ids_and_link():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.splice_editor import insert_link
+
+    seed = 5_000_000 + int(uuid4().hex[:7], 16)
+    sites = [
+        {"id": seed + i, "name": f"Estação fictícia {seed}-{i}", "latitude": -23.5, "longitude": -46.6}
+        for i in range(2)
+    ]
+    vendor = {"id": seed + 30, "name": f"Fabricante fictício {seed}"}
+    dtype = {"id": seed + 31, "manufacturer": vendor, "model": "DIO 12 FO", "u_height": 1}
+    dump = NetBoxDump(sites=sites, manufacturers=[vendor], device_types=[dtype], racks=[
+        {"id": seed + 20 + i, "name": f"Rack fictício {i}", "site": {"id": s["id"]}, "u_height": 12}
+        for i,s in enumerate(sites)
+    ], devices=[
+        {"id": seed + 40 + i, "name": f"DIO fictício {seed}-{i}", "site": {"id": s["id"]},
+         "rack": {"id": seed + 20 + i}, "position": 2, "face": {"value": "front"}, "device_type": dtype}
+        for i,s in enumerate(sites)
+    ], interfaces=[
+        {"id": seed + 50 + i,"name":"Front 01","device":{"id":seed+40+i},
+         "type":{"value":"1000base-lx","label":"1000BASE-LX"}}
+        for i in range(2)
+    ])
+
+    with connect(os.environ["SOUL_DATABASE_URL"], row_factory=dict_row) as db:
+        template = db.execute("""INSERT INTO noc.equipment_template(kind,name,vendor,model,capacity,ports)
+          VALUES ('odf',%s,%s,%s,12,'[]'::jsonb) RETURNING id""", (f"DIO de teste {seed}",vendor["name"],dtype["model"])).fetchone()["id"]
+        plan = build_plan(dump,load_local(db),SyncOptions(selected_site_ids={s["id"] for s in sites}))
+        token = preview_token({},plan)
+        apply_preview(db,save_preview(db,{},plan,token),token)
+        local = load_local(db)
+        first, second = (local.objects["device",seed+40+i][1] for i in range(2))
+        front = local.objects["interface",seed+51][1]
+        assert [row["template_id"] for row in local.assets if row["id"] in {first,second}] == [template,template]
+        receiver = db.execute("""INSERT INTO noc.asset(code,name,kind,site_id,geom)
+           SELECT %s,'OLT fictícia','olt',site_id,geom FROM noc.asset WHERE id=%s RETURNING id""",
+           (f"OLT-FICTICIA-{seed}",second)).fetchone()["id"]
+        pon = db.execute("INSERT INTO noc.port(asset_id,label,kind,direction) VALUES (%s,'PON 1','pon','out') RETURNING id",
+                         (receiver,)).fetchone()["id"]
+        # A previously confirmed cord has a known front endpoint.
+        db.execute("UPDATE noc.port SET direction='in' WHERE id=%s", (front,))
+        insert_link(db,pon,front)
+        original = db.execute("SELECT id FROM noc.optical_edge WHERE upstream_port_id=%s AND downstream_port_id=%s", (pon,front)).fetchone()["id"]
+
+    api = TestClient(app)
+    for _ in range(2):
+        response = api.post(f"/api/v1/inventory/dio/{second}/prepare", json={"capacity":12})
+        assert response.status_code == 200, response.text
+    with connect(os.environ["SOUL_DATABASE_URL"], row_factory=dict_row) as db:
+        assert db.execute("SELECT count(*) AS n FROM noc.port WHERE asset_id=%s", (first,)).fetchone()["n"] == 1
+        assert db.execute("SELECT count(*) AS n FROM noc.port WHERE asset_id=%s", (second,)).fetchone()["n"] == 24
+        assert db.execute("SELECT downstream_port_id FROM noc.optical_edge WHERE id=%s", (original,)).fetchone()["downstream_port_id"] == front
